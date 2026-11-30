@@ -3,7 +3,7 @@
 //   R2 儲存空間綁定，名稱 PRIVATE：放 tools.txt（格式和公開清單一樣，多一個「檔案」欄位）和軟體檔案
 //   機密變數 PRIVATE_PASSWORD：密碼，只有使用者知道。換密碼後，所有人都要重新輸入
 // 要公開某個軟體時，檔案不用搬：把那一段移到公開的 tools.txt（保留「檔案」），就不需要密碼也能下載。
-import { parseTools, fileUrl } from '../../../public/tools-core.js';
+import { parseTools, fileUrl, iconUrl } from '../../../public/tools-core.js';
 
 const COOKIE = 'nf_private', DAYS = 30, MAX_FAILS = 5, FAIL_WINDOW = 10 * 60e3;
 const enc = new TextEncoder();
@@ -56,6 +56,9 @@ async function readList(env) {
       out.extraUrl = head ? fileUrl(t.extraFile) : '';
       if (head && !out.size) out.size = head.size;
     }
+    if (t.icon && t.icon.includes('/')) {
+      out.iconUrl = iconUrl(t.icon);
+    }
     return out;
   }));
 }
@@ -107,6 +110,24 @@ export async function onRequest({ request, env, params }) {
 
   if (path === 'logout' && method === 'POST') {
     return json({ ok: true }, 200, { 'Set-Cookie': `${COOKIE}=; Path=/api/private; Max-Age=0; HttpOnly; Secure; SameSite=Strict` });
+  }
+
+  if (path.startsWith('icon/') && (method === 'GET' || method === 'HEAD')) {
+    const key = path.slice(5);
+    if (!(await unlocked(request, env))) return json({ error: 'locked' }, 401);
+    if (!(await privateTools(env)).some((t) => t.icon === key)) return json({ error: 'not-found' }, 404);
+    const obj = method === 'HEAD' ? await env.PRIVATE.head(key) : await env.PRIVATE.get(key);
+    if (!obj) return json({ error: 'not-found' }, 404);
+    const ext = key.split('.').pop().toLowerCase();
+    const ct = ext === 'webp' ? 'image/webp' : ext === 'png' ? 'image/png' : ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : 'application/octet-stream';
+    return new Response(method === 'HEAD' ? null : obj.body, {
+      headers: {
+        'Content-Type': ct,
+        'Content-Length': String(obj.size),
+        'Cache-Control': 'private, max-age=3600',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
   }
 
   if (path.startsWith('file/') && (method === 'GET' || method === 'HEAD')) {

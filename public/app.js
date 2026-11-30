@@ -1,4 +1,4 @@
-import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=bc7e3299';
+import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=67a7a8fb';
 import { ALL, HEAVY } from './font-chars.js?v=7d363d9d';
 import { initAccount, accountMode, passUrl } from './account.js?v=6b50d17e';
 
@@ -94,7 +94,8 @@ function drawRack() {
     b.id = 'slot-' + t.id;
     b.setAttribute('aria-pressed', 'false');
     b.append(el('span', 'slot-no', pad(i + 1)), ballSvg('ball', t.colorValue, 'slot-ball'));
-    if (t.icon) { const img = el('img'); img.src = 'icons/' + t.icon; img.alt = ''; img.width = 72; img.height = 72; img.decoding = 'async'; b.append(img); }
+    const src = t.iconUrl || (t.icon ? 'icons/' + t.icon : '');
+    if (src) { const img = el('img'); img.src = src; img.alt = ''; img.width = 72; img.height = 72; img.decoding = 'async'; b.append(img); }
     b.append(setName(el('span', 'slot-name'), t.name));
     const strip = el('span', 'slot-kind');
     strip.append(ballSvg('k-' + kind.key), el('span', '', kind.tag));
@@ -137,8 +138,9 @@ function showPanel() {
 }
 function fillPanel(t) {
   const panel = $('panel');
-  $('p-icon').hidden = !t.icon;
-  if (t.icon) $('p-icon').src = 'icons/' + t.icon;
+  const src = t.iconUrl || (t.icon ? 'icons/' + t.icon : '');
+  $('p-icon').hidden = !src;
+  if (src) $('p-icon').src = src;
   const kind = kindOf(t);
   panel.classList.toggle('kind-web', kind.key === 'web');
   panel.classList.toggle('kind-download', kind.key === 'download');

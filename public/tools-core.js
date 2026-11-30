@@ -40,7 +40,7 @@ export function parseTools(text) {
     size: /^\d+$/.test(t.size || '') ? Number(t.size) : null,
     url: safeUrl(t.url),
     source: safeUrl(t.source),
-    icon: /^[\w.-]+$/.test(t.icon || '') ? t.icon : '',
+    icon: /^\w[\w.-]*(\/\w[\w.-]*)*$/.test(t.icon || '') && !t.icon.includes('..') ? t.icon : '',
     // 私人下載的檔名，例如 App.exe（也可以放資料夾：app/App.exe）
     file: /^\w[\w.-]*(\/\w[\w.-]*)*$/.test(t.file || '') && !t.file.includes('..') ? t.file : '',
     extraFile: /^\w[\w.-]*(\/\w[\w.-]*)*$/.test(t.extraFile || '') && !t.extraFile.includes('..') ? t.extraFile : '',
@@ -51,6 +51,9 @@ export function parseTools(text) {
 // 放在 R2 私人空間的檔案的下載網址（公開或私人都走這裡，公開時檔案不用搬）
 export function fileUrl(file) {
   return '/api/private/file/' + String(file).split('/').map(encodeURIComponent).join('/');
+}
+export function iconUrl(icon) {
+  return '/api/private/icon/' + String(icon).split('/').map(encodeURIComponent).join('/');
 }
 
 export function safeUrl(value) {

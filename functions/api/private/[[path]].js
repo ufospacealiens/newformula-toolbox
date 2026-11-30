@@ -45,10 +45,15 @@ async function publicTools(request, env) {
 // 私人清單給網頁用；大小沒填就用檔案實際大小
 async function readList(env) {
   return Promise.all((await privateTools(env)).map(async (t) => {
-    const out = { id: t.id, name: t.name, desc: t.desc, type: t.type, platform: t.platform, colorValue: t.colorValue, icon: t.icon, version: t.version, size: t.size, date: t.date, url: t.url };
+    const out = { id: t.id, name: t.name, desc: t.desc, type: t.type, platform: t.platform, colorValue: t.colorValue, icon: t.icon, version: t.version, size: t.size, date: t.date, url: t.url, extraLabel: t.extraLabel };
     if (t.file) {
       const head = await env.PRIVATE.head(t.file);
       out.url = head ? fileUrl(t.file) : '';
+      if (head && !out.size) out.size = head.size;
+    }
+    if (t.extraFile) {
+      const head = await env.PRIVATE.head(t.extraFile);
+      out.extraUrl = head ? fileUrl(t.extraFile) : '';
       if (head && !out.size) out.size = head.size;
     }
     return out;
@@ -106,11 +111,12 @@ export async function onRequest({ request, env, params }) {
 
   if (path.startsWith('file/') && (method === 'GET' || method === 'HEAD')) {
     const key = path.slice(5);
+    const hasKey = (list) => list.some((t) => t.file === key || t.extraFile === key);
     // 公開清單上的檔案誰都能下載；私人清單上的要先解鎖；兩份清單都沒有的一律不給
-    const isPublic = (await publicTools(request, env)).some((t) => t.file === key);
+    const isPublic = hasKey(await publicTools(request, env));
     if (!isPublic) {
       if (!(await unlocked(request, env))) return json({ error: 'locked' }, 401);
-      if (!(await privateTools(env)).some((t) => t.file === key)) return json({ error: 'not-found' }, 404);
+      if (!hasKey(await privateTools(env))) return json({ error: 'not-found' }, 404);
     }
     const obj = method === 'HEAD' ? await env.PRIVATE.head(key) : await env.PRIVATE.get(key);
     return obj ? sendFile(obj, key, method, isPublic) : json({ error: 'not-found' }, 404);

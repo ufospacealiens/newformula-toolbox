@@ -2,7 +2,7 @@
 const FIELDS = {
   '代號': 'id', '名稱': 'name', '說明': 'desc', '類型': 'type', '系統': 'platform', '人數': 'players', '顏色': 'color',
   '圖示': 'icon', '版本': 'version', '大小': 'size', '更新日期': 'date', '網址': 'url',
-  '版本來源': 'source', '下載區': 'release', '檔案': 'file',
+  '版本來源': 'source', '下載區': 'release', '檔案': 'file', '附加檔案': 'extraFile', '附加下載': 'extraLabel',
 };
 export const COLORS = {
   '橘紅': '#C93A10', '藍': '#2F5D8C', '黃': '#F2B632', '綠': '#7E9A4C',
@@ -43,6 +43,8 @@ export function parseTools(text) {
     icon: /^[\w.-]+$/.test(t.icon || '') ? t.icon : '',
     // 私人下載的檔名，例如 App.exe（也可以放資料夾：app/App.exe）
     file: /^\w[\w.-]*(\/\w[\w.-]*)*$/.test(t.file || '') && !t.file.includes('..') ? t.file : '',
+    extraFile: /^\w[\w.-]*(\/\w[\w.-]*)*$/.test(t.extraFile || '') && !t.extraFile.includes('..') ? t.extraFile : '',
+    extraLabel: t.extraLabel || '',
   }));
 }
 

@@ -1,6 +1,6 @@
-import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=44e1fcfb';
-import { ALL, HEAVY } from './font-chars.js?v=462d23d6';
-import { initAccount, accountMode, passUrl } from './account.js?v=a8c176f7';
+import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=bc7e3299';
+import { ALL, HEAVY } from './font-chars.js?v=7d363d9d';
+import { initAccount, accountMode, passUrl } from './account.js?v=6b50d17e';
 
 const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';
@@ -163,6 +163,18 @@ function fillPanel(t) {
     go.removeAttribute('href');
     go.removeAttribute('target');
     go.textContent = '還沒開放下載';
+  }
+  const extra = $('go-extra');
+  if (extra) {
+    if (t.extraUrl) {
+      extra.hidden = false;
+      extra.href = t.extraUrl;
+      extra.rel = 'noopener';
+      extra.replaceChildren(ballSvg('k-download'), el('span', '', t.extraLabel || '下載檔案'));
+    } else {
+      extra.hidden = true;
+      extra.removeAttribute('href');
+    }
   }
   // 用手機或平板看 PC 軟體時，提醒不能安裝
   $('pc-note').hidden = !(kind.key === 'download' && (phone.matches || touchOnly.matches));

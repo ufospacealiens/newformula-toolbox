@@ -59,7 +59,7 @@ assert.deepEqual(await run(async () => new Response('not json')), {});
 assert.deepEqual(await run(async () => new Response('', { status: 500 })), {});
 assert.deepEqual(await run(async () => { throw new Error('timeout'); }), {});
 // 私人下載：沒密碼看不到清單、拿不到檔案；檔案只給清單上有的
-const store = new Map([['tools.txt', '代號：mic\n名稱：測試軟體\n檔案：mic/a.exe\n\n代號：x\n名稱：壞路徑\n檔案：../secret\n\n代號：y\n名稱：最上層\n檔案：b.exe'],['mic/a.exe', 'EXE'], ['b.exe', 'B'], ['other.exe', 'NO']]);
+const store = new Map([['tools.txt', '代號：mic\n名稱：測試軟體\n檔案：mic/a.exe\n\n代號：x\n名稱：壞路徑\n檔案：../secret\n\n代號：y\n名稱：最上層\n檔案：b.exe\n\n代號：combo\n名稱：雙功能工具\n類型：網頁\n網址：https://demo.test/\n附加檔案：combo/pkg.epub\n附加下載：下載離線版'],['mic/a.exe', 'EXE'], ['b.exe', 'B'], ['combo/pkg.epub', 'EPUBDATA'], ['other.exe', 'NO']]);
 const bucket = { get: async (k) => store.has(k) ? { body: store.get(k), size: store.get(k).length, text: async () => store.get(k) } : null, head: async (k) => store.has(k) ? { size: store.get(k).length } : null };
 const env = { PRIVATE: bucket, PRIVATE_PASSWORD: 'correct horse' };
 const call = (path, init = {}, e = env) => privateApi({ request: new Request('https://site.test/api/private/' + path, init), env: e, params: { path: path.split('/') } });
@@ -67,6 +67,7 @@ const post = (path, body, headers = {}, e = env) => call(path, { method: 'POST',
 assert.equal((await call('list', {}, {})).status, 503);
 assert.equal((await call('list')).status, 401);
 assert.equal((await call('file/mic/a.exe')).status, 401);
+assert.equal((await call('file/combo/pkg.epub')).status, 401);
 assert.equal((await post('login', { password: 'wrong' })).status, 401);
 assert.equal((await post('login', { password: 'correct horse' }, { Origin: 'https://evil.test' })).status, 403);
 const login = await post('login', { password: 'correct horse' });
@@ -74,11 +75,13 @@ assert.equal(login.status, 200);
 const cookie = login.headers.get('Set-Cookie');
 assert.match(cookie, /HttpOnly; Secure; SameSite=Strict/);
 const listed = (await login.json()).tools;
-assert.deepEqual(listed.map((t) => [t.id, t.url, t.size]), [['mic', '/api/private/file/mic/a.exe', 3], ['x', '', null], ['y', '/api/private/file/b.exe', 1]]);
+assert.deepEqual(listed.map((t) => [t.id, t.url, t.extraUrl || '', t.extraLabel || '', t.size]), [['mic', '/api/private/file/mic/a.exe', '', '', 3], ['x', '', '', '', null], ['y', '/api/private/file/b.exe', '', '', 1], ['combo', 'https://demo.test/', '/api/private/file/combo/pkg.epub', '下載離線版', 8]]);
 const auth = { headers: { Cookie: cookie.split(';')[0] } };
 assert.equal((await call('list', auth)).status, 200);
 const file = await call('file/mic/a.exe', auth);
 assert.deepEqual([file.status, await file.text(), file.headers.get('Content-Disposition').startsWith('attachment')], [200, 'EXE', true]);
+const extraFileRes = await call('file/combo/pkg.epub', auth);
+assert.deepEqual([extraFileRes.status, await extraFileRes.text()], [200, 'EPUBDATA']);
 assert.equal((await call('file/other.exe', auth)).status, 404);
 assert.equal((await call('list', { headers: { Cookie: cookie.split(';')[0].replace(/.$/, (c) => c === '0' ? '1' : '0') } })).status, 401);
 assert.equal((await call('list', auth, { ...env, PRIVATE_PASSWORD: 'new password' })).status, 401); // 換密碼，舊的全部失效

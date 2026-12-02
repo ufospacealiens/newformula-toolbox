@@ -1,5 +1,5 @@
 import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=67a7a8fb';
-import { ALL, HEAVY } from './font-chars.js?v=7d363d9d';
+import { ALL, HEAVY } from './font-chars.js?v=2b8c27cc';
 import { initAccount, accountMode, passUrl } from './account.js?v=6b50d17e';
 
 const $ = (id) => document.getElementById(id);

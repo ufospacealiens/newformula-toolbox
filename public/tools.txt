@@ -34,3 +34,16 @@
 版本：2.0
 更新日期：2026-11-25
 網址：https://stock-calculator-bew.pages.dev/
+
+代號：m3u8
+名稱：M3U8 影片下載器
+說明：貼上網址，把網頁上的串流影片存成 MP4
+類型：下載
+系統：PC（Windows 電腦）
+顏色：藍
+圖示：m3u8.webp
+版本：1.1.0
+大小：114521673
+更新日期：2026-12-02
+網址：https://github.com/ufospacealiens/newformula-toolbox/releases/download/m3u8-1.1.0/M3U8VideoDownloader.exe
+下載區：m3u8

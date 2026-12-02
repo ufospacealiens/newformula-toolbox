@@ -7,7 +7,7 @@ import { onRequest as privateApi } from './functions/api/private/[[path]].js';
 
 const text = fs.readFileSync(new URL('./public/tools.txt', import.meta.url), 'utf8');
 const tools = parseTools(text);
-assert.deepEqual(tools.map((t) => t.id), ['game-time', 'stock']);
+assert.deepEqual(tools.map((t) => t.id), ['game-time', 'stock', 'm3u8']);
 // 私人軟體不能出現在公開的檔案裡（軟體改成公開時，把它的名字從這裡拿掉）
 for (const f of ['tools.txt', 'index.html', 'releases.json']) assert.doesNotMatch(fs.readFileSync(new URL('./public/' + f, import.meta.url), 'utf8'), /麥克風|GoFile|MicVolume/i, f);
 assert.equal(tools[0].source.startsWith('https://'), true);

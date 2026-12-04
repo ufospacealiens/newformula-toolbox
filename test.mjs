@@ -7,7 +7,7 @@ import { onRequest as privateApi } from './functions/api/private/[[path]].js';
 
 const text = fs.readFileSync(new URL('./public/tools.txt', import.meta.url), 'utf8');
 const tools = parseTools(text);
-assert.deepEqual(tools.map((t) => t.id), ['game-time', 'stock', 'm3u8']);
+assert.deepEqual(tools.map((t) => t.id), ['game-time', 'stock', 'm3u8', 'typeless']);
 // 私人軟體不能出現在公開的檔案裡（軟體改成公開時，把它的名字從這裡拿掉）
 for (const f of ['tools.txt', 'index.html', 'releases.json']) assert.doesNotMatch(fs.readFileSync(new URL('./public/' + f, import.meta.url), 'utf8'), /麥克風|GoFile|MicVolume/i, f);
 assert.equal(tools[0].source.startsWith('https://'), true);
@@ -47,6 +47,12 @@ assert.ok(compareVersions('1.10', '1.9') > 0 && compareVersions('2.0', '2.0.0') 
 assert.equal(mergeTool(tools[0], undefined), tools[0]);
 assert.deepEqual([mergeTool(tools[0], r.mic).url, mergeTool(tools[0], { version: '9.9', size: null }).size], ['https://github.com/x/m.exe', 152374808]);
 assert.equal(formatSize(152374808), '145 MB');
+assert.equal(formatSize(77312), '76 KB');
+const typelessTool = tools.find((t) => t.id === 'typeless');
+assert.equal(typelessTool.goLabel, '下載二代進階版（v2.1.0）');
+assert.equal(typelessTool.extraLabel, '下載一代原版（v1.0.1）');
+assert.equal(typelessTool.extraUrl.startsWith('https://'), true);
+assert.equal(typelessTool.desc.includes('\n'), true);
 
 // Cloudflare Function：來源正常、壞掉、逾時都不能讓網站壞掉
 const run = async (impl) => {

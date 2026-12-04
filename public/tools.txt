@@ -47,3 +47,18 @@
 更新日期：2026-12-02
 網址：https://github.com/ufospacealiens/newformula-toolbox/releases/download/m3u8-1.1.0/M3U8VideoDownloader.exe
 下載區：m3u8
+
+代號：typeless
+名稱：Typeless 跳過額度上限
+說明：常駐 Windows 右下角的 Typeless 輔助工具，提供一代原版與二代進階版兩種版本：\n\n【二代進階版 v2.1.0】保留一代自動關閉額度提示框，新增本機加密帳號清單與一鍵自動登出，切換時自動帶入信箱（停在驗證碼）或開啟 Google／Apple 驗證。\n【一代原版 v1.0.1】最原始的極簡版，僅常駐系統匣自動關閉 Typeless 額度提醒彈窗，不帶帳號切換介面。
+類型：下載
+系統：PC（Windows 電腦）
+顏色：青
+圖示：typeless.webp
+版本：2.1.0（附一代 1.0.1）
+大小：77312
+更新日期：2026-12-04
+網址：https://github.com/ufospacealiens/newformula-toolbox/releases/download/typeless-2.1.0/TypelessHelper-v2.1.0.exe
+主下載：下載二代進階版（v2.1.0）
+附加網址：https://github.com/ufospacealiens/newformula-toolbox/releases/download/typeless-1.0.1/TypelessQuotaDismiss-v1.0.1.exe
+附加下載：下載一代原版（v1.0.1）

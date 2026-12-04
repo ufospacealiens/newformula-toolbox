@@ -1,5 +1,5 @@
-import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=67a7a8fb';
-import { ALL, HEAVY } from './font-chars.js?v=87363c54';
+import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=ac46d35b';
+import { ALL, HEAVY } from './font-chars.js?v=269e8b83';
 import { initAccount, accountMode, passUrl } from './account.js?v=3790d2f8';
 
 const $ = (id) => document.getElementById(id);
@@ -159,7 +159,7 @@ function fillPanel(t) {
   const go = $('go');
   if (t.url) {
     go.href = passUrl(t) || t.url; // 遊戲：登入的人帶著登入進去
-    go.replaceChildren(ballSvg('k-' + kind.key), el('span', '', kind.go));
+    go.replaceChildren(ballSvg('k-' + kind.key), el('span', '', t.goLabel || kind.go));
     if (t.type === '網頁' || t.type === '遊戲') { go.target = '_blank'; go.rel = 'noopener'; } else { go.removeAttribute('target'); go.rel = 'noopener'; }
   } else {
     go.removeAttribute('href');

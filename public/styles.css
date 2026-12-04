@@ -1,8 +1,8 @@
 /* 版面：上方是箱子的標誌和收納的螺帽球，下面左邊是工具格、右邊是說明牌；手機時說明牌從底部滑出。 */
 /*FONTS*/
-@font-face { font-family: 'NF Sans'; font-weight: 400; font-display: swap; src: url(fonts/sans-400.6b5536de.woff2) format('woff2'); }
-@font-face { font-family: 'NF Sans'; font-weight: 500; font-display: swap; src: url(fonts/sans-500.42e448e7.woff2) format('woff2'); }
-@font-face { font-family: 'NF Sans'; font-weight: 900; font-display: swap; src: url(fonts/sans-900.f8ca8198.woff2) format('woff2'); }
+@font-face { font-family: 'NF Sans'; font-weight: 400; font-display: swap; src: url(fonts/sans-400.9bdeaff6.woff2) format('woff2'); }
+@font-face { font-family: 'NF Sans'; font-weight: 500; font-display: swap; src: url(fonts/sans-500.537c589a.woff2) format('woff2'); }
+@font-face { font-family: 'NF Sans'; font-weight: 900; font-display: swap; src: url(fonts/sans-900.3591a1ac.woff2) format('woff2'); }
 @font-face { font-family: 'NF Mono'; font-weight: 500; font-display: swap; src: url(fonts/mono.49b98fba.woff2) format('woff2'); }
 @font-face { font-family: 'NF Pixel'; font-weight: 400; font-display: swap; src: url(fonts/pixel.4442e9ca.woff2) format('woff2'); }
 /*/FONTS*/
@@ -159,7 +159,7 @@ body:not(.is-games) #intro-games, body.is-games #intro { display: none !importan
 .p-type { white-space: nowrap; }
 .p-type svg { width: 16px; height: 16px; flex: none; }
 .p-head h2 { font-size: 22px; font-weight: 900; line-height: 1.35; text-wrap: balance; overflow-wrap: anywhere; }
-.p-desc { margin-top: 16px; }
+.p-desc { margin-top: 16px; white-space: pre-line; }
 .spec { margin-top: 18px; border-bottom: 1px solid var(--seam); }
 .spec div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-top: 1px solid var(--seam); }
 .spec dt { color: var(--dim); }

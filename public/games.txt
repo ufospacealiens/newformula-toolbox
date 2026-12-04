@@ -28,6 +28,6 @@
 人數：6～12 人連線
 顏色：紫
 圖示：werewolf.webp
-版本：0.2.2
+版本：0.2.3
 更新日期：2026-12-04
 網址：https://werewolf.gametime-library-f5948618.workers.dev/

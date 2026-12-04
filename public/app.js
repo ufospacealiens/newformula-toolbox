@@ -1,6 +1,6 @@
 import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=67a7a8fb';
-import { ALL, HEAVY } from './font-chars.js?v=2b8c27cc';
-import { initAccount, accountMode, passUrl } from './account.js?v=6b50d17e';
+import { ALL, HEAVY } from './font-chars.js?v=87363c54';
+import { initAccount, accountMode, passUrl } from './account.js?v=3790d2f8';
 
 const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';

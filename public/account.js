@@ -6,7 +6,7 @@ const fmt = (n) => Math.max(0, Math.round(n)).toLocaleString('en-US');
 const NEW_FLAG = 'nf-game-new', SOUND_FLAG = 'nf-game-sound';
 let me = null, inGames = false, busy = false, reliefTried = false, welcomePending = false, lastCheck = 0, flowRunning = false, lastLogged = null;
 // 官網登入後，點這些遊戲會帶著登入進去（伺服器 lib/game-server.js 的 GAMES 也要有）
-const PASS_GAMES = new Set(['liar-dice']);
+const PASS_GAMES = new Set(['liar-dice', 'werewolf']);
 
 // ---------- 音效：全部用程式即時合成，沒有音檔 ----------
 const snd = { ctx: null, out: null, noise: null, on: true };

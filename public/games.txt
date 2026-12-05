@@ -40,6 +40,6 @@
 人數：2 人連線
 顏色：紫
 圖示：chinese-chess.webp
-版本：0.1.5
+版本：0.1.6
 更新日期：2026-12-05
 網址：https://chinese-chess.gametime-library-f5948618.workers.dev/

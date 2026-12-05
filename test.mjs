@@ -1,7 +1,7 @@
 // 執行：node test.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { parseTools, readManifest, readReleases, mergeTool, compareVersions, formatSize } from './public/tools-core.js';
+import { parseTools, readManifest, readReleases, mergeTool, compareVersions, formatSize, onlyListed } from './public/tools-core.js';
 import { onRequestGet } from './functions/api/live.js';
 import { onRequest as privateApi } from './functions/api/private/[[path]].js';
 
@@ -58,6 +58,10 @@ const r = readReleases([rel('demo-1.9.0', 'a.exe'), rel('demo-1.10.0', 'b.exe'),
 assert.deepEqual([r.demo.version, r.demo.url, r.tool.version, Object.keys(r).length], ['1.10.0', 'https://github.com/x/b.exe', '1.3.0', 2]);
 assert.deepEqual(r.tool.notes, ['修正', '新增']);
 assert.deepEqual(readReleases({ message: 'Not Found' }), {});
+// 公開清單上沒有的下載區（例如誤放到 GitHub 的私人軟體）不寫進 releases.json
+assert.deepEqual(Object.keys(onlyListed(r, [{ release: 'demo' }, { id: 'x' }])), ['demo']);
+assert.deepEqual(onlyListed(r, []), {});
+assert.deepEqual(Object.keys(onlyListed(readReleases([rel('m3u8-1.1.0', 'a.exe'), rel('typeless-2.1.0', 'b.exe'), rel('secret-1.0.0', 'c.exe')]), tools)).sort(), ['m3u8']);
 assert.ok(compareVersions('1.10', '1.9') > 0 && compareVersions('2.0', '2.0.0') === 0);
 assert.equal(mergeTool(tools[0], undefined), tools[0]);
 assert.deepEqual([mergeTool(tools[0], r.tool).url, mergeTool(tools[0], { version: '9.9', size: null }).size], ['https://github.com/x/m.exe', 152374808]);

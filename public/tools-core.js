@@ -96,6 +96,12 @@ export function readReleases(list) {
   return out;
 }
 
+// 只留公開工具清單上有「下載區」的軟體：GitHub 上就算誤放了私人軟體，名稱也不會寫進公開的 releases.json
+export function onlyListed(releases, tools) {
+  const keep = new Set((tools || []).map((t) => t.release).filter(Boolean));
+  return Object.fromEntries(Object.entries(releases || {}).filter(([id]) => keep.has(id)));
+}
+
 export function compareVersions(a, b) {
   const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
   for (let i = 0; i < Math.max(x.length, y.length); i++) {

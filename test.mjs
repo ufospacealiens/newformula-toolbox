@@ -8,8 +8,23 @@ import { onRequest as privateApi } from './functions/api/private/[[path]].js';
 const text = fs.readFileSync(new URL('./public/tools.txt', import.meta.url), 'utf8');
 const tools = parseTools(text);
 assert.deepEqual(tools.map((t) => t.id), ['game-time', 'stock', 'm3u8', 'typeless']);
-// 私人軟體不能出現在公開的檔案裡（軟體改成公開時，把它的名字從這裡拿掉）
-for (const f of ['tools.txt', 'index.html', 'releases.json']) assert.doesNotMatch(fs.readFileSync(new URL('./public/' + f, import.meta.url), 'utf8'), /麥克風|GoFile|MicVolume/i, f);
+// 私人軟體不能出現在公開的地方。名單不寫在這裡（這個檔案是公開的），測試時從 Cloudflare R2 私人空間的 tools.txt 讀；
+// 軟體改成公開時，把它那段從私人 tools.txt 搬到公開的 tools.txt，這裡就自動放行。
+// 讀不到（GitHub 自動更新、沒登入 Cloudflare、沒網路）只提醒、不擋。
+{
+  const { spawnSync } = await import('node:child_process');
+  const got = spawnSync('npx --no-install wrangler r2 object get newformula-private/tools.txt --remote --pipe', { encoding: 'utf8', timeout: 90e3, shell: true });
+  const secret = got.status === 0 ? parseTools(got.stdout || '') : [];
+  if (!secret.length) console.log('提醒：這次沒讀到私人清單，沒檢查私人軟體名稱有沒有寫進公開檔案。');
+  const read = (f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8');
+  const shown = new Set([...tools, ...parseTools(read('./public/games.txt'))].map((t) => t.id));
+  const released = Object.keys(JSON.parse(read('./public/releases.json')));
+  const files = ['README.md', ...fs.readdirSync(new URL('./public/', import.meta.url)).filter((f) => /\.(txt|html|json|js)$/.test(f)).map((f) => 'public/' + f)];
+  for (const t of secret) {
+    assert.ok(!shown.has(t.id) && !released.includes(t.id), `私人軟體（代號 ${t.id}）出現在公開清單或公開下載`);
+    for (const f of files) assert.ok(!t.name || !read('./' + f).includes(t.name), `私人軟體（代號 ${t.id}）的名稱寫進了公開的 ${f}`);
+  }
+}
 assert.equal(tools[0].source.startsWith('https://'), true);
 assert.equal(new Set(tools.map((t) => t.colorValue)).size, tools.length);
 for (const t of tools) assert.ok(fs.existsSync(new URL('./public/icons/' + t.icon, import.meta.url)), t.icon);
@@ -39,13 +54,13 @@ assert.equal(readManifest(null, src), null);
 
 // GitHub 發布
 const rel = (tag, name, extra = {}) => ({ tag_name: tag, body: '- 修正\n- 新增', published_at: '2026-11-20T00:00:00Z', assets: [{ name, size: 5, browser_download_url: 'https://github.com/x/' + name }], ...extra });
-const r = readReleases([rel('gofile-1.9.0', 'a.exe'), rel('gofile-1.10.0', 'b.exe'), rel('mic-1.3.0', 'm.exe'), rel('mic-2.0.0', 'draft.exe', { draft: true }), rel('gofile-9.0.0', 'readme.txt'), rel('v1.0', 'z.exe')]);
-assert.deepEqual([r.gofile.version, r.gofile.url, r.mic.version, Object.keys(r).length], ['1.10.0', 'https://github.com/x/b.exe', '1.3.0', 2]);
-assert.deepEqual(r.mic.notes, ['修正', '新增']);
+const r = readReleases([rel('demo-1.9.0', 'a.exe'), rel('demo-1.10.0', 'b.exe'), rel('tool-1.3.0', 'm.exe'), rel('tool-2.0.0', 'draft.exe', { draft: true }), rel('demo-9.0.0', 'readme.txt'), rel('v1.0', 'z.exe')]);
+assert.deepEqual([r.demo.version, r.demo.url, r.tool.version, Object.keys(r).length], ['1.10.0', 'https://github.com/x/b.exe', '1.3.0', 2]);
+assert.deepEqual(r.tool.notes, ['修正', '新增']);
 assert.deepEqual(readReleases({ message: 'Not Found' }), {});
 assert.ok(compareVersions('1.10', '1.9') > 0 && compareVersions('2.0', '2.0.0') === 0);
 assert.equal(mergeTool(tools[0], undefined), tools[0]);
-assert.deepEqual([mergeTool(tools[0], r.mic).url, mergeTool(tools[0], { version: '9.9', size: null }).size], ['https://github.com/x/m.exe', 152374808]);
+assert.deepEqual([mergeTool(tools[0], r.tool).url, mergeTool(tools[0], { version: '9.9', size: null }).size], ['https://github.com/x/m.exe', 152374808]);
 assert.equal(formatSize(152374808), '145 MB');
 assert.equal(formatSize(77312), '76 KB');
 const typelessTool = tools.find((t) => t.id === 'typeless');
@@ -66,14 +81,14 @@ assert.deepEqual(await run(async () => new Response('not json')), {});
 assert.deepEqual(await run(async () => new Response('', { status: 500 })), {});
 assert.deepEqual(await run(async () => { throw new Error('timeout'); }), {});
 // 私人下載：沒密碼看不到清單、拿不到檔案；檔案只給清單上有的
-const store = new Map([['tools.txt', '代號：mic\n名稱：測試軟體\n檔案：mic/a.exe\n\n代號：x\n名稱：壞路徑\n檔案：../secret\n\n代號：y\n名稱：最上層\n檔案：b.exe\n\n代號：combo\n名稱：雙功能工具\n類型：網頁\n圖示：combo/icon.webp\n網址：https://demo.test/\n附加檔案：combo/pkg.epub\n附加下載：下載離線版'],['mic/a.exe', 'EXE'], ['b.exe', 'B'], ['combo/pkg.epub', 'EPUBDATA'], ['combo/icon.webp', 'WEBP'], ['other.exe', 'NO']]);
+const store = new Map([['tools.txt', '代號：tool\n名稱：測試軟體\n檔案：tool/a.exe\n\n代號：x\n名稱：壞路徑\n檔案：../secret\n\n代號：y\n名稱：最上層\n檔案：b.exe\n\n代號：combo\n名稱：雙功能工具\n類型：網頁\n圖示：combo/icon.webp\n網址：https://demo.test/\n附加檔案：combo/pkg.epub\n附加下載：下載離線版'],['tool/a.exe', 'EXE'], ['b.exe', 'B'], ['combo/pkg.epub', 'EPUBDATA'], ['combo/icon.webp', 'WEBP'], ['other.exe', 'NO']]);
 const bucket = { get: async (k) => store.has(k) ? { body: store.get(k), size: store.get(k).length, text: async () => store.get(k) } : null, head: async (k) => store.has(k) ? { size: store.get(k).length } : null };
 const env = { PRIVATE: bucket, PRIVATE_PASSWORD: 'correct horse' };
 const call = (path, init = {}, e = env) => privateApi({ request: new Request('https://site.test/api/private/' + path, init), env: e, params: { path: path.split('/') } });
 const post = (path, body, headers = {}, e = env) => call(path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) }, e);
 assert.equal((await call('list', {}, {})).status, 503);
 assert.equal((await call('list')).status, 401);
-assert.equal((await call('file/mic/a.exe')).status, 401);
+assert.equal((await call('file/tool/a.exe')).status, 401);
 assert.equal((await call('file/combo/pkg.epub')).status, 401);
 assert.equal((await call('icon/combo/icon.webp')).status, 401);
 assert.equal((await post('login', { password: 'wrong' })).status, 401);
@@ -83,10 +98,10 @@ assert.equal(login.status, 200);
 const cookie = login.headers.get('Set-Cookie');
 assert.match(cookie, /HttpOnly; Secure; SameSite=Strict/);
 const listed = (await login.json()).tools;
-assert.deepEqual(listed.map((t) => [t.id, t.url, t.extraUrl || '', t.extraLabel || '', t.size]), [['mic', '/api/private/file/mic/a.exe', '', '', 3], ['x', '', '', '', null], ['y', '/api/private/file/b.exe', '', '', 1], ['combo', 'https://demo.test/', '/api/private/file/combo/pkg.epub', '下載離線版', 8]]);
+assert.deepEqual(listed.map((t) => [t.id, t.url, t.extraUrl || '', t.extraLabel || '', t.size]), [['tool', '/api/private/file/tool/a.exe', '', '', 3], ['x', '', '', '', null], ['y', '/api/private/file/b.exe', '', '', 1], ['combo', 'https://demo.test/', '/api/private/file/combo/pkg.epub', '下載離線版', 8]]);
 const auth = { headers: { Cookie: cookie.split(';')[0] } };
 assert.equal((await call('list', auth)).status, 200);
-const file = await call('file/mic/a.exe', auth);
+const file = await call('file/tool/a.exe', auth);
 assert.deepEqual([file.status, await file.text(), file.headers.get('Content-Disposition').startsWith('attachment')], [200, 'EXE', true]);
 const extraFileRes = await call('file/combo/pkg.epub', auth);
 assert.deepEqual([extraFileRes.status, await extraFileRes.text()], [200, 'EPUBDATA']);
@@ -106,7 +121,7 @@ assert.equal((await post('login', { password: '1235' }, { 'CF-Connecting-IP': '8
 const pubEnv = { ...env, ASSETS: { fetch: async () => new Response('代號：b\n名稱：已公開\n檔案：b.exe') } };
 const pubFile = await call('file/b.exe', {}, pubEnv);
 assert.deepEqual([pubFile.status, await pubFile.text()], [200, 'B']);
-assert.equal((await call('file/mic/a.exe', {}, pubEnv)).status, 401);
+assert.equal((await call('file/tool/a.exe', {}, pubEnv)).status, 401);
 assert.equal((await call('file/other.exe', {}, pubEnv)).status, 401);
 const liveFile = await (await onRequestGet({ request: new Request('https://site.test/api/live'), env: pubEnv })).json();
 assert.deepEqual(liveFile.b, { url: '/api/private/file/b.exe', size: 1 });

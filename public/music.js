@@ -302,7 +302,8 @@ class CrossfadeEngine {
 
   makeAudio() {
     const a = new Audio();
-    a.crossOrigin = 'anonymous';
+    // 同源 /api/music/stream/* 需要帶上解鎖 Cookie，不可用 'anonymous'（會摘掉 Cookie 造成 401）
+    a.crossOrigin = 'use-credentials';
     a.preload = 'auto';
     // 變速不變調（DJ 對拍時只微調速度、不改變音高與歌手聲音）
     a.preservesPitch = true;
@@ -560,8 +561,11 @@ class CrossfadeEngine {
       this.setDeckHighpass(this.standByIdx, 10);
       try {
         await a.play();
-      } catch {
-        this.cb.onError('瀏覽器擋住了自動播放，請再按一次播放鍵');
+      } catch (err) {
+        if (err?.name === 'AbortError') return; // 快速連點換歌時瀏覽器正常取消前一次播放
+        this.cb.onError(err?.name === 'NotAllowedError'
+          ? '瀏覽器擋住了自動播放，請再按一次播放鍵'
+          : '這首歌暫時無法播放，請檢查網路或換一首試試');
       }
       this.startLoop();
       this.cb.onTrackChanged(track);
@@ -1570,6 +1574,9 @@ function renderStatusCard() {
   } else {
     ui.statusCard.append(el('p', 'mz-st-msg', '等音樂傳到 pCloud 並設定憑證後，歌單就會自動同步進來。'));
   }
+  if (cloudState.playError) {
+    ui.statusCard.append(el('p', 'mz-st-msg mz-st-err', cloudState.playError));
+  }
 
   if (cloudState.configured) {
     const actions = el('div', 'mz-st-actions');
@@ -2140,6 +2147,10 @@ export function initMusic(opts = {}) {
       updateTimeUI();
     },
     onPlayState: () => {
+      if (engine.isPlaying && cloudState.playError) {
+        cloudState.playError = '';
+        renderStatusCard();
+      }
       renderTrackList();
       updateNowPlayingUI();
     },
@@ -2161,7 +2172,7 @@ export function initMusic(opts = {}) {
     },
     onSpectrum: (data, playing) => drawSpectrum(data, playing),
     onError: (msg) => {
-      cloudState.error = msg;
+      cloudState.playError = msg;
       renderStatusCard();
     },
   });

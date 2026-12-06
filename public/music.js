@@ -299,6 +299,8 @@ class CrossfadeEngine {
     this.timeData = null;
     this.pendingSeekSec = 0;
     this.restoredDuration = 0;
+    this.playSeq = 0; // 每次切歌／播暫停遞增，避免快速連點造成舊 Promise 覆蓋新狀態
+    this.recoveringDeck = -1;
 
     for (let i = 0; i < 2; i++) {
       this.decks[i].addEventListener('ended', () => {
@@ -319,16 +321,19 @@ class CrossfadeEngine {
         this.cb.onTimeUpdate();
       });
       this.decks[i].addEventListener('error', () => {
-        if (i === this.activeIdx) this.cb.onError('這首歌暫時無法播放，請檢查連線或試試下一首');
+        if (i !== this.activeIdx) return;
+        if (this.recoveringDeck === i) return;
+        if (!this.decks[i].getAttribute('src')) return;
+        this.cb.onError('這首歌暫時無法播放，請檢查連線或試試下一首');
       });
     }
   }
 
   makeAudio() {
     const a = new Audio();
-    // 同源 /api/music/stream/* 需要帶上解鎖 Cookie，不可用 'anonymous'（會摘掉 Cookie 造成 401）
-    a.crossOrigin = 'use-credentials';
+    // 同源 /api/music/stream/* 不可設 crossOrigin（設了在 iOS Safari 會觸發嚴格 CORS 檢查直接拒播；不設本身就會帶 Cookie 且允許同源 Web Audio）
     a.preload = 'auto';
+    a.playsInline = true;
     // 變速不變調（DJ 對拍時只微調速度、不改變音高與歌手聲音）
     a.preservesPitch = true;
     a.mozPreservesPitch = true;
@@ -404,6 +409,7 @@ class CrossfadeEngine {
   // 重開網頁時原地還原上次聽到的歌與秒數（暫停待命，按播放立即從上次那一秒接續）
   restoreTrack(track, sec = 0, savedDur = 0) {
     if (!track) return;
+    ++this.playSeq;
     this.cancelMix();
     const idx = this.activeIdx;
     const a = this.decks[idx];
@@ -413,9 +419,9 @@ class CrossfadeEngine {
     this.pendingSeekSec = Math.max(0, Number(sec) || 0);
     this.restoredDuration = Math.max(0, Number(savedDur) || 0);
     const url = this.playableUrlFor(track);
-    if (a.src !== url) {
+    if (!this.sameSrc(a, url)) {
       a.src = url;
-      a.load();
+      if (!IS_IOS) a.load();
     } else if (a.readyState >= 1 && this.pendingSeekSec > 0 && Number.isFinite(a.duration)) {
       a.currentTime = Math.min(a.duration - 1, this.pendingSeekSec);
       this.pendingSeekSec = 0;
@@ -521,10 +527,98 @@ class CrossfadeEngine {
     }
   }
 
-  // 解析實際播放來源（若背景已預載 Blob 則零延遲直接用記憶體 Blob）
-  playableUrlFor(track) {
+  resolveAbsUrl(url) {
+    if (!url) return '';
+    try { return new URL(url, location.href).href; } catch { return url; }
+  }
+
+  sameSrc(audio, url) {
+    if (!audio || !url) return false;
+    const cur = audio.getAttribute('src');
+    if (!cur) return false;
+    return cur === url || audio.src === this.resolveAbsUrl(url);
+  }
+
+  isBlobInUse(objUrl) {
+    if (!objUrl) return false;
+    return this.decks.some((d) => d.src === objUrl || d.currentSrc === objUrl);
+  }
+
+  evictBlob(trackId) {
+    const u = this.blobCache.get(trackId);
+    if (!u) return;
+    this.blobCache.delete(trackId);
+    if (!this.isBlobInUse(u)) {
+      try { URL.revokeObjectURL(u); } catch { /* 略過 */ }
+    }
+  }
+
+  freshStreamUrl(track) {
     if (!track) return '';
     if (track.isLocal) return track.streamUrl;
+    const sep = track.streamUrl.includes('?') ? '&' : '?';
+    return `${track.streamUrl}${sep}r=${Date.now()}`;
+  }
+
+  loadDeckSrc(audio, url, { forceReload = false } = {}) {
+    const isSame = this.sameSrc(audio, url);
+    if (!isSame) {
+      audio.src = url;
+      return true;
+    }
+    if (forceReload || audio.error || audio.networkState === 3) {
+      audio.src = url;
+      audio.load();
+      return true;
+    }
+    return false;
+  }
+
+  // 自動嘗試播放；若因快取 Blob 失效或連線瞬斷失敗，會自動換全新串流重試一次，無須 F5 重整
+  async playWithRecovery(idx, track, seq) {
+    const a = this.decks[idx];
+    const info = this.getAnalysis(track.id);
+    try {
+      await a.play();
+      return seq === this.playSeq ? 'ok' : 'aborted';
+    } catch (err) {
+      if (seq !== this.playSeq || err?.name === 'AbortError') return 'aborted';
+      if (err?.name === 'NotAllowedError') return 'not-allowed';
+
+      // 自動自癒重試：清掉可能失效的 Blob 快取並以全新串流網址重載
+      this.recoveringDeck = idx;
+      try {
+        if (!track.isLocal) {
+          const oldBlob = this.blobCache.get(track.id);
+          if (oldBlob) this.blobCache.delete(track.id);
+          a.src = this.freshStreamUrl(track);
+          if (oldBlob && !this.isBlobInUse(oldBlob)) {
+            try { URL.revokeObjectURL(oldBlob); } catch { /* 略過 */ }
+          }
+        } else {
+          a.load();
+        }
+        a.playbackRate = 1;
+        this.setDeckGain(idx, info?.gainNorm || 1);
+        this.setDeckHighpass(idx, 10);
+        this.setDeckGain(1 - idx, 0);
+        this.setDeckHighpass(1 - idx, 10);
+        await a.play();
+        return seq === this.playSeq ? 'ok' : 'aborted';
+      } catch (err2) {
+        if (seq !== this.playSeq || err2?.name === 'AbortError') return 'aborted';
+        if (err2?.name === 'NotAllowedError') return 'not-allowed';
+        return 'failed';
+      } finally {
+        if (this.recoveringDeck === idx) this.recoveringDeck = -1;
+      }
+    }
+  }
+
+  // 解析實際播放來源（若背景已預載 Blob 則零延遲直接用記憶體 Blob；iOS 一律直連原生串流）
+  playableUrlFor(track) {
+    if (!track) return '';
+    if (track.isLocal || IS_IOS) return track.streamUrl;
     return this.blobCache.get(track.id) || track.streamUrl;
   }
 
@@ -532,6 +626,13 @@ class CrossfadeEngine {
   async preloadNext(track) {
     if (!track) {
       this.preloadedTrackId = '';
+      this.preloadStatus = 'idle';
+      this.cb.onPreloadChange();
+      return;
+    }
+    // iOS 走原生串流且鎖屏只動單一 <audio>，不做整首 Blob 預抓（省行動流量並避免 Safari 拒播 blob: 網址）
+    if (IS_IOS) {
+      this.preloadedTrackId = track.id;
       this.preloadStatus = 'idle';
       this.cb.onPreloadChange();
       return;
@@ -555,12 +656,15 @@ class CrossfadeEngine {
           if (ac.signal.aborted) return;
           const objUrl = URL.createObjectURL(fetchedBlob);
           this.blobCache.set(track.id, objUrl);
-          // 釋放過舊快取避免記憶體膨脹
-          while (this.blobCache.size > MAX_BLOB_CACHE) {
-            const firstKey = this.blobCache.keys().next().value;
-            if (firstKey === track.id || firstKey === this.currentTrack?.id) break;
-            URL.revokeObjectURL(this.blobCache.get(firstKey));
-            this.blobCache.delete(firstKey);
+          // 釋放過舊快取避免記憶體膨脹，但絕不釋放兩條音軌正在使用中的 Blob
+          if (this.blobCache.size > MAX_BLOB_CACHE) {
+            const keepIds = new Set([track.id, this.deckTracks[0]?.id, this.deckTracks[1]?.id].filter(Boolean));
+            for (const [k, u] of [...this.blobCache.entries()]) {
+              if (this.blobCache.size <= MAX_BLOB_CACHE) break;
+              if (keepIds.has(k) || this.isBlobInUse(u)) continue;
+              this.blobCache.delete(k);
+              try { URL.revokeObjectURL(u); } catch { /* 略過 */ }
+            }
           }
           srcUrl = objUrl;
         }
@@ -570,14 +674,11 @@ class CrossfadeEngine {
     }
 
     if (ac.signal.aborted || this.mixing) return;
-    // iOS 鎖屏時只動單一 <audio> 軌道，避免動到閒置 <audio> 被系統中斷背景音訊
-    if (!IS_IOS) {
-      const sb = this.standByAudio;
-      this.deckTracks[this.standByIdx] = track;
-      if (sb.src !== srcUrl) {
-        sb.src = srcUrl;
-        sb.load();
-      }
+    const sb = this.standByAudio;
+    this.deckTracks[this.standByIdx] = track;
+    if (!this.sameSrc(sb, srcUrl)) {
+      sb.src = srcUrl;
+      sb.load();
     }
     this.preloadStatus = 'ready';
     this.cb.onPreloadChange();
@@ -588,6 +689,7 @@ class CrossfadeEngine {
   // 立即播放某首歌（支援 DJ 級變速不變調對拍混音、跳過前奏空白與響度平衡）
   async playTrack(track, { crossfade = false, manual = false, durationSec = null } = {}) {
     if (!track) return;
+    const seq = ++this.playSeq;
     this.ensureGraph();
     this.silenceStart = 0;
     this.pendingSeekSec = 0;
@@ -601,34 +703,35 @@ class CrossfadeEngine {
       this.cancelMix();
       const oldSb = this.standByAudio;
       oldSb.pause();
-      oldSb.currentTime = 0;
+      try { oldSb.currentTime = 0; } catch { /* 略過 */ }
       oldSb.playbackRate = 1;
       const idx = this.activeIdx;
       const a = this.decks[idx];
       this.deckTracks[idx] = track;
       const url = this.playableUrlFor(track);
-      if (a.src !== url) {
-        a.src = url;
-        a.load();
-      }
+      const changed = this.loadDeckSrc(a, url);
       a.playbackRate = 1;
-      // 開啟跳過空白時，直接從有聲音的前奏點起播，不乾等空白
-      const startAt = this.prefs.trimSilence && toInfo?.introOffset ? toInfo.introOffset : 0;
-      a.currentTime = startAt;
+      // 開啟跳過空白時，直接從有聲音的前奏點起播；iOS 換新 src 時不在未載完前硬設 currentTime 避免打斷播放
+      const startAt = !IS_IOS && this.prefs.trimSilence && toInfo?.introOffset ? toInfo.introOffset : 0;
+      if (startAt > 0) {
+        try { a.currentTime = startAt; } catch { this.pendingSeekSec = startAt; }
+      } else if (!changed) {
+        try { a.currentTime = 0; } catch { /* 尚未可跳轉 */ }
+      }
       this.setDeckGain(idx, toInfo?.gainNorm || 1);
       this.setDeckHighpass(idx, 10);
       this.setDeckGain(this.standByIdx, 0);
       this.setDeckHighpass(this.standByIdx, 10);
-      try {
-        await a.play();
-      } catch (err) {
-        if (err?.name === 'AbortError') return; // 快速連點換歌時瀏覽器正常取消前一次播放
-        this.cb.onError(err?.name === 'NotAllowedError'
-          ? '瀏覽器擋住了自動播放，請再按一次播放鍵'
-          : '這首歌暫時無法播放，請檢查網路或換一首試試');
+      this.cb.onTrackChanged(track);
+
+      const outcome = await this.playWithRecovery(idx, track, seq);
+      if (seq !== this.playSeq || outcome === 'aborted') return;
+      if (outcome === 'not-allowed') {
+        this.cb.onError('瀏覽器擋住了自動播放，請再按一次播放鍵');
+      } else if (outcome === 'failed') {
+        this.cb.onError('這首歌暫時無法播放，請檢查網路或換一首試試');
       }
       this.startLoop();
-      this.cb.onTrackChanged(track);
       // 背景補分析當前曲目（算完即可顯示 BPM、響度與最佳尾奏切出點）
       this.analyzeTrack(track);
       return;
@@ -656,15 +759,14 @@ class CrossfadeEngine {
     this.mixBpm = plan.matchedBpm;
 
     this.deckTracks[toIdx] = track;
-    if (toAudio.src !== url) {
-      toAudio.src = url;
+    if (this.loadDeckSrc(toAudio, url)) {
       toAudio.load();
     }
 
     const startTargetSec = this.prefs.trimSilence ? plan.toStartSec : 0;
     const beginMixNow = async () => {
       this.pendingBeatTimer = 0;
-      if (!this.mixing) return;
+      if (seq !== this.playSeq || !this.mixing) return;
       try { toAudio.currentTime = startTargetSec; } catch { /* 尚未載完時略過 */ }
       toAudio.playbackRate = plan.beatmatched ? plan.startRate : 1;
 
@@ -676,8 +778,16 @@ class CrossfadeEngine {
       try {
         await toAudio.play();
       } catch {
+        if (seq !== this.playSeq) return;
         this.mixing = false;
+        this.evictBlob(track.id);
         return this.playTrack(track, { crossfade: false });
+      }
+
+      // 若等待 play() 期間使用者又按了下一首或暫停，立刻停止這條舊混音避免狀態錯亂
+      if (seq !== this.playSeq || !this.mixing) {
+        toAudio.pause();
+        return;
       }
 
       // 立即把主視角切到新歌，讓介面與歌詞無縫更新
@@ -690,7 +800,7 @@ class CrossfadeEngine {
       const totalMs = fadeDuration * 1000;
 
       const step = (now) => {
-        if (!this.mixing) return;
+        if (seq !== this.playSeq || !this.mixing) return;
         const p = Math.min(1, (now - startMs) / totalMs);
         this.mixProgress = p;
 
@@ -723,7 +833,7 @@ class CrossfadeEngine {
           this.mixTimer = requestAnimationFrame(step);
         } else {
           fromAudio.pause();
-          fromAudio.currentTime = 0;
+          try { fromAudio.currentTime = 0; } catch { /* 略過 */ }
           fromAudio.playbackRate = 1;
           toAudio.playbackRate = 1;
           this.setDeckGain(fromIdx, 0);
@@ -753,26 +863,46 @@ class CrossfadeEngine {
     }
   }
 
-  togglePlay() {
+  async togglePlay() {
     if (!this.currentTrack) return false;
     this.ensureGraph();
+    const seq = ++this.playSeq;
     if (this.isPlaying) {
       this.cancelMix();
       this.decks[0].pause();
       this.decks[1].pause();
       return false;
     }
-    const a = this.activeAudio;
-    if (this.pendingSeekSec > 0 && a.readyState >= 1 && Number.isFinite(a.duration) && a.duration > 2) {
+    this.cancelMix();
+    this.standByAudio.pause();
+    const idx = this.activeIdx;
+    const a = this.decks[idx];
+    const track = this.currentTrack;
+    const info = this.getAnalysis(track.id);
+    this.setDeckGain(idx, info?.gainNorm || 1);
+    this.setDeckHighpass(idx, 10);
+    this.setDeckGain(this.standByIdx, 0);
+    this.setDeckHighpass(this.standByIdx, 10);
+    this.applyVolume();
+
+    // 若音軌處於錯誤或無來源狀態，主動重載串流，按一下播放就能直接救回不必 F5
+    if (!a.getAttribute('src') || a.error || a.networkState === 3) {
+      if (a.currentTime > 1 && !this.pendingSeekSec) this.pendingSeekSec = a.currentTime;
+      this.evictBlob(track.id);
+      a.src = this.freshStreamUrl(track);
+    } else if (this.pendingSeekSec > 0 && a.readyState >= 1 && Number.isFinite(a.duration) && a.duration > 2) {
       try { a.currentTime = Math.min(a.duration - 1, this.pendingSeekSec); } catch { /* 等 metadata */ }
       this.pendingSeekSec = 0;
     }
-    a.play().catch((err) => {
-      if (err?.name === 'AbortError') return;
+
+    const outcome = await this.playWithRecovery(idx, track, seq);
+    if (seq !== this.playSeq || outcome === 'aborted') return false;
+    if (outcome !== 'ok') {
       this.cb.onError('這首歌暫時無法播放，請再按一次播放鍵');
-    });
+      return false;
+    }
     this.startLoop();
-    this.analyzeTrack(this.currentTrack);
+    this.analyzeTrack(track);
     return true;
   }
 
@@ -858,6 +988,7 @@ class CrossfadeEngine {
   }
 
   stopAllAndClear() {
+    ++this.playSeq;
     this.cancelMix();
     this.preloadAbort?.abort();
     if (this.tickRaf) {
@@ -901,7 +1032,7 @@ let selectedFolder = '';
 let selectedGroup = '';    // 點進特定歌手或專輯時
 let searchQuery = '';
 let sortBy = 'default';    // 'default' | 'title' | 'artist' | 'recent'
-let rightTab = 'mix';      // 'mix' | 'queue' | 'lyrics'
+let rightTab = IS_IOS ? 'queue' : 'mix'; // iPhone 鎖屏防斷模式預設先顯示實用的待播清單
 
 let sourceList = [];
 let queue = [];
@@ -1314,6 +1445,7 @@ function ensureMusicFont() {
 function mountUI() {
   if (mounted) return;
   mounted = true;
+  if (IS_IOS) document.body.classList.add('is-ios');
   ensureMusicFont();
   const root = document.getElementById('music-zone');
   const mini = document.getElementById('mini-player');
@@ -2397,6 +2529,10 @@ export function initMusic(opts = {}) {
   callbacks = { ...callbacks, ...opts };
   engine = new CrossfadeEngine({
     onTrackChanged: (track) => {
+      if (cloudState.playError) {
+        cloudState.playError = '';
+        renderStatusCard();
+      }
       pushRecentId(track.id);
       saveResumeProgress(true);
       updateMediaSession(track);

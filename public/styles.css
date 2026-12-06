@@ -743,11 +743,12 @@ body.is-music .bench, body.is-music .count { display: none; }
   .mz-dock-vol { justify-content: center; }
 }
 @media (max-width: 720px) {
-  /* 頂部私人專區於手機寬度自然換行在標題下方，下方公開兩格永遠維持寬敞 2 欄 */
+  /* 頂部私人專區於手機寬度採精巧膠囊寬度靠左排列，不拉滿整排 */
   .top { flex-wrap: wrap; row-gap: 10px; }
-  .private-bar { order: 3; align-self: stretch; width: 100%; margin-top: 0; margin-right: 0; padding: 4px; }
-  .private-tab { flex: 1; min-height: 38px; padding: 6px 10px; font-size: 14px; }
-  body.is-music { padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
+  .private-bar { order: 3; align-self: flex-start; width: auto; max-width: 100%; margin-top: 0; margin-right: auto; padding: 3px; }
+  .private-tab { flex: none; min-height: 34px; padding: 4px 12px; gap: 6px; font-size: 13.5px; }
+  .private-tab svg { width: 16px; height: 16px; }
+  body.is-music { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
   body.mz-sheet-open { overflow: hidden; }
 
   .music-zone { margin-top: 14px; gap: 12px; }
@@ -812,7 +813,7 @@ body.is-music .bench, body.is-music .count { display: none; }
 
   /* 底部 64px 精巧固定播放條（頂部貼細進度條，點歌名展開大面板） */
   .mz-dock {
-    position: fixed; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); z-index: 22;
+    position: fixed; left: 10px; right: 10px; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); z-index: 22;
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
     padding: 9px 10px 8px; border-width: 2.5px; border-radius: 14px;
     overflow: hidden;
@@ -854,6 +855,7 @@ body.is-music .bench, body.is-music .count { display: none; }
     transition: transform .28s cubic-bezier(.2, .8, .2, 1), opacity .22s ease, visibility .28s ease;
   }
   body.mz-sheet-open .mz-right { transform: translateY(0); opacity: 1; visibility: visible; pointer-events: auto; }
+  .mz-right > * { flex-shrink: 0; }
   .mz-sheet-head {
     display: flex; align-items: center; justify-content: center; position: relative;
     padding-top: 8px; min-height: 36px;
@@ -864,20 +866,20 @@ body.is-music .bench, body.is-music .count { display: none; }
     position: absolute; right: -4px; top: 0; width: 40px; height: 40px;
     border: 0; border-radius: 8px; background: none; font-size: 28px; line-height: 1; color: var(--ink); cursor: pointer;
   }
-  .mz-cover-box { width: 128px; height: 128px; border-radius: 14px; }
-  .mz-vinyl { width: 92px; height: 92px; }
-  .mz-now-title { font-size: 17px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .mz-cover-box { width: 112px; height: 112px; border-radius: 14px; }
+  .mz-vinyl { width: 82px; height: 82px; }
+  .mz-now-title { font-size: 16.5px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  body.is-ios .mz-lcd, body.is-ios .mz-msub { display: none; }
   .mz-mctrl { display: flex; flex-direction: column; gap: 10px; padding: 6px 0 2px; }
   .mz-mbtns { display: flex; align-items: center; justify-content: space-between; padding: 0 6px; }
   .mz-mbtns .mz-icon-btn { width: 44px; height: 44px; }
   .mz-mbtns .mz-icon-btn svg { width: 22px; height: 22px; }
-  .mz-mbtns .mz-play-btn { width: 54px; height: 54px; }
-  .mz-mbtns .mz-play-btn svg { width: 25px; height: 25px; }
+  .mz-mbtns .mz-play-btn { width: 52px; height: 52px; }
+  .mz-mbtns .mz-play-btn svg { width: 24px; height: 24px; }
   .mz-msub { display: grid; grid-template-columns: 1fr; gap: 8px; }
   .mz-msub .mz-mix-chip { justify-content: center; height: 40px; font-size: 13.5px; }
-  .mz-mfav.on { background: #FBE9E2; border-color: var(--red); color: var(--red-deep); }
-  .mz-mfav.on svg { color: var(--red); }
-  .mz-rbody { max-height: 280px; }
+  /* 解除手機抽屜內部 flex 壓縮，讓混音控制、待播清單、歌詞 100% 完整展開並隨抽屜單層順滑捲動 */
+  .mz-rbody { flex: none; min-height: auto; max-height: none; overflow: visible; padding: 2px 0 12px; }
 
   /* 切回工具箱／遊戲區時的背景迷你條 */
   .mini-player {

@@ -733,7 +733,28 @@ body.is-music .bench, body.is-music .count { display: none; }
 .mp-play:hover { background: var(--music-deep); }
 
 /* 手機版專屬元件於電腦寬度隱藏，電腦版版面維持原樣 */
-.mz-sheet-veil, .mz-sheet-head, .mz-mctrl, .mz-dock-mprog { display: none; }
+.mz-sheet-veil, .mz-sheet-head, .mz-mctrl, .mz-dock-mprog, .mz-msync-btn { display: none; }
+.mz-tb-trow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mz-ios-mode { display: flex; flex-direction: column; gap: 5px; }
+.mz-mode-seg {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px;
+  border: 2px solid var(--seam); border-radius: 11px; background: var(--plate);
+}
+.mz-mode-btn {
+  min-height: 36px; padding: 4px 8px; border: 2px solid transparent; border-radius: 8px;
+  background: transparent; color: var(--dim); font-size: 13px; font-weight: 800; cursor: pointer;
+  white-space: nowrap; transition: background .14s, color .14s, border-color .14s;
+}
+.mz-mode-btn.active {
+  border-color: var(--ink); background: var(--slot); color: var(--music-deep);
+  box-shadow: 0 2px 0 var(--ink);
+}
+.mz-mode-hint { margin: 0; font-size: 12px; line-height: 1.45; color: var(--dim); text-align: center; }
+body.is-ios.ios-lockscreen .mz-lcd,
+body.is-ios.ios-lockscreen .mz-msub,
+body.is-ios.ios-lockscreen .mz-rtab-mix { display: none; }
+@keyframes mzSpin { to { transform: rotate(360deg); } }
+.mz-msync-btn.spinning svg { animation: mzSpin .8s linear infinite; }
 
 /* 窄桌面 / 平板自動收斂 */
 @media (max-width: 1040px) {
@@ -780,15 +801,23 @@ body.is-music .bench, body.is-music .count { display: none; }
     margin-top: 0; padding: 8px 10px; gap: 6px;
     flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between;
   }
+  .mz-status.mz-st-quiet { display: none; }
   .mz-st-head { font-size: 12.5px; }
   .mz-st-msg { flex: 1 1 100%; font-size: 12px; margin-top: -2px; }
   .mz-st-actions { margin-left: auto; }
   .mz-mini-btn { min-height: 30px; padding: 3px 9px; font-size: 12px; }
 
-  /* 中欄歌單：單層自然捲動 ＋ 大觸控熱區 */
+  /* 中欄歌單：單層自然捲動 ＋ 大觸控熱區（隱藏檔案大小等桌面欄位，把空間留給歌名與歌手） */
   .mz-main { padding: 12px; min-height: 0; gap: 10px; }
   .mz-toolbar { gap: 8px; }
+  .mz-tb-left { width: 100%; }
   .mz-title { font-size: 19px; }
+  .mz-msync-btn {
+    display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; padding: 0;
+    border: 2px solid var(--seam); border-radius: 999px; background: var(--slot); color: var(--dim); cursor: pointer;
+  }
+  .mz-msync-btn svg { width: 16px; height: 16px; }
+  .mz-msync-btn:active { background: var(--plate); color: var(--ink); }
   .mz-tb-actions { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .mz-btn { width: 100%; min-height: 42px; padding: 0 10px; font-size: 14px; }
   .mz-filter { gap: 6px; }
@@ -797,11 +826,12 @@ body.is-music .bench, body.is-music .count { display: none; }
   .mz-list-wrap { min-height: 0; max-height: none; overflow: visible; padding-right: 0; }
   .mz-list { gap: 6px; }
   .mz-row {
-    grid-template-columns: 44px minmax(0, 1fr) 54px;
-    gap: 10px; min-height: 58px; padding: 7px 8px;
+    grid-template-columns: 46px minmax(0, 1fr);
+    gap: 11px; min-height: 60px; padding: 7px 10px;
   }
-  .mz-col-no, .mz-col-album, .mz-ext { display: none; }
-  .mz-row-thumb { width: 44px; height: 44px; border-radius: 8px; }
+  .mz-row:active { background: var(--plate); }
+  .mz-col-no, .mz-col-album, .mz-ext, .mz-col-meta { display: none; }
+  .mz-row-thumb { width: 46px; height: 46px; border-radius: 9px; }
   .mz-row-title { font-size: 15px; }
   .mz-row-sub { font-size: 12.5px; }
   .mz-row-fav { width: 38px; height: 38px; }
@@ -866,16 +896,25 @@ body.is-music .bench, body.is-music .count { display: none; }
     position: absolute; right: -4px; top: 0; width: 40px; height: 40px;
     border: 0; border-radius: 8px; background: none; font-size: 28px; line-height: 1; color: var(--ink); cursor: pointer;
   }
-  .mz-cover-box { width: 112px; height: 112px; border-radius: 14px; }
-  .mz-vinyl { width: 82px; height: 82px; }
-  .mz-now-title { font-size: 16.5px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-  body.is-ios .mz-lcd, body.is-ios .mz-msub { display: none; }
-  .mz-mctrl { display: flex; flex-direction: column; gap: 10px; padding: 6px 0 2px; }
-  .mz-mbtns { display: flex; align-items: center; justify-content: space-between; padding: 0 6px; }
-  .mz-mbtns .mz-icon-btn { width: 44px; height: 44px; }
+  .mz-cover-box { width: 144px; height: 144px; border-radius: 16px; }
+  .mz-vinyl { width: 100px; height: 100px; }
+  .mz-now-title { font-size: 17px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .mz-pill-desk { display: none; }
+  .mz-now-badges:empty { display: none; }
+  /* iPhone 雙模式介面精簡：鎖屏省流模式隱藏混音專屬元件；亮屏混音模式才展開即時頻譜、混音切歌與混音設定 */
+  body.is-ios.ios-lockscreen .mz-lcd,
+  body.is-ios.ios-lockscreen .mz-msub,
+  body.is-ios.ios-lockscreen .mz-rtab-mix { display: none; }
+  body.is-ios.ios-automix .mz-lcd { display: block; padding: 6px 8px; }
+  body.is-ios.ios-automix .mz-spectrum { height: 40px; }
+  .mz-ios-mode.in-sheet { margin: 2px 0 4px; }
+  .mz-mctrl { display: flex; flex-direction: column; gap: 10px; padding: 4px 0 2px; }
+  .mz-mctrl .mz-prog { height: 28px; }
+  .mz-mbtns { display: flex; align-items: center; justify-content: space-between; padding: 0 4px; }
+  .mz-mbtns .mz-icon-btn { width: 46px; height: 46px; }
   .mz-mbtns .mz-icon-btn svg { width: 22px; height: 22px; }
-  .mz-mbtns .mz-play-btn { width: 52px; height: 52px; }
-  .mz-mbtns .mz-play-btn svg { width: 24px; height: 24px; }
+  .mz-mbtns .mz-play-btn { width: 56px; height: 56px; }
+  .mz-mbtns .mz-play-btn svg { width: 26px; height: 26px; }
   .mz-msub { display: grid; grid-template-columns: 1fr; gap: 8px; }
   .mz-msub .mz-mix-chip { justify-content: center; height: 40px; font-size: 13.5px; }
   /* 解除手機抽屜內部 flex 壓縮，讓混音控制、待播清單、歌詞 100% 完整展開並隨抽屜單層順滑捲動 */

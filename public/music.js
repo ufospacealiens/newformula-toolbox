@@ -950,10 +950,22 @@ function loadDemoTracks() {
   playFromList(demos, 0);
 }
 
+// 解鎖音樂區時才按需載入完整版思源黑體（Google Fonts 自動分塊只抓畫面上出現的字，不影響首頁速度）
+let musicFontLoaded = false;
+function ensureMusicFont() {
+  if (musicFontLoaded) return;
+  musicFontLoaded = true;
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = 'https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap';
+  document.head.append(link);
+}
+
 // ---------- 建立 DOM 骨架 ----------
 function mountUI() {
   if (mounted) return;
   mounted = true;
+  ensureMusicFont();
   const root = document.getElementById('music-zone');
   const mini = document.getElementById('mini-player');
   if (!root || !mini) return;

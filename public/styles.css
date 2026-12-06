@@ -402,8 +402,8 @@ body:not(.is-games) .player { display: none; }
 
 /* ---------- 第三格：私人音樂區（電腦版播放器 ＋ 雙軌自動混音） ---------- */
 body.is-music .bench, body.is-music .count { display: none; }
-/* 音樂區會有大量歌名與歌詞，整區統一用系統黑體，免得部分字在精簡字型裡造成粗細與字體不一 */
-.music-zone, .mini-player { font-family: 'Microsoft JhengHei UI', 'PingFang TC', 'Noto Sans TC', sans-serif; }
+/* 音樂區會有大量歌名與歌詞，解鎖時由 music.js 按需載入完整版思源黑體，確保清晰且不與精簡字型混搭 */
+.music-zone, .mini-player { font-family: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei UI', sans-serif; }
 .music-zone { margin-top: 20px; display: flex; flex-direction: column; gap: 16px; }
 .mz-grid {
   display: grid;
@@ -481,12 +481,12 @@ body.is-music .bench, body.is-music .count { display: none; }
 .mz-search {
   flex: 1; min-width: 0; height: 40px; padding: 0 12px;
   border: 2px solid var(--seam); border-radius: 8px; background: var(--slot);
-  color: var(--ink); font: 400 14.5px 'Microsoft JhengHei UI', 'PingFang TC', 'Noto Sans TC', sans-serif;
+  color: var(--ink); font: 400 14.5px 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei UI', sans-serif;
 }
 .mz-search:focus, .mz-sort:focus { border-color: var(--ink); outline: none; }
 .mz-sort {
   height: 40px; padding: 0 10px; border: 2px solid var(--seam); border-radius: 8px;
-  background: var(--slot); color: var(--ink); font: 500 14px 'Microsoft JhengHei UI', 'PingFang TC', 'Noto Sans TC', sans-serif; cursor: pointer;
+  background: var(--slot); color: var(--ink); font: 500 14px 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei UI', sans-serif; cursor: pointer;
 }
 
 .mz-list-wrap { flex: 1; min-height: 360px; max-height: 540px; overflow-y: auto; padding-right: 2px; }

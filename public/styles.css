@@ -549,6 +549,31 @@ body.is-music .bench, body.is-music .count { display: none; }
 .mz-empty-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 4px; }
 .mz-empty-small { padding: 12px 8px; font-size: 13px; color: var(--dim); text-align: center; }
 
+/* 更新紀錄（雲端備份異動日誌） */
+.mz-log-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; padding: 9px 12px; border: 1.5px solid var(--seam); border-radius: 9px; background: var(--slot); }
+.mz-log-note { font-size: 12.5px; color: var(--dim); line-height: 1.45; }
+.mz-logs { display: flex; flex-direction: column; gap: 10px; }
+.mz-log-card { padding: 12px; border: 2px solid var(--seam); border-radius: 10px; background: var(--slot); display: flex; flex-direction: column; gap: 8px; }
+.mz-log-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding-bottom: 8px; border-bottom: 1.5px solid var(--seam); }
+.mz-log-hl { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+.mz-log-title { font-size: 14.5px; font-weight: 700; color: var(--ink); }
+.mz-log-time { font: 500 12px/1 var(--mono); color: var(--dim); }
+.mz-log-badges { display: flex; flex-wrap: wrap; gap: 5px; }
+.mz-ltag { flex: none; padding: 2px 7px; border-radius: 5px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.mz-ltag.add { background: var(--music-soft); color: var(--music-deep); }
+.mz-ltag.mod { background: #E3ECF6; color: var(--blue-deep); }
+.mz-ltag.del { background: #FBE9E2; color: var(--red-deep); }
+.mz-log-items { display: flex; flex-direction: column; gap: 4px; }
+.mz-log-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 1.5px solid transparent; border-radius: 7px; background: var(--plate); text-align: left; }
+.mz-log-row.clickable { cursor: pointer; transition: border-color .12s, background .12s; }
+.mz-log-row.clickable:hover { border-color: var(--music); background: var(--music-soft); }
+.mz-log-info { min-width: 0; flex: 1; }
+.mz-log-name { font-size: 13.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mz-log-detail { font-size: 12px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mz-log-size { flex: none; font: 500 12px/1 var(--mono); color: var(--dim); }
+.mz-log-more { margin-top: 2px; padding: 6px; border: 1.5px dashed var(--seam); border-radius: 7px; background: none; font-size: 12.5px; font-weight: 700; color: var(--blue); cursor: pointer; }
+.mz-log-more:hover { background: var(--plate); }
+
 /* 右欄：正在播放 ＋ LCD 頻譜 ＋ 混音控制台 */
 .mz-right { padding: 12px; display: flex; flex-direction: column; gap: 9px; position: sticky; top: 14px; }
 .mz-now { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 5px; }

@@ -1,7 +1,7 @@
 import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=48ab43b2';
 import { ALL, HEAVY } from './font-chars.js?v=a90103eb';
 import { initAccount, accountMode, passUrl } from './account.js?v=832a777f';
-import { initMusic, setMusicUnlocked, setMusicActive } from './music.js?v=fe27babb';
+import { initMusic, setMusicUnlocked, setMusicActive } from './music.js?v=05d884c0';
 
 const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';

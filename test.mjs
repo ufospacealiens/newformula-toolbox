@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { parseTools, readManifest, readReleases, mergeTool, compareVersions, formatSize, onlyListed } from './public/tools-core.js';
 import { onRequestGet } from './functions/api/live.js';
 import { onRequest as privateApi } from './functions/api/private/[[path]].js';
-import { handleMusic, parseFilenameMeta, clearMusicCaches } from './lib/music-server.js';
+import { handleMusic, parseFilenameMeta, diffMusicLibrary, clearMusicCaches } from './lib/music-server.js';
 
 const text = fs.readFileSync(new URL('./public/tools.txt', import.meta.url), 'utf8');
 const tools = parseTools(text);
@@ -405,6 +405,51 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
   assert.equal((await mCall('stream/999', mAuth)).status, 404);
   assert.equal((await mCall('stream/abc', mAuth)).status, 400);
   assert.equal((await mCall('cover/f-999', mAuth)).status, 404);
+
+  // 音樂庫備份異動比對（新增、移除、搬移資料夾、檔案更新）與 R2 快照紀錄
+  const d = diffMusicLibrary(
+    [
+      { id: '1', name: 'a.mp3', title: '舊歌', artist: '甲', folder: '未分類', size: 1000, ext: 'MP3' },
+      { id: '2', name: 'b.mp3', title: '會被刪', artist: '乙', folder: '流行', size: 2000, ext: 'MP3' },
+    ],
+    [
+      { id: '1', name: 'a.mp3', title: '舊歌', artist: '甲', folder: '華語精選', size: 5000000, ext: 'FLAC' },
+      { id: '3', name: 'c.mp3', title: '新加的歌', artist: '丙', folder: '新歌', size: 3000, ext: 'MP3' },
+    ],
+  );
+  assert.deepEqual([d.added.map((x) => x.id), d.removed.map((x) => x.id), d.changed.map((x) => x.id)], [['3'], ['2'], ['1']]);
+  assert.ok(d.changed[0].changes.some((s) => s.includes('搬移資料夾')));
+  assert.ok(d.changed[0].changes.some((s) => s.includes('檔案更新')));
+
+  // R2 寫入快照與異動紀錄：首次同步建立 init、第二次改動記錄 diff、第三次無變動不重複寫入
+  clearMusicCaches();
+  const r2Mem = new Map();
+  const rwBucket = {
+    get: async (k) => (r2Mem.has(k) ? { text: async () => r2Mem.get(k) } : null),
+    put: async (k, v) => { r2Mem.set(k, String(v)); },
+    head: async () => null,
+  };
+  const logEnv = { ...mEnvBase, PRIVATE: rwBucket };
+  const logRes1 = await (await mCall('library?refresh=1', mAuth, logEnv)).json();
+  assert.equal(logRes1.changelog.length, 1);
+  assert.equal(logRes1.changelog[0].type, 'init');
+  assert.equal(logRes1.changelog[0].addedCount, 2);
+  // 模擬第二次同步：移除 201、新增 301、將 101 改名
+  mockTree.metadata.contents = [
+    {
+      folderid: 10, name: '華語精選', isfolder: true,
+      contents: [
+        { fileid: 101, name: '01 - 測試歌手 - 無損主打(重製版).flac', isfolder: false, category: 3, size: 234567, title: '無損主打(重製版)', artist: '測試歌手', album: '精選輯', trackno: 1 },
+        { fileid: 301, name: '新歌測試.mp3', isfolder: false, category: 3, size: 4096, title: '新歌測試', artist: '新歌手' },
+      ],
+    },
+  ];
+  const logRes2 = await (await mCall('library?refresh=1', mAuth, logEnv)).json();
+  assert.equal(logRes2.changelog.length, 2);
+  assert.deepEqual([logRes2.changelog[0].type, logRes2.changelog[0].addedCount, logRes2.changelog[0].removedCount, logRes2.changelog[0].changedCount], ['diff', 1, 1, 1]);
+  // 第三次同步完全沒變動：不應多寫一筆紀錄
+  const logRes3 = await (await mCall('library?refresh=1', mAuth, logEnv)).json();
+  assert.equal(logRes3.changelog.length, 2);
 }
 
 globalThis.fetch = realFetch;

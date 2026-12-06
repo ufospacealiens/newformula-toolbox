@@ -668,8 +668,10 @@ let activeTab = false;
 let mounted = false;
 let initialized = false;
 
-let cloudState = { configured: false, provider: 'none', folderName: '/Music', region: 'auto', error: '', loading: false };
+let cloudState = { configured: false, provider: 'none', folderName: '/Music', region: 'auto', error: '', loading: false, lastSyncAt: '' };
 let cloudTracks = [];
+let cloudChangelog = [];
+let localChangelog = [];
 let localTracks = [];
 let localUrls = [];
 let folders = [];
@@ -688,6 +690,34 @@ let currentLyrics = [];
 let activeLyricIdx = -1;
 let ui = {};
 let engine = null;
+
+function fmtNowTw() {
+  const d = new Date(Date.now() + 8 * 3600e3);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getUTCFullYear()}/${p(d.getUTCMonth() + 1)}/${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
+}
+
+function allChangelog() {
+  return [...cloudChangelog, ...localChangelog];
+}
+
+function pushLocalLog(label, addedTracks) {
+  if (!addedTracks.length) return;
+  localChangelog = [{
+    id: 'local-log-' + Date.now(),
+    type: 'local',
+    label,
+    at: fmtNowTw(),
+    total: allTracks().length,
+    totalSize: allTracks().reduce((s, t) => s + (t.size || 0), 0),
+    addedCount: addedTracks.length,
+    removedCount: 0,
+    changedCount: 0,
+    added: addedTracks.map((t) => ({ id: t.id, title: t.title, artist: t.artist, folder: t.folder, size: t.size, ext: t.ext })),
+    removed: [],
+    changed: [],
+  }, ...localChangelog].slice(0, 15);
+}
 
 function allTracks() {
   return [...cloudTracks, ...localTracks];
@@ -877,8 +907,10 @@ async function fetchCloudLibrary(refresh = false) {
       region: data.region || 'auto',
       error: '',
       loading: false,
+      lastSyncAt: data.lastSyncAt || '',
     };
     cloudTracks = Array.isArray(data.tracks) ? data.tracks : [];
+    cloudChangelog = Array.isArray(data.changelog) ? data.changelog : [];
   } catch {
     cloudState.loading = false;
     cloudState.error = '網路連線中斷，請稍後再按重新同步';
@@ -923,6 +955,7 @@ function addLocalFiles(fileList) {
   if (!added.length) return;
   localTracks = [...localTracks, ...added];
   rebuildFolders();
+  pushLocalLog('本機選歌試聽', added);
   callbacks.onCount(allTracks().length);
   navView = 'folder';
   selectedFolder = '本機試聽';
@@ -943,6 +976,7 @@ function loadDemoTracks() {
   for (const d of demos) localUrls.push(d.streamUrl);
   localTracks = [...demos, ...localTracks];
   rebuildFolders();
+  pushLocalLog('載入混音試聽示範', demos);
   callbacks.onCount(allTracks().length);
   navView = 'folder';
   selectedFolder = '混音試聽示範';
@@ -1309,6 +1343,7 @@ function renderSidebar() {
     ['fav', '我的最愛', favCount],
     ['artists', '依歌手', artistCount],
     ['albums', '依專輯', albumCount],
+    ['changelog', '更新紀錄', allChangelog().length],
   ];
   ui.navList.replaceChildren();
   for (const [key, label, cnt] of items) {
@@ -1400,6 +1435,10 @@ function renderTrackList() {
   const tracks = visibleTracks();
   const totalSize = tracks.reduce((s, t) => s + (t.size || 0), 0);
 
+  if (navView === 'changelog') {
+    renderChangelogView();
+    return;
+  }
   if (navView === 'artists' && !selectedGroup) {
     ui.listTitle.textContent = '依歌手瀏覽';
     renderGroupCards('artist');
@@ -1506,6 +1545,104 @@ function renderTrackList() {
   });
 
   ui.trackWrap.append(table);
+}
+
+function renderChangelogView() {
+  const logs = allChangelog();
+  const totalAll = allTracks().length;
+  const sizeAll = allTracks().reduce((s, t) => s + (t.size || 0), 0);
+  ui.listTitle.textContent = '更新紀錄';
+  ui.listMeta.textContent = `目前共 ${totalAll} 首${sizeAll ? ' · ' + fmtSize(sizeAll) : ''}${cloudState.lastSyncAt ? ' · 上次檢查 ' + cloudState.lastSyncAt : ''}`;
+  ui.trackWrap.replaceChildren();
+
+  const bar = el('div', 'mz-log-bar');
+  bar.append(el('span', 'mz-log-note', '每次從 pCloud 同步歌單時，會自動記錄新增、搬動、修改與移除的歌曲，方便核對雲端備份。'));
+  if (cloudState.configured) {
+    const btn = el('button', 'mz-mini-btn');
+    btn.type = 'button';
+    btn.disabled = cloudState.loading;
+    btn.append(icon('ic-sync'), el('span', '', cloudState.loading ? '檢查中…' : '立即檢查更新'));
+    btn.onclick = () => fetchCloudLibrary(true);
+    bar.append(btn);
+  }
+  ui.trackWrap.append(bar);
+
+  if (!logs.length) {
+    const empty = el('div', 'mz-empty');
+    empty.append(
+      el('h3', '', '目前還沒有更新紀錄'),
+      el('p', '', cloudState.configured
+        ? '目前歌單尚未有異動。之後你在 pCloud 新增、改名、搬資料夾或刪除歌曲後，再回來同步就會自動記在這裡。'
+        : '等接上 pCloud 後，每次新增、移除或調整歌曲都會自動記在這裡；你也可以先載入混音試聽或本機選歌看紀錄樣式。'),
+    );
+    ui.trackWrap.append(empty);
+    return;
+  }
+
+  const byId = new Map(allTracks().map((t) => [t.id, t]));
+  const wrap = el('div', 'mz-logs');
+
+  for (const entry of logs) {
+    const card = el('article', 'mz-log-card');
+    const head = el('div', 'mz-log-head');
+    const title = entry.type === 'init'
+      ? '首次建立雲端備份基準'
+      : entry.type === 'local'
+        ? (entry.label || '本機試聽匯入')
+        : '雲端歌單同步異動';
+    const left = el('div', 'mz-log-hl');
+    left.append(el('span', 'mz-log-title', title), el('span', 'mz-log-time', entry.at || ''));
+
+    const badges = el('div', 'mz-log-badges');
+    if (entry.addedCount) badges.append(el('span', 'mz-ltag add', `＋新增 ${entry.addedCount}`));
+    if (entry.changedCount) badges.append(el('span', 'mz-ltag mod', `變動 ${entry.changedCount}`));
+    if (entry.removedCount) badges.append(el('span', 'mz-ltag del', `－移除 ${entry.removedCount}`));
+    head.append(left, badges);
+    card.append(head);
+
+    const rows = [];
+    for (const item of (entry.added || [])) rows.push({ kind: 'add', tag: '新增', item, detail: item.folder ? `資料夾：${item.folder}` : '' });
+    for (const item of (entry.changed || [])) rows.push({ kind: 'mod', tag: '變動', item, detail: (item.changes || []).join('；') });
+    for (const item of (entry.removed || [])) rows.push({ kind: 'del', tag: '移除', item, detail: item.folder ? `原資料夾：${item.folder}` : '' });
+
+    if (rows.length) {
+      const list = el('div', 'mz-log-items');
+      const LIMIT = 6;
+      const renderRows = (expanded) => {
+        list.replaceChildren();
+        const slice = expanded ? rows : rows.slice(0, LIMIT);
+        for (const r of slice) {
+          const liveTrack = byId.get(r.item.id);
+          const row = el(liveTrack && r.kind !== 'del' ? 'button' : 'div', 'mz-log-row' + (liveTrack && r.kind !== 'del' ? ' clickable' : ''));
+          if (row.tagName === 'BUTTON') {
+            row.type = 'button';
+            row.title = '點一下直接播放這首歌';
+            row.onclick = () => playFromList(allTracks(), allTracks().findIndex((x) => x.id === liveTrack.id));
+          }
+          row.append(el('span', 'mz-ltag ' + r.kind, r.tag));
+          const info = el('div', 'mz-log-info');
+          info.append(
+            el('div', 'mz-log-name', `${r.item.title || r.item.name}${r.item.artist ? ' — ' + r.item.artist : ''}`),
+            r.detail ? el('div', 'mz-log-detail', r.detail) : el('span', ''),
+          );
+          row.append(info);
+          if (r.item.size) row.append(el('span', 'mz-log-size', fmtSize(r.item.size)));
+          list.append(row);
+        }
+        if (!expanded && rows.length > LIMIT) {
+          const more = el('button', 'mz-log-more', `展開全部 ${rows.length} 筆明細`);
+          more.type = 'button';
+          more.onclick = () => renderRows(true);
+          list.append(more);
+        }
+      };
+      renderRows(false);
+      card.append(list);
+    }
+
+    wrap.append(card);
+  }
+  ui.trackWrap.append(wrap);
 }
 
 function renderGroupCards(field) {
@@ -1861,6 +1998,8 @@ export function setMusicUnlocked(isUnlocked) {
     localUrls = [];
     localTracks = [];
     cloudTracks = [];
+    cloudChangelog = [];
+    localChangelog = [];
     folders = [];
     queue = [];
     queuePos = -1;

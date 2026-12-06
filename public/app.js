@@ -1,6 +1,7 @@
 import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=48ab43b2';
-import { ALL, HEAVY } from './font-chars.js?v=51a1c24c';
+import { ALL, HEAVY } from './font-chars.js?v=6b66b859';
 import { initAccount, accountMode, passUrl } from './account.js?v=832a777f';
+import { initMusic, setMusicUnlocked, setMusicActive } from './music.js?v=bcd510be';
 
 const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';
@@ -8,6 +9,7 @@ const phone = window.matchMedia('(max-width: 720px)');
 const MAX_BALLS = 8, MIN_SLOTS = 8, NEW_DAYS = 14;
 let tools = [], selected = -1, lastFocus = null; // selected 是 -1：沒有選工具，右邊顯示介紹
 let pub = [], priv = [], games = [], mode = 'tools'; // 公開工具、私人軟體、遊戲區、目前分區
+let privateUnlocked = false, musicUnlocked = false; // 密碼解鎖狀態與隱藏音樂區權限
 
 // 標誌螢幕裡的像素扳手
 const WRENCH = ['......##..', '.....##...', '.....##..#', '.....##.##', '.....#####', '....#####.', '...####...', '..###.....', '.###......', '.##.......'];
@@ -197,7 +199,7 @@ function select(i, byUser) {
 function deselect() {
   if (selected < 0) return;
   select(-1, false);
-  setHash(mode === 'games' ? '#games' : location.pathname + location.search);
+  setHash(mode === 'games' ? '#games' : mode === 'music' ? '#music' : location.pathname + location.search);
 }
 let hashTimer = 0;
 function setHash(url) {
@@ -293,7 +295,7 @@ $('home').onclick = (e) => {
 
 // 點空白處取消選取；拖曳選字、捲動、點捲軸都不算
 let down = null;
-const isBlank = (e) => e.target instanceof Element && !e.target.closest('.slot, .panel, button, a, summary, dialog') && e.clientX < document.documentElement.clientWidth;
+const isBlank = (e) => e.target instanceof Element && !e.target.closest('.slot, .panel, .music-zone, .mini-player, button, a, summary, dialog') && e.clientX < document.documentElement.clientWidth;
 document.addEventListener('pointerdown', (e) => { down = e.button === 0 && isBlank(e) ? { x: e.clientX, y: e.clientY } : null; });
 document.addEventListener('pointercancel', () => { down = null; });
 document.addEventListener('pointerup', (e) => {
@@ -330,17 +332,37 @@ async function privateApi(path, body) {
 }
 function updateModeUI() {
   document.body.classList.toggle('is-games', mode === 'games');
+  document.body.classList.toggle('is-music', mode === 'music');
+  document.body.classList.toggle('has-music-tab', musicUnlocked);
   $('tab-tools')?.setAttribute('aria-selected', String(mode === 'tools'));
   $('tab-games')?.setAttribute('aria-selected', String(mode === 'games'));
+  const tabMusic = $('tab-music');
+  if (tabMusic) {
+    tabMusic.hidden = !musicUnlocked;
+    tabMusic.setAttribute('aria-selected', String(mode === 'music'));
+  }
   $('rack')?.setAttribute('aria-label', mode === 'games' ? '遊戲欄位' : '工具欄位');
   if ($('cnt-tools')) $('cnt-tools').textContent = pad(pub.length + priv.length);
   if ($('cnt-games')) $('cnt-games').textContent = pad(games.length);
   accountMode(mode === 'games'); // 遊戲區的金幣、禮包、救濟金
+  setMusicActive(mode === 'music');
 }
 function switchMode(next, { keepId = '', updateHash = true } = {}) {
-  const target = next === 'games' && games.length ? 'games' : 'tools';
+  const target = next === 'music' && musicUnlocked
+    ? 'music'
+    : next === 'games' && games.length
+      ? 'games'
+      : 'tools';
   closeSheet();
   mode = target;
+  if (mode === 'music') {
+    selected = -1;
+    showPanel();
+    updateModeUI();
+    if (!document.body.classList.contains('sheet-ready')) lockPage(false);
+    if (updateHash) setHash('#music');
+    return;
+  }
   tools = mode === 'games' ? games : [...pub, ...priv];
   selected = -1;
   updateModeUI();
@@ -350,25 +372,45 @@ function switchMode(next, { keepId = '', updateHash = true } = {}) {
 }
 $('tab-tools')?.addEventListener('click', () => switchMode('tools'));
 $('tab-games')?.addEventListener('click', () => switchMode('games'));
+$('tab-music')?.addEventListener('click', () => switchMode('music'));
 $('mode-bar')?.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+    const visible = ['tools', 'games', 'music'].filter((m) => {
+      const btn = $('tab-' + m);
+      return btn && !btn.hidden;
+    });
+    if (visible.length < 2) return;
     e.preventDefault();
-    const next = mode === 'tools' ? 'games' : 'tools';
+    const cur = Math.max(0, visible.indexOf(mode));
+    const dir = e.key === 'ArrowRight' ? 1 : -1;
+    const next = visible[(cur + dir + visible.length) % visible.length];
     switchMode(next);
-    $(next === 'games' ? 'tab-games' : 'tab-tools')?.focus();
+    $('tab-' + next)?.focus();
   }
 });
 
-function setPrivate(list, fromLink) {
+function setPrivate(list, fromLink, { unlocked = false, music = false } = {}) {
   const ids = new Set(pub.map((t) => t.id));
   const keep = selected >= 0 ? tools[selected]?.id : location.hash.slice(1);
   priv = (Array.isArray(list) ? list : []).filter((t) => t && t.id && t.name && !ids.has(t.id)).map((t) => ({ ...t, type: t.type === '網頁' ? '網頁' : '下載', private: true }));
-  const open = priv.length > 0;
-  $('lock').classList.toggle('open', open);
-  $('lock').querySelector('use').setAttribute('href', open ? '#k-unlock' : '#k-lock');
+  privateUnlocked = Boolean(unlocked || priv.length > 0 || music);
+  musicUnlocked = Boolean(music);
+  $('lock').classList.toggle('open', privateUnlocked);
+  $('lock').querySelector('use').setAttribute('href', privateUnlocked ? '#k-unlock' : '#k-lock');
+  setMusicUnlocked(musicUnlocked);
   if (!pub.length) return;
+  if (!musicUnlocked && mode === 'music') {
+    switchMode('tools', { updateHash: true });
+    loadMissingFonts();
+    return;
+  }
+  if (fromLink && keep === 'music' && musicUnlocked) {
+    switchMode('music', { updateHash: false });
+    loadMissingFonts();
+    return;
+  }
   const hitPriv = priv.some((t) => t.id === keep);
-  if (mode === 'games' && !(fromLink && hitPriv)) { updateModeUI(); loadMissingFonts(); return; }
+  if ((mode === 'games' || mode === 'music') && !(fromLink && hitPriv)) { updateModeUI(); loadMissingFonts(); return; }
   if (fromLink && hitPriv) mode = 'tools';
   tools = [...pub, ...priv];
   updateModeUI();
@@ -382,12 +424,12 @@ function setPrivate(list, fromLink) {
 }
 async function loadPrivate() {
   const { status, data } = await privateApi('list');
-  if (status === 200) setPrivate(data.tools, selected < 0);
+  if (status === 200) setPrivate(data.tools, selected < 0, { unlocked: data.unlocked ?? true, music: Boolean(data.music) });
   else if (status === 401) remember(false);
 }
 const ERRORS = { 0: '連不上網站，請檢查網路後再試', 401: '密碼不對，請再試一次', 429: '打錯太多次了，請 10 分鐘後再試', 503: '私人下載還沒設定好' };
 function showDialog() {
-  const open = priv.length > 0;
+  const open = privateUnlocked;
   $('unlock-ask').hidden = open;
   $('unlock-done').hidden = !open;
   $('unlock-ok').textContent = open ? '鎖上' : '解鎖';
@@ -405,11 +447,11 @@ $('unlock-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const btn = $('unlock-ok');
   if (btn.disabled) return;
-  if (priv.length) { // 已解鎖：鎖上
+  if (privateUnlocked) { // 已解鎖：鎖上
     btn.disabled = true;
     await privateApi('logout', {});
     remember(false);
-    setPrivate([]);
+    setPrivate([], false, { unlocked: false, music: false });
     dialog.close();
     return;
   }
@@ -422,7 +464,7 @@ $('unlock-form').addEventListener('submit', async (e) => {
   btn.textContent = '解鎖';
   if (status === 200) {
     remember(true);
-    setPrivate(data.tools);
+    setPrivate(data.tools, false, { unlocked: data.unlocked ?? true, music: Boolean(data.music) });
     dialog.close();
     if (!priv.length) { $('unlock-err').textContent = ''; }
     return;
@@ -443,6 +485,11 @@ function redraw(keepId) {
 async function start() {
   // 所有清單同時讀，不用一個等一個
   initAccount();
+  initMusic({
+    onCount: (n) => { if ($('cnt-music')) $('cnt-music').textContent = pad(n); },
+    onOpenMusic: () => switchMode('music'),
+    onFontsNeeded: () => loadMissingFonts(),
+  });
   const releasesReady = getJson('releases.json'), liveReady = getJson('/api/live');
   const gamesReady = fetch('games.txt').then((r) => (r.ok ? r.text() : '')).catch(() => '');
   let parsedTools = [];
@@ -485,7 +532,8 @@ async function start() {
 }
 window.addEventListener('hashchange', () => {
   const h = location.hash.slice(1);
-  if (h === 'games' || games.some((g) => g.id === h)) switchMode('games', { keepId: h === 'games' ? '' : h, updateHash: false });
+  if (h === 'music' && musicUnlocked) switchMode('music', { updateHash: false });
+  else if (h === 'games' || games.some((g) => g.id === h)) switchMode('games', { keepId: h === 'games' ? '' : h, updateHash: false });
   else switchMode('tools', { keepId: h, updateHash: false });
 });
 start();

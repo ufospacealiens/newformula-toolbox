@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import { parseTools, readManifest, readReleases, mergeTool, compareVersions, formatSize, onlyListed } from './public/tools-core.js';
 import { onRequestGet } from './functions/api/live.js';
 import { onRequest as privateApi } from './functions/api/private/[[path]].js';
+import { handleMusic, parseFilenameMeta, diffMusicLibrary, clearMusicCaches } from './lib/music-server.js';
+import { analyzeAudioPCM, computeBeatmatchPlan, buildSmartShuffleOrder } from './public/music-engine.js';
 
 const text = fs.readFileSync(new URL('./public/tools.txt', import.meta.url), 'utf8');
 const tools = parseTools(text);
@@ -297,5 +299,232 @@ assert.equal(sum, me.coins);
 assert.match(cookieOf(await gpost('logout', { cookie: who }), 'nf_game'), /Max-Age=0/);
 assert.equal((await (await g('me', { cookie: who })).json()).logged, false);
 assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二三四五六七八九十一二三四')], ['玩家', 'Ab c', '一二三四五六七八九十一二']);
+
+// ---------- 第三格私人音樂區（密碼隱藏解鎖 ＋ pCloud 雲端通道） ----------
+{
+  clearMusicCaches();
+  const mEnvBase = { ...env, PCLOUD_TOKEN: 'tok_demo_123', PCLOUD_FOLDER: '/Music' };
+  const mCall = (path, init = {}, e = mEnvBase) => handleMusic(new Request('https://site.test/api/music/' + path, init), e, path.split('?')[0]);
+
+  // 沒解鎖外人完全無法存取任何音樂端點
+  assert.equal((await mCall('status')).status, 401);
+  assert.equal((await mCall('library')).status, 401);
+  assert.equal((await mCall('stream/101')).status, 401);
+
+  // 未另外設 MUSIC_PASSWORD 時，原本的私人密碼登入就會一起解鎖音樂區（Cookie Path=/api）
+  const mLogin = await post('login', { password: 'correct horse' }, { 'CF-Connecting-IP': '7.7.7.7' }, mEnvBase);
+  assert.equal(mLogin.status, 200);
+  const mCookieHeader = mLogin.headers.get('Set-Cookie');
+  assert.match(mCookieHeader, /Path=\/api;/);
+  const mLoginJson = await mLogin.json();
+  assert.equal(mLoginJson.music, true);
+  assert.equal(mLoginJson.unlocked, true);
+  const mAuth = { headers: { Cookie: mCookieHeader.split(';')[0] } };
+
+  // 若另外設了 MUSIC_PASSWORD，則 PRIVATE_PASSWORD 不會開出音樂區，必須輸入 MUSIC_PASSWORD 才開
+  const splitEnv = { ...mEnvBase, MUSIC_PASSWORD: 'music only secret' };
+  const privOnlyLogin = await post('login', { password: 'correct horse' }, { 'CF-Connecting-IP': '7.7.7.8' }, splitEnv);
+  const privOnlyCookie = privOnlyLogin.headers.get('Set-Cookie').split(';')[0];
+  assert.equal((await privOnlyLogin.json()).music, false);
+  assert.equal((await mCall('status', { headers: { Cookie: privOnlyCookie } }, splitEnv)).status, 401);
+  const musicLogin = await post('login', { password: 'music only secret' }, { 'CF-Connecting-IP': '7.7.7.8' }, splitEnv);
+  const musicCookie = musicLogin.headers.get('Set-Cookie').split(';')[0];
+  assert.equal((await musicLogin.json()).music, true);
+  assert.equal((await mCall('status', { headers: { Cookie: musicCookie } }, splitEnv)).status, 200);
+
+  // 尚未設定 pCloud 憑證時，回傳 configured: false（讓前端顯示待接線與試聽模式）
+  const unconf = await (await mCall('library', mAuth, env)).json();
+  assert.deepEqual([unconf.configured, unconf.tracks.length], [false, 0]);
+
+  // 檔名智慧解析
+  assert.deepEqual(parseFilenameMeta('01 - 周杰倫 - 晴天.flac'), { artist: '周杰倫', title: '晴天' });
+  assert.deepEqual(parseFilenameMeta('03. 夜曲.mp3'), { artist: '', title: '夜曲' });
+
+  // 模擬 pCloud API：自動辨識 EU 區、遞迴掃描子資料夾、封面與 .lrc 歌詞配對、原檔 Range 串流代理、防 SSRF
+  const mockTree = {
+    result: 0,
+    metadata: {
+      folderid: 1, name: 'Music', isfolder: true,
+      contents: [
+        {
+          folderid: 10, name: '華語精選', isfolder: true,
+          contents: [
+            { fileid: 101, name: '01 - 測試歌手 - 無損主打.flac', isfolder: false, category: 3, size: 123456, title: '無損主打', artist: '測試歌手', album: '精選輯', trackno: 1 },
+            { fileid: 102, name: '01 - 測試歌手 - 無損主打.lrc', isfolder: false, size: 64 },
+            { fileid: 103, name: 'cover.jpg', isfolder: false, size: 2048 },
+          ],
+        },
+        { fileid: 201, name: '散曲.mp3', isfolder: false, category: 3, size: 54321, thumb: true },
+      ],
+    },
+  };
+  let linkCalls = 0;
+  globalThis.fetch = async (u, init = {}) => {
+    const url = String(u);
+    if (url.startsWith('https://api.pcloud.com/listfolder')) return new Response(JSON.stringify({ result: 2000, error: 'Wrong region' }));
+    if (url.startsWith('https://eapi.pcloud.com/listfolder')) return new Response(JSON.stringify(mockTree));
+    if (url.startsWith('https://eapi.pcloud.com/getfilelink')) {
+      linkCalls++;
+      const fid = new URL(url).searchParams.get('fileid');
+      if (fid === '999') return new Response(JSON.stringify({ result: 0, hosts: ['evil.example.com'], path: '/x.mp3' }));
+      return new Response(JSON.stringify({ result: 0, hosts: ['c88.pcloud.com'], path: `/dl/${fid}` }));
+    }
+    if (url === 'https://c88.pcloud.com/dl/101') {
+      const range = init.headers?.Range || '';
+      if (range === 'bytes=0-3') {
+        return new Response('fLaC', { status: 206, headers: { 'Content-Type': 'application/octet-stream', 'Content-Range': 'bytes 0-3/123456', 'Content-Length': '4' } });
+      }
+      return new Response('fLaCFULL', { status: 200, headers: { 'Content-Type': 'application/octet-stream', 'Content-Length': '8' } });
+    }
+    if (url === 'https://c88.pcloud.com/dl/102') return new Response('[00:01.00]測試同步歌詞', { status: 200 });
+    if (url === 'https://c88.pcloud.com/dl/103') return new Response('JPGDATA', { status: 200, headers: { 'Content-Type': 'image/jpeg' } });
+    return new Response('not found', { status: 404 });
+  };
+
+  const libRes = await mCall('library', mAuth);
+  assert.equal(libRes.status, 200);
+  const lib = await libRes.json();
+  assert.deepEqual([lib.configured, lib.region, lib.tracks.length, lib.folders.length], [true, 'eu', 2, 2]);
+  const flacTrack = lib.tracks.find((t) => t.id === '101');
+  assert.deepEqual([flacTrack.title, flacTrack.artist, flacTrack.folder, flacTrack.ext, flacTrack.coverUrl, flacTrack.lyricsUrl], ['無損主打', '測試歌手', '華語精選', 'FLAC', '/api/music/cover/f-103', '/api/music/lyrics/102']);
+  const mp3Track = lib.tracks.find((t) => t.id === '201');
+  assert.equal(mp3Track.coverUrl, '/api/music/cover/t-201');
+
+  // 原檔 Range 串流代理：自動補上正確 FLAC MIME、支援 206 進度條快轉、且快取直連不重複問 pCloud
+  const r1 = await mCall('stream/101', { headers: { ...mAuth.headers, Range: 'bytes=0-3' } });
+  assert.deepEqual([r1.status, r1.headers.get('Content-Type'), r1.headers.get('Content-Range'), await r1.text()], [206, 'audio/flac', 'bytes 0-3/123456', 'fLaC']);
+  const r2 = await mCall('stream/101', mAuth);
+  assert.deepEqual([r2.status, await r2.text(), linkCalls], [200, 'fLaCFULL', 1]); // 第二次命中快取，沒有重複呼叫 getfilelink
+
+  // 封面與歌詞代理（含分享連結模式的內嵌專輯封面 getpubthumb）
+  const cov = await mCall('cover/f-103', mAuth);
+  assert.deepEqual([cov.status, cov.headers.get('Content-Type'), await cov.text()], [200, 'image/jpeg', 'JPGDATA']);
+  const lyr = await mCall('lyrics/102', mAuth);
+  assert.deepEqual([lyr.status, await lyr.text()], [200, '[00:01.00]測試同步歌詞']);
+
+  // 驗證 pcloud-public 模式抓 MP3 內嵌縮圖走 /getpubthumb 而非下載整首 MP3
+  clearMusicCaches();
+  const pubCodeEnv = { ...env, PCLOUD_PUBLIC_CODE: 'pub_demo_code' };
+  const savedFetch = globalThis.fetch;
+  globalThis.fetch = async (u) => {
+    const url = String(u);
+    if (url.startsWith('https://api.pcloud.com/showpublink')) return new Response(JSON.stringify(mockTree));
+    if (url.startsWith('https://api.pcloud.com/getpubthumb')) return new Response('PUBTHUMBJPG', { status: 200, headers: { 'Content-Type': 'image/jpeg' } });
+    return new Response('not found', { status: 404 });
+  };
+  await mCall('library', mAuth, pubCodeEnv);
+  const pubThumb = await mCall('cover/t-201', mAuth, pubCodeEnv);
+  assert.deepEqual([pubThumb.status, pubThumb.headers.get('Content-Type'), await pubThumb.text()], [200, 'image/jpeg', 'PUBTHUMBJPG']);
+  globalThis.fetch = savedFetch;
+  clearMusicCaches();
+  await mCall('library', mAuth);
+
+  // 白名單保護：不在音樂資料夾裡的 fileid 或壞 ID 一律擋掉
+  assert.equal((await mCall('stream/999', mAuth)).status, 404);
+  assert.equal((await mCall('stream/abc', mAuth)).status, 400);
+  assert.equal((await mCall('cover/f-999', mAuth)).status, 404);
+
+  // 音樂庫備份異動比對（新增、移除、搬移資料夾、檔案更新）與 R2 快照紀錄
+  const d = diffMusicLibrary(
+    [
+      { id: '1', name: 'a.mp3', title: '舊歌', artist: '甲', folder: '未分類', size: 1000, ext: 'MP3' },
+      { id: '2', name: 'b.mp3', title: '會被刪', artist: '乙', folder: '流行', size: 2000, ext: 'MP3' },
+    ],
+    [
+      { id: '1', name: 'a.mp3', title: '舊歌', artist: '甲', folder: '華語精選', size: 5000000, ext: 'FLAC' },
+      { id: '3', name: 'c.mp3', title: '新加的歌', artist: '丙', folder: '新歌', size: 3000, ext: 'MP3' },
+    ],
+  );
+  assert.deepEqual([d.added.map((x) => x.id), d.removed.map((x) => x.id), d.changed.map((x) => x.id)], [['3'], ['2'], ['1']]);
+  assert.ok(d.changed[0].changes.some((s) => s.includes('搬移資料夾')));
+  assert.ok(d.changed[0].changes.some((s) => s.includes('檔案更新')));
+
+  // R2 寫入快照與異動紀錄：首次同步建立 init、第二次改動記錄 diff、第三次無變動不重複寫入
+  clearMusicCaches();
+  const r2Mem = new Map();
+  const rwBucket = {
+    get: async (k) => (r2Mem.has(k) ? { text: async () => r2Mem.get(k) } : null),
+    put: async (k, v) => { r2Mem.set(k, String(v)); },
+    head: async () => null,
+  };
+  const logEnv = { ...mEnvBase, PRIVATE: rwBucket };
+  const logRes1 = await (await mCall('library?refresh=1', mAuth, logEnv)).json();
+  assert.equal(logRes1.changelog.length, 1);
+  assert.equal(logRes1.changelog[0].type, 'init');
+  assert.equal(logRes1.changelog[0].addedCount, 2);
+  // 模擬第二次同步：移除 201、新增 301、將 101 改名
+  mockTree.metadata.contents = [
+    {
+      folderid: 10, name: '華語精選', isfolder: true,
+      contents: [
+        { fileid: 101, name: '01 - 測試歌手 - 無損主打(重製版).flac', isfolder: false, category: 3, size: 234567, title: '無損主打(重製版)', artist: '測試歌手', album: '精選輯', trackno: 1 },
+        { fileid: 301, name: '新歌測試.mp3', isfolder: false, category: 3, size: 4096, title: '新歌測試', artist: '新歌手' },
+      ],
+    },
+  ];
+  const logRes2 = await (await mCall('library?refresh=1', mAuth, logEnv)).json();
+  assert.equal(logRes2.changelog.length, 2);
+  assert.deepEqual([logRes2.changelog[0].type, logRes2.changelog[0].addedCount, logRes2.changelog[0].removedCount, logRes2.changelog[0].changedCount], ['diff', 1, 1, 1]);
+  // 第三次同步完全沒變動：不應多寫一筆紀錄
+  const logRes3 = await (await mCall('library?refresh=1', mAuth, logEnv)).json();
+  assert.equal(logRes3.changelog.length, 2);
+
+  // ---------- 極致混音演算法與真隨機洗牌測試（music-engine.js） ----------
+  // 1. 合成 120 BPM 帶 2.5 秒前奏空白、2.5 秒尾奏靜音的測試波形，驗證 Intro/Outro/BPM 偵測精準度
+  const synthBeatPCM = (bpm, durSec = 24, introSilence = 2.5, tailSilence = 2.5, amp = 0.6) => {
+    const sr = 11025;
+    const pcm = new Float32Array(Math.floor(sr * durSec));
+    const beatSec = 60 / bpm;
+    for (let i = 0; i < pcm.length; i++) {
+      const t = i / sr;
+      if (t < introSilence || t > durSec - tailSilence) continue;
+      const bpos = (t - introSilence) % beatSec;
+      const kick = bpos < 0.14 ? Math.sin(2 * Math.PI * (90 * Math.exp(-bpos * 18) + 45) * bpos) * Math.exp(-bpos * 14) : 0;
+      const pad = 0.25 * Math.sin(2 * Math.PI * 220 * t);
+      pcm[i] = (kick * 0.9 + pad) * amp;
+    }
+    return { pcm, sr };
+  };
+  const s120 = synthBeatPCM(120, 24, 2.5, 2.5, 0.7);
+  const info120 = analyzeAudioPCM(s120.pcm, s120.sr);
+  assert.ok(Math.abs(info120.bpm - 120) <= 2.5, `120 BPM 偵測偏差過大：${info120.bpm}`);
+  assert.ok(info120.introOffset >= 2.0 && info120.introOffset <= 2.6, `前奏空白跳過異常：${info120.introOffset}`);
+  assert.ok(info120.outroStart <= 22.0 && info120.outroStart >= 18.0, `尾奏切出點異常：${info120.outroStart}`);
+
+  const s126 = synthBeatPCM(126, 24, 1.8, 1.5, 0.3); // 較小聲、差 5% BPM
+  const info126 = analyzeAudioPCM(s126.pcm, s126.sr);
+  assert.ok(Math.abs(info126.bpm - 126) <= 2.5, `126 BPM 偵測偏差過大：${info126.bpm}`);
+  assert.ok(info126.gainNorm > info120.gainNorm, '響度平衡應提高小聲曲目的增益');
+
+  // 2. BPM 差在 ±10% 內（120 vs 126）應觸發 DJ 對拍鎖定；差太大（120 vs 85）則不硬拉速度
+  const planMatch = computeBeatmatchPlan(info120, info126, { baseCrossfadeSec: 6, currentTime: 18 });
+  assert.equal(planMatch.beatmatched, true);
+  assert.ok(planMatch.startRate > 0.9 && planMatch.startRate < 1.0, `對拍倍率異常：${planMatch.startRate}`);
+  assert.ok(planMatch.toStartSec >= 1.2, `應跳過下一首前奏空白：${planMatch.toStartSec}`);
+  const planFar = computeBeatmatchPlan({ bpm: 120, bpmConfidence: 0.9, gainNorm: 1 }, { bpm: 85, bpmConfidence: 0.9, introOffset: 0, gainNorm: 1 }, { baseCrossfadeSec: 6 });
+  assert.equal(planFar.beatmatched, false);
+  assert.equal(planFar.startRate, 1);
+
+  // 3. 真隨機洗牌袋：整輪零重複、防同歌手連莊、最近聽過的歌排到後半段
+  const pool = [];
+  for (let i = 0; i < 40; i++) {
+    pool.push({ id: 't' + i, artist: '歌手' + (i % 8), folder: '資料夾' + (i % 4), title: '歌' + i });
+  }
+  const recent = ['t0', 't1', 't2', 't3', 't4', 't5'];
+  const shuffled = buildSmartShuffleOrder(pool, { currentId: 't10', recentIds: recent });
+  assert.equal(shuffled.length, 40);
+  assert.equal(new Set(shuffled.map((x) => x.id)).size, 40); // 整輪零重複
+  assert.equal(shuffled[0].id, 't10'); // 當前播的歌固定首位
+  // 最近聽過的那 6 首應被排到後半段（不應擠在前 20 首）
+  const recentInFirstHalf = shuffled.slice(1, 20).filter((x) => recent.includes(x.id)).length;
+  assert.equal(recentInFirstHalf, 0);
+  // 防同歌手連莊（相鄰同歌手次數應為 0）
+  let sameArtistAdj = 0;
+  for (let i = 1; i < shuffled.length; i++) {
+    if (shuffled[i].artist === shuffled[i - 1].artist) sameArtistAdj++;
+  }
+  assert.equal(sameArtistAdj, 0);
+}
+
 globalThis.fetch = realFetch;
-console.log('PASS 私人下載、清單解析、手動編輯錯誤、線上更新清單、GitHub 發布、版本比較、來源故障、遊戲帳號（登入、禮包、救濟金、通行證、登入延長）');
+console.log('PASS 私人下載、清單解析、手動編輯錯誤、線上更新清單、GitHub 發布、版本比較、來源故障、遊戲帳號、第三格私人音樂區');

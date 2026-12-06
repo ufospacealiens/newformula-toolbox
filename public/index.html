@@ -12,17 +12,19 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="site.webmanifest">
-<link rel="stylesheet" href="styles.css?v=eead2408">
+<link rel="stylesheet" href="styles.css?v=17a47b85">
 <!-- 要用的東西一起下載，不用一個等一個 -->
 <!--FONTS-->
-<link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-400.270b4b9a.woff2">
-<link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-500.a7a57ed5.woff2">
-<link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-900.99ee9140.woff2">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-400.2e409192.woff2">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-500.e3f214c9.woff2">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-900.16a9618b.woff2">
 <!--/FONTS-->
-<link rel="modulepreload" href="app.js?v=2f98a012">
+<link rel="modulepreload" href="app.js?v=cf1adaa3">
 <link rel="modulepreload" href="tools-core.js?v=48ab43b2">
-<link rel="modulepreload" href="font-chars.js?v=51a1c24c">
+<link rel="modulepreload" href="font-chars.js?v=6b66b859">
 <link rel="modulepreload" href="account.js?v=832a777f">
+<link rel="modulepreload" href="music.js?v=bcd510be">
+<link rel="modulepreload" href="music-engine.js?v=7c706196">
 <link rel="preload" as="fetch" crossorigin href="tools.txt">
 <link rel="preload" as="fetch" crossorigin href="games.txt">
 <link rel="preload" as="fetch" crossorigin href="releases.json">
@@ -36,6 +38,20 @@
   <symbol id="k-web" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.500" fill="none" stroke="currentColor" stroke-width="2.400"/><path d="M2.500 12h19M12 2.500c3 2.700 4.200 5.800 4.200 9.500S15 18.800 12 21.500c-3-2.700-4.200-5.800-4.200-9.500S9 5.200 12 2.500z" fill="none" stroke="currentColor" stroke-width="2.200"/></symbol>
   <symbol id="k-game" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2.200"/><circle cx="8.500" cy="8.500" r="1.700" fill="currentColor"/><circle cx="15.500" cy="8.500" r="1.700" fill="currentColor"/><circle cx="8.500" cy="15.500" r="1.700" fill="currentColor"/><circle cx="15.500" cy="15.500" r="1.700" fill="currentColor"/></symbol>
   <symbol id="m-tools" viewBox="0 0 24 24"><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" fill="none" stroke="currentColor" stroke-width="2.200"/><rect x="3" y="7" width="18" height="13" rx="3" fill="none" stroke="currentColor" stroke-width="2.200"/><path d="M3 12h18" fill="none" stroke="currentColor" stroke-width="2.200"/></symbol>
+  <symbol id="m-music" viewBox="0 0 24 24"><path d="M9 18V6l11-2v12" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.8" fill="none" stroke="currentColor" stroke-width="2.200"/><circle cx="17.5" cy="16" r="2.8" fill="none" stroke="currentColor" stroke-width="2.200"/></symbol>
+  <symbol id="ic-play" viewBox="0 0 24 24"><path d="M7 5.2v13.6L19 12z" fill="currentColor"/></symbol>
+  <symbol id="ic-pause" viewBox="0 0 24 24"><rect x="6" y="5" width="4.4" height="14" rx="1.2" fill="currentColor"/><rect x="13.6" y="5" width="4.4" height="14" rx="1.2" fill="currentColor"/></symbol>
+  <symbol id="ic-prev" viewBox="0 0 24 24"><rect x="5" y="5.5" width="2.6" height="13" rx="1" fill="currentColor"/><path d="M18.5 5.8v12.4L9 12z" fill="currentColor"/></symbol>
+  <symbol id="ic-next" viewBox="0 0 24 24"><rect x="16.4" y="5.5" width="2.6" height="13" rx="1" fill="currentColor"/><path d="M5.5 5.8v12.4L15 12z" fill="currentColor"/></symbol>
+  <symbol id="ic-shuffle" viewBox="0 0 24 24"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="ic-repeat" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="ic-heart" viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.7-9.2-9C1.5 8.1 3.7 5 7 5c2 0 3.7 1.1 5 2.8C13.3 6.1 15 5 17 5c3.3 0 5.5 3.1 4.2 6.5-1.7 4.3-9.2 9-9.2 9z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></symbol>
+  <symbol id="ic-vol" viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9.2 9.2 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="ic-mute" viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor"/><path d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="ic-sync" viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M19 3v5h-5M5 21v-5h5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="ic-mix" viewBox="0 0 24 24"><path d="M3 17c4 0 5-10 9-10s5 10 9 10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M3 7c4 0 5 10 9 10s5-10 9-10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" opacity=".55"/></symbol>
+  <symbol id="ic-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4.2l2 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></symbol>
+  <symbol id="ic-upload" viewBox="0 0 24 24"><path d="M12 16V5m0 0l-4 4m4-4l4 4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="k-lock" viewBox="0 0 24 24"><rect x="4" y="10.500" width="16" height="11" rx="2.500" fill="currentColor"/><path d="M8 10.500v-3a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.400"/></symbol>
   <symbol id="k-unlock" viewBox="0 0 24 24"><rect x="4" y="10.500" width="16" height="11" rx="2.500" fill="currentColor"/><path d="M8 10.500v-3a4 4 0 0 1 7.700-1.500" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round"/></symbol>
   <symbol id="ball-empty" viewBox="0 0 44 44"><circle cx="22" cy="22" r="17" fill="none" stroke="#A79F8D" stroke-width="2.500" stroke-dasharray="4 4"/></symbol>
@@ -79,6 +95,11 @@
       <span>遊戲區</span>
       <span class="mode-cnt" id="cnt-games">00</span>
       <span class="mode-new">NEW</span>
+    </button>
+    <button class="mode-btn" id="tab-music" type="button" role="tab" aria-selected="false" data-mode="music" hidden>
+      <svg aria-hidden="true"><use href="#m-music"/></svg>
+      <span>音樂區</span>
+      <span class="mode-cnt" id="cnt-music">00</span>
     </button>
   </div>
 </nav>
@@ -124,6 +145,10 @@
   </aside>
 </main>
 
+<!-- 第三格：私人音樂區（未輸入密碼解鎖前完全隱藏，由 music.js 渲染） -->
+<section class="music-zone" id="music-zone" aria-label="個人音樂區" hidden></section>
+<aside class="mini-player" id="mini-player" aria-label="背景音樂播放控制" hidden></aside>
+
 <!-- 私人下載：輸入密碼後，還沒公開的軟體會接在工具格最後面 -->
 <dialog class="unlock" id="unlock" aria-labelledby="unlock-title">
   <form id="unlock-form" novalidate>
@@ -133,7 +158,7 @@
       <label class="sr" for="unlock-pw">密碼</label>
       <input id="unlock-pw" type="password" autocomplete="current-password" enterkeyhint="done" placeholder="密碼">
     </div>
-    <p class="u-note" id="unlock-done" hidden>已解鎖。私人軟體放在工具格最後面，有鎖頭標記</p>
+    <p class="u-note" id="unlock-done" hidden>已解鎖。私人軟體放在工具格最後面，隱藏分區也已開啟</p>
     <p class="u-err" id="unlock-err" role="alert"></p>
     <div class="u-btns"><button type="button" id="unlock-cancel">取消</button><button type="submit" id="unlock-ok">解鎖</button></div>
   </form>
@@ -166,6 +191,6 @@
 <footer class="foot"><a class="author" href="https://www.youtube.com/@%E6%96%B0%E9%85%8D%E6%96%B9" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="4" width="22" height="16" rx="4.500" fill="#C93A10"/><path d="M10 8.500v7l6-3.500z" fill="#fff"/></svg><span>作者：<b>新配方</b></span><span class="sr">，開啟 YouTube 頻道</span></a><button class="lock" id="lock" type="button" aria-haspopup="dialog" title="私人下載"><svg aria-hidden="true"><use href="#k-lock"/></svg><span class="sr">私人下載</span></button><span class="grille" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span></footer>
 <noscript><p class="foot">這個網站需要開啟 JavaScript 才能顯示工具。</p></noscript>
 <!--/PAGE-->
-<script type="module" src="app.js?v=2f98a012"></script>
+<script type="module" src="app.js?v=cf1adaa3"></script>
 </body>
 </html>

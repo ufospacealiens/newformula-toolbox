@@ -9,13 +9,20 @@ const load = (f) => fs.readFileSync(new URL(f, PUB), 'utf8');
 const ver = (text) => createHash('sha256').update(text).digest('hex').slice(0, 8);
 const stamp = (text, file, v) => text.replace(new RegExp(file.replaceAll('.', '\\.') + '(\\?v=[0-9a-f]+)?(?=["\'])', 'g'), file + '?v=' + v);
 
-let app = load('app.js'), html = load('index.html');
-const before = app + html;
+let app = load('app.js'), html = load('index.html'), music = load('music.js');
+const before = app + html + music;
+const engineVer = ver(load('music-engine.js'));
+music = stamp(music, 'music-engine.js', engineVer);
+html = stamp(html, 'music-engine.js', engineVer);
 for (const f of ['tools-core.js', 'font-chars.js', 'account.js']) { const v = ver(load(f)); app = stamp(app, f, v); html = stamp(html, f, v); }
+const musicVer = ver(music);
+app = stamp(app, 'music.js', musicVer);
+html = stamp(html, 'music.js', musicVer);
 html = stamp(html, 'app.js', ver(app));
 html = stamp(html, 'styles.css', ver(load('styles.css')));
-const same = before === app + html;
+const same = before === app + html + music;
 if (check) { console.log(same ? 'PASS 網址代碼正確' : 'FAIL 請執行 node scripts/stamp.mjs'); process.exit(same ? 0 : 1); }
+fs.writeFileSync(new URL('music.js', PUB), music);
 fs.writeFileSync(new URL('app.js', PUB), app);
 fs.writeFileSync(new URL('index.html', PUB), html);
 console.log(same ? '沒有變動' : '已更新網址代碼');

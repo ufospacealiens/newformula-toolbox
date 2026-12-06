@@ -363,16 +363,23 @@ class CrossfadeEngine {
       });
       this.decks[i].addEventListener('play', () => this.cb.onPlayState());
       this.decks[i].addEventListener('pause', () => this.cb.onPlayState());
-      this.decks[i].addEventListener('loadedmetadata', () => {
+      const applyPendingSeek = () => {
         if (i !== this.activeIdx) return;
         const a = this.decks[i];
         if (this.pendingSeekSec > 0 && Number.isFinite(a.duration) && a.duration > 2) {
           const target = Math.min(a.duration - 1, this.pendingSeekSec);
-          this.pendingSeekSec = 0;
-          try { a.currentTime = Math.max(0, target); } catch { /* 尚未可跳轉 */ }
+          try {
+            a.currentTime = Math.max(0, target);
+            // iOS Safari 在 loadedmetadata 可能還未允許跳轉，確認真的跳過去才清除待跳秒數
+            if (Math.abs(a.currentTime - target) < 2 || a.readyState >= 3) {
+              this.pendingSeekSec = 0;
+            }
+          } catch { /* 等 canplay 再補跳 */ }
         }
         this.cb.onTimeUpdate();
-      });
+      };
+      this.decks[i].addEventListener('loadedmetadata', applyPendingSeek);
+      this.decks[i].addEventListener('canplay', applyPendingSeek);
       this.decks[i].addEventListener('error', () => {
         if (i !== this.activeIdx) return;
         if (this.recoveringDeck === i) return;
@@ -510,9 +517,15 @@ class CrossfadeEngine {
       this.iosMaster.connect(this.iosCompressor);
       this.iosCompressor.connect(this.iosAnalyser);
       this.iosAnalyser.connect(ctx.destination);
+      ctx.addEventListener('statechange', () => {
+        // 來電／Siri／通知打斷結束後自動喚醒 AudioContext（iOS 會進入 'interrupted' 狀態）
+        if (this.useIosWebAudio && this.isPlaying && ctx.state !== 'running' && document.visibilityState === 'visible') {
+          ctx.resume().catch(() => {});
+        }
+      });
       this.applyVolume();
     }
-    if (this.iosCtx.state === 'suspended') {
+    if (this.iosCtx.state !== 'running') {
       this.iosCtx.resume().catch(() => {});
     }
 
@@ -710,14 +723,13 @@ class CrossfadeEngine {
     filterB.connect(gainB);
     gainB.connect(this.iosMaster);
 
-    // 硬體排程：上一首平滑淡出＋收低音
+    // 硬體排程：上一首平滑淡出＋收低音（不對 prev.src 提前下不可取消的 stop()，避免使用者關閉混音或改秒數時誤斬正在播的歌）
     prev.gain.gain.cancelScheduledValues(mixStartCtx);
     prev.gain.gain.setValueAtTime(plan.fromGainNorm, mixStartCtx);
     prev.gain.gain.setValueCurveAtTime(buildEqualPowerCurve(false, plan.fromGainNorm), mixStartCtx, fadeSec);
     prev.filter.frequency.cancelScheduledValues(mixStartCtx);
     prev.filter.frequency.setValueAtTime(10, mixStartCtx);
     prev.filter.frequency.exponentialRampToValueAtTime(480, mixStartCtx + fadeSec);
-    try { prev.src.stop(mixStartCtx + fadeSec + 0.08); } catch { /* 略過 */ }
 
     // 硬體排程：下一首精準進場淡入＋低音釋放＋對拍滑回原速
     gainB.gain.setValueAtTime(0.0001, mixStartCtx);
@@ -802,18 +814,22 @@ class CrossfadeEngine {
     this.cb.onMixState(true, 0);
   }
 
-  async playIosTrack(track, { crossfade = false, manual = false, durationSec = null, startOffset = null, seq }) {
+  async playIosTrack(track, { crossfade = false, manual = false, durationSec = null, startOffset = null, isSeek = false, seq }) {
     const ctx = this.ensureIosContext();
     if (!ctx) {
       this.cb.onError('這台裝置不支援 Web Audio 混音，請切回「鎖屏省流」模式');
       return;
     }
+    const alreadyCached = this.iosBuffers.has(track.id);
     this.iosPausedTrack = track;
     this.iosPausedOffset = Math.max(0, startOffset || 0);
-    this.iosPausedDur = track.duration || 0;
-    this.iosLoadingTrackId = track.id;
-    this.cb.onTrackChanged(track);
-    this.cb.onPlayState();
+    this.iosPausedDur = track.duration || this.iosPausedDur || 0;
+    if (!alreadyCached) this.iosLoadingTrackId = track.id;
+    // 同曲拉進度條秒切時不重複觸發 onTrackChanged，避免畫面閃爍與重抓歌詞
+    if (!isSeek) {
+      this.cb.onTrackChanged(track);
+      this.cb.onPlayState();
+    }
 
     const buf = await this.decodeIosBuffer(track);
     if (seq !== this.playSeq) return;
@@ -1585,7 +1601,7 @@ class CrossfadeEngine {
       this.cancelIosScheduled();
       if (this.isPlaying) {
         const seq = ++this.playSeq;
-        this.playIosTrack(this.currentTrack, { crossfade: false, startOffset: target, seq });
+        this.playIosTrack(this.currentTrack, { crossfade: false, startOffset: target, isSeek: true, seq });
       } else {
         this.iosPausedOffset = target;
       }
@@ -1960,6 +1976,10 @@ function handleIosAutoPromoted(track) {
     if (queuePos + 1 < queue.length && queue[queuePos + 1]?.id === track.id) {
       queuePos++;
     } else if (engine.prefs.repeat === 'all' && queue[0]?.id === track.id) {
+      // 隨機模式播完一整輪自動接續下一輪時，重新洗出全新不重複順序（讓剛接上的這首排第一）
+      if (engine.prefs.shuffle && sourceList.length > 1) {
+        queue = buildSmartShuffleOrder(sourceList, { currentId: track.id, recentIds: readRecentIds() });
+      }
       queuePos = 0;
     } else {
       const found = queue.findIndex((x) => x.id === track.id);
@@ -2552,6 +2572,11 @@ function mountUI() {
     const order = ['all', 'one', 'off'];
     const next = order[(order.indexOf(engine.prefs.repeat) + 1) % order.length];
     engine.updatePref({ repeat: next });
+    if (engine.useIosWebAudio) {
+      engine.cancelIosScheduled();
+      const upcoming = peekNextTrack();
+      if (upcoming) engine.preloadNext(upcoming);
+    }
     updateControlButtons();
   };
   btnRepeat.onclick = doCycleRepeat;
@@ -2587,11 +2612,16 @@ function mountUI() {
         mTimeCur.textContent = tStr;
       }
     };
-    inp.onchange = () => {
+    const commitSeek = () => {
+      if (!seeking) return;
+      seeking = false;
       const dur = engine.displayDuration;
       if (Number.isFinite(dur) && dur > 0) engine.seek(dur * (Number(inp.value) / 1000));
-      seeking = false;
     };
+    inp.onchange = commitSeek;
+    inp.addEventListener('touchend', commitSeek, { passive: true });
+    inp.addEventListener('touchcancel', () => { seeking = false; }, { passive: true });
+    inp.addEventListener('pointercancel', () => { seeking = false; }, { passive: true });
   };
   bindProgSeek(progRange);
   bindProgSeek(mProgRange);
@@ -3460,8 +3490,16 @@ export function initMusic(opts = {}) {
   window.addEventListener('pagehide', () => saveResumeProgress(true));
   window.addEventListener('beforeunload', () => saveResumeProgress(true));
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') saveResumeProgress(true);
-    else engine?.syncWakeLock();
+    if (document.visibilityState === 'hidden') {
+      saveResumeProgress(true);
+    } else if (engine) {
+      engine.syncWakeLock();
+      // iPhone 切回畫面時，若混音模式正在播但 AudioContext 被系統打斷（interrupted），自動喚醒
+      if (engine.useIosWebAudio && engine.isPlaying && engine.iosCtx && engine.iosCtx.state !== 'running') {
+        engine.iosCtx.resume().catch(() => {});
+        if (engine.iosKeepAlive?.paused) engine.iosKeepAlive.play().catch(() => {});
+      }
+    }
   });
 }
 

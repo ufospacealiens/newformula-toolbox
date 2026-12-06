@@ -439,7 +439,7 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
   assert.ok(d.changed[0].changes.some((s) => s.includes('搬移資料夾')));
   assert.ok(d.changed[0].changes.some((s) => s.includes('檔案更新')));
 
-  // R2 寫入快照與異動紀錄：首次同步建立 init、第二次改動記錄 diff、第三次無變動不重複寫入
+  // R2 寫入快照與異動紀錄：首次同步建立 init（舊歌不算 30 天新歌）、第二次新增的歌進 30 天新歌、滿 30 天自動到期移出
   clearMusicCaches();
   const r2Mem = new Map();
   const rwBucket = {
@@ -448,10 +448,13 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
     head: async () => null,
   };
   const logEnv = { ...mEnvBase, PRIVATE: rwBucket };
-  const logRes1 = await (await mCall('library?refresh=1', mAuth, logEnv)).json();
+  const t0 = Date.now() - 32 * 864e5;
+  const mCallAt = (path, nowMs) => handleMusic(new Request('https://site.test/api/music/' + path, mAuth), logEnv, path.split('?')[0], nowMs);
+  const logRes1 = await (await mCallAt('library?refresh=1', t0)).json();
   assert.equal(logRes1.changelog.length, 1);
   assert.equal(logRes1.changelog[0].type, 'init');
   assert.equal(logRes1.changelog[0].addedCount, 2);
+  assert.equal(logRes1.tracks.every((t) => t.addedAt === 0 && t.newDaysLeft === 0), true); // 初始基準不算新歌
   // 模擬第二次同步：移除 201、新增 301、將 101 改名
   mockTree.metadata.contents = [
     {
@@ -462,12 +465,20 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
       ],
     },
   ];
-  const logRes2 = await (await mCall('library?refresh=1', mAuth, logEnv)).json();
+  const logRes2 = await (await mCallAt('library?refresh=1', t0 + 3600e3)).json();
   assert.equal(logRes2.changelog.length, 2);
   assert.deepEqual([logRes2.changelog[0].type, logRes2.changelog[0].addedCount, logRes2.changelog[0].removedCount, logRes2.changelog[0].changedCount], ['diff', 1, 1, 1]);
-  // 第三次同步完全沒變動：不應多寫一筆紀錄
-  const logRes3 = await (await mCall('library?refresh=1', mAuth, logEnv)).json();
-  assert.equal(logRes3.changelog.length, 2);
+  const addedTrack = logRes2.tracks.find((t) => t.id === '301');
+  const oldTrack = logRes2.tracks.find((t) => t.id === '101');
+  assert.deepEqual([addedTrack.newDaysLeft, oldTrack.newDaysLeft], [30, 0]);
+  // 過 15 天後：新歌還剩 15 天
+  const logRes15 = await (await mCallAt('library?refresh=1', t0 + 3600e3 + 15 * 864e5)).json();
+  assert.equal(logRes15.tracks.find((t) => t.id === '301').newDaysLeft, 15);
+  assert.equal(logRes15.changelog.length, 2); // 無變動不重複寫紀錄
+  // 滿 30 天後：自動到期移出「最近新歌」（歌曲仍在歌單裡，newDaysLeft 歸 0）
+  const logRes31 = await (await mCallAt('library?refresh=1', t0 + 3600e3 + 30 * 864e5)).json();
+  assert.equal(logRes31.tracks.find((t) => t.id === '301').newDaysLeft, 0);
+  assert.equal(logRes31.tracks.find((t) => t.id === '301').addedAt, 0);
 
   // ---------- 極致混音演算法與真隨機洗牌測試（music-engine.js） ----------
   // 1. 合成 120 BPM 帶 2.5 秒前奏空白、2.5 秒尾奏靜音的測試波形，驗證 Intro/Outro/BPM 偵測精準度

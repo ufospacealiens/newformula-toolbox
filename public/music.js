@@ -5,9 +5,9 @@ import { analyzeAudioPCM, computeBeatmatchPlan, buildSmartShuffleOrder } from '.
 const SVG = 'http://www.w3.org/2000/svg';
 const IS_IOS = typeof navigator !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 const PREF_KEY = 'nf-music-prefs-v1';
-const FAV_KEY = 'nf-music-favs-v1';
 const RECENT_KEY = 'nf-music-recent-v1';
 const RESUME_KEY = 'nf-music-resume-v1';
+const NEW_TRACK_MS = 30 * 864e5;
 const MAX_RECENT = 60;
 const MAX_BLOB_CACHE = 3;
 const MAX_ANALYSIS_CACHE = 160;
@@ -32,14 +32,18 @@ function readStorage(key, fallback) {
 function writeStorage(key, val) {
   try { localStorage.setItem(key, JSON.stringify(val)); } catch { /* 無痕模式 */ }
 }
-function readFavs() {
-  try {
-    const raw = localStorage.getItem(FAV_KEY);
-    return new Set(raw ? JSON.parse(raw) : []);
-  } catch { return new Set(); }
+function isRecentNewTrack(t) {
+  if (!t) return false;
+  if (t.addedAt > 0) return Date.now() - t.addedAt < NEW_TRACK_MS;
+  return Number(t.newDaysLeft) > 0;
 }
-function writeFavs(set) {
-  try { localStorage.setItem(FAV_KEY, JSON.stringify([...set])); } catch { /* 無痕模式 */ }
+function newDaysLeftOf(t) {
+  if (!t) return 0;
+  if (t.addedAt > 0) {
+    const rem = NEW_TRACK_MS - (Date.now() - t.addedAt);
+    return rem > 0 ? Math.max(1, Math.ceil(rem / 864e5)) : 0;
+  }
+  return Math.max(0, Number(t.newDaysLeft) || 0);
 }
 function readRecentIds() {
   try {
@@ -891,9 +895,8 @@ let localChangelog = [];
 let localTracks = [];
 let localUrls = [];
 let folders = [];
-let favorites = readFavs();
 
-let navView = 'all';       // 'all' | 'fav' | 'folder' | 'artists' | 'albums'
+let navView = 'all';       // 'all' | 'recent' | 'folder' | 'artists' | 'albums' | 'changelog'
 let selectedFolder = '';
 let selectedGroup = '';    // 點進特定歌手或專輯時
 let searchQuery = '';
@@ -954,7 +957,7 @@ function allTracks() {
 
 function visibleTracks() {
   let list = allTracks();
-  if (navView === 'fav') list = list.filter((t) => favorites.has(t.id));
+  if (navView === 'recent') list = list.filter((t) => isRecentNewTrack(t));
   else if (navView === 'folder' && selectedFolder) list = list.filter((t) => t.folder === selectedFolder);
   else if (navView === 'artists' && selectedGroup) list = list.filter((t) => t.artist === selectedGroup);
   else if (navView === 'albums' && selectedGroup) list = list.filter((t) => (t.album || '單曲 / 未分專輯') === selectedGroup);
@@ -969,9 +972,12 @@ function visibleTracks() {
       || t.name.toLowerCase().includes(q));
   }
 
+  if (navView === 'recent' && sortBy === 'default') {
+    return [...list].sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0) || a.title.localeCompare(b.title, 'zh-Hant'));
+  }
   if (sortBy === 'title') return [...list].sort((a, b) => a.title.localeCompare(b.title, 'zh-Hant', { numeric: true }));
   if (sortBy === 'artist') return [...list].sort((a, b) => a.artist.localeCompare(b.artist, 'zh-Hant') || a.title.localeCompare(b.title, 'zh-Hant'));
-  if (sortBy === 'recent') return [...list].sort((a, b) => (b.modified || '').localeCompare(a.modified || ''));
+  if (sortBy === 'recent') return [...list].sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0) || (b.modified || '').localeCompare(a.modified || ''));
   return list;
 }
 
@@ -1084,15 +1090,6 @@ async function playPrev() {
   await engine.playTrack(queue[queuePos], { crossfade: engine.prefs.crossfade && engine.isPlaying, manual: true });
 }
 
-function toggleFavorite(trackId) {
-  if (favorites.has(trackId)) favorites.delete(trackId);
-  else favorites.add(trackId);
-  writeFavs(favorites);
-  renderTrackList();
-  renderSidebar();
-  updateNowPlayingUI();
-}
-
 async function loadLyricsFor(track) {
   currentLyrics = [];
   activeLyricIdx = -1;
@@ -1164,7 +1161,7 @@ function tryRestoreResume() {
   const byId = new Map(list.map((t) => [t.id, t]));
 
   // 先還原上次停留的資料夾或分類視圖
-  if (saved.navView && ['all', 'fav', 'folder', 'artists', 'albums', 'changelog'].includes(saved.navView)) {
+  if (saved.navView && ['all', 'recent', 'folder', 'artists', 'albums', 'changelog'].includes(saved.navView)) {
     if (saved.navView !== 'folder' || folders.some((f) => f.name === saved.selectedFolder)) {
       navView = saved.navView;
       selectedFolder = saved.selectedFolder || '';
@@ -1327,13 +1324,14 @@ function mountUI() {
   // 主三欄工作台
   const grid = el('div', 'mz-grid');
 
-  // --- 左欄：音樂選單 ---
+  // --- 左欄：上方「資料夾歌單」，下方「分類與更新紀錄」（與手機橫向順序一致） ---
   const side = el('aside', 'mz-side');
   const sideTitle = el('div', 'mz-side-head');
   sideTitle.append(icon('m-music'), el('span', '', '我的音樂庫'));
-  const navList = el('div', 'mz-nav');
   const folderHead = el('div', 'mz-subhead', '資料夾歌單');
   const folderList = el('div', 'mz-folders');
+  const navSep = el('div', 'mz-nav-sep');
+  const navList = el('div', 'mz-nav');
   const statusCard = el('div', 'mz-status');
   const fileInput = el('input', 'sr');
   fileInput.type = 'file';
@@ -1341,7 +1339,7 @@ function mountUI() {
   fileInput.multiple = true;
   fileInput.onchange = () => { if (fileInput.files?.length) addLocalFiles(fileInput.files); fileInput.value = ''; };
 
-  side.append(sideTitle, navList, folderHead, folderList, statusCard, fileInput);
+  side.append(sideTitle, folderHead, folderList, navSep, navList, statusCard, fileInput);
 
   // --- 中欄：曲目列表 ---
   const main = el('section', 'mz-main');
@@ -1492,16 +1490,11 @@ function mountUI() {
   mBtnRow.append(mBtnShuffle, mBtnPrev, mBtnPlay, mBtnNext, mBtnRepeat);
 
   const mSubRow = el('div', 'mz-msub');
-  const mBtnFav = el('button', 'mz-mix-chip mz-mfav');
-  mBtnFav.type = 'button';
-  mBtnFav.append(icon('ic-heart'), el('span', '', '我的最愛'));
-  mBtnFav.onclick = () => { if (engine.currentTrack) toggleFavorite(engine.currentTrack.id); };
-
   const mBtnMix = el('button', 'mz-mix-chip');
   mBtnMix.type = 'button';
   mBtnMix.append(icon('ic-mix'), el('span', '', '混音切歌'));
   mBtnMix.onclick = () => playNext({ auto: false, manualMix: true });
-  mSubRow.append(mBtnFav, mBtnMix);
+  mSubRow.append(mBtnMix);
   mCtrl.append(mProgRow, mBtnRow, mSubRow);
 
   const rTabs = el('div', 'mz-rtabs');
@@ -1540,12 +1533,7 @@ function mountUI() {
   const dockTitle = el('div', 'mz-dock-title', '尚未播放');
   const dockSub = el('div', 'mz-dock-sub', '私人雲端音樂播放器');
   dockText.append(dockTitle, dockSub);
-  const dockFav = el('button', 'mz-icon-btn mz-fav-btn');
-  dockFav.type = 'button';
-  dockFav.setAttribute('aria-label', '加入我的最愛');
-  dockFav.append(icon('ic-heart'));
-  dockFav.onclick = () => { if (engine.currentTrack) toggleFavorite(engine.currentTrack.id); };
-  dockInfo.append(dockThumb, dockText, dockFav);
+  dockInfo.append(dockThumb, dockText);
 
   const dockCenter = el('div', 'mz-dock-center');
   const ctrlRow = el('div', 'mz-ctrls');
@@ -1711,9 +1699,9 @@ function mountUI() {
     listTitle, listMeta, trackWrap,
     coverBox, coverImg, vinyl, lcdDeck, lcdMix, canvas,
     nowTitle, nowArtist, nowBadges, rTabBtns, rBody,
-    dockThumbImg, dockThumbIcon, dockTitle, dockSub, dockFav, dockMProgFill,
+    dockThumbImg, dockThumbIcon, dockTitle, dockSub, dockMProgFill,
     btnShuffle, btnPlay, btnRepeat, btnMute, volRange, mixNowBtn,
-    mBtnShuffle, mBtnPlay, mBtnRepeat, mBtnFav, mBtnMix,
+    mBtnShuffle, mBtnPlay, mBtnRepeat, mBtnMix,
     timeCur, timeDur, progFill, progMixZone, progRange,
     mTimeCur, mTimeDur, mProgFill, mProgMixZone, mProgRange,
     isSeeking: () => seeking,
@@ -1752,13 +1740,13 @@ function mountUI() {
 function renderSidebar() {
   if (!mounted) return;
   const total = allTracks().length;
-  const favCount = allTracks().filter((t) => favorites.has(t.id)).length;
+  const recentCount = allTracks().filter((t) => isRecentNewTrack(t)).length;
   const artistCount = new Set(allTracks().map((t) => t.artist)).size;
   const albumCount = new Set(allTracks().map((t) => t.album || '單曲 / 未分專輯')).size;
 
   const items = [
     ['all', '全部歌曲', total],
-    ['fav', '我的最愛', favCount],
+    ['recent', '最近新歌', recentCount],
     ['artists', '依歌手', artistCount],
     ['albums', '依專輯', albumCount],
     ['changelog', '更新紀錄', allChangelog().length],
@@ -1866,7 +1854,7 @@ function renderTrackList() {
 
   const titleMap = {
     all: '全部歌曲',
-    fav: '我的最愛',
+    recent: '最近新歌（30 天內）',
     folder: selectedFolder || '資料夾歌單',
     artists: `歌手：${selectedGroup}`,
     albums: `專輯：${selectedGroup}`,
@@ -1902,6 +1890,11 @@ function renderTrackList() {
       b2.onclick = () => ui.fileInput.click();
       row.append(b1, b2);
       empty.append(row);
+    } else if (navView === 'recent') {
+      empty.append(
+        el('h3', '', '目前沒有 30 天內的新歌'),
+        el('p', '', '從現在起，只要有新歌上傳到 pCloud 就會自動出現在這裡，維持 1 個月後自動移出（歌本身還是會留在原本的資料夾裡）。'),
+      );
     } else {
       empty.append(el('p', '', searchQuery ? '找不到符合關鍵字的歌曲' : '這個清單目前沒有歌曲'));
     }
@@ -1943,17 +1936,13 @@ function renderTrackList() {
     mainInfo.append(el('div', 'mz-row-title', t.title), el('div', 'mz-row-sub', t.artist));
 
     const albumCell = el('div', 'mz-col-album', t.album || t.folder || '');
-    const extCell = el('span', 'mz-ext', t.ext);
-
-    const favBtn = el('button', 'mz-row-fav' + (favorites.has(t.id) ? ' on' : ''));
-    favBtn.type = 'button';
-    favBtn.setAttribute('aria-label', favorites.has(t.id) ? '取消最愛' : '加入最愛');
-    favBtn.append(icon('ic-heart'));
-    favBtn.onclick = (e) => { e.stopPropagation(); toggleFavorite(t.id); };
-
+    const daysLeft = newDaysLeftOf(t);
+    const badgeCell = daysLeft > 0
+      ? el('span', 'mz-ext mz-new-days', `剩${daysLeft}天`)
+      : el('span', 'mz-ext', t.ext);
     const metaCell = el('span', 'mz-col-meta', t.duration ? fmtTime(t.duration) : fmtSize(t.size));
 
-    row.append(numCell, thumb, mainInfo, albumCell, extCell, favBtn, metaCell);
+    row.append(numCell, thumb, mainInfo, albumCell, badgeCell, metaCell);
     row.onclick = () => playFromList(tracks, idx);
     row.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); playFromList(tracks, idx); } };
     table.append(row);
@@ -2263,9 +2252,6 @@ function updateNowPlayingUI() {
   ui.nowArtist.textContent = t ? `${t.artist}${t.album ? ' · ' + t.album : ''}` : '點選左側歌曲或載入混音試聽';
   ui.dockTitle.textContent = t ? t.title : '尚未播放';
   ui.dockSub.textContent = t ? t.artist : '私人雲端音樂播放器';
-  const isFav = Boolean(t && favorites.has(t.id));
-  ui.dockFav.classList.toggle('on', isFav);
-  ui.mBtnFav.classList.toggle('on', isFav);
 
   ui.nowBadges.replaceChildren();
   if (t) {

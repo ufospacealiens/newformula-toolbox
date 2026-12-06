@@ -341,6 +341,7 @@ class CrossfadeEngine {
     this.iosFreqData = null;
     this.iosKeepAlive = null;
     this.iosKeepAliveUrl = '';
+    this.iosKeepAliveIgnoreUntil = 0; // 避免程式自行呼叫 play/pause 誤觸外部耳機同步
     this.iosBuffers = new Map();       // trackId -> AudioBuffer（最多保留 2 首防爆記憶體）
     this.iosDecoding = new Map();      // trackId -> Promise<AudioBuffer|null>
     this.iosActive = null;             // 目前播放中的 BufferSource 節點組
@@ -529,16 +530,25 @@ class CrossfadeEngine {
       this.iosCtx.resume().catch(() => {});
     }
 
-    // 掛一軌極短靜音 <audio> 保活，讓 iOS 控制中心／耳機切歌與 MediaSession 正常運作
+    // 掛一軌極短靜音 <audio> 保活，讓 iOS 控制中心／耳機切歌與 MediaSession 正常運作，並雙向同步耳機暫停／播放
     if (!this.iosKeepAlive) {
       this.iosKeepAliveUrl = makeSilentWavUrl();
       const ka = new Audio(this.iosKeepAliveUrl);
       ka.loop = true;
       ka.playsInline = true;
       ka.preload = 'auto';
+      ka.addEventListener('pause', () => {
+        if (Date.now() < this.iosKeepAliveIgnoreUntil) return;
+        if (this.useIosWebAudio && this.isPlaying) this.togglePlay();
+      });
+      ka.addEventListener('play', () => {
+        if (Date.now() < this.iosKeepAliveIgnoreUntil) return;
+        if (this.useIosWebAudio && !this.isPlaying && this.currentTrack) this.togglePlay();
+      });
       this.iosKeepAlive = ka;
     }
     if (this.iosKeepAlive.paused) {
+      this.iosKeepAliveIgnoreUntil = Date.now() + 250;
       this.iosKeepAlive.play().catch(() => {});
     }
     return this.iosCtx;
@@ -670,6 +680,7 @@ class CrossfadeEngine {
     this.mixBpm = 0;
     this.mixProgress = 0;
     if (this.iosKeepAlive && !this.iosKeepAlive.paused) {
+      this.iosKeepAliveIgnoreUntil = Date.now() + 250;
       this.iosKeepAlive.pause();
     }
     if (clearBuffers) {
@@ -975,7 +986,7 @@ class CrossfadeEngine {
     const track = this.currentTrack;
     const pos = this.displayTime;
     const dur = this.displayDuration;
-    const wasPlaying = this.isPlaying;
+    const wasPlaying = this.isPlaying || this.isDecoding;
     const seq = ++this.playSeq;
 
     // 停掉舊模式播放
@@ -1344,7 +1355,7 @@ class CrossfadeEngine {
   }
 
   // 立即播放某首歌（支援 DJ 級變速不變調對拍混音、跳過前奏空白與響度平衡）
-  async playTrack(track, { crossfade = false, manual = false, durationSec = null } = {}) {
+  async playTrack(track, { crossfade = false, manual = false, durationSec = null, allowSameTrack = false } = {}) {
     if (!track) return;
     const seq = ++this.playSeq;
     this.wantPlaying = true;
@@ -1356,7 +1367,7 @@ class CrossfadeEngine {
     this.pendingSeekSec = 0;
     this.restoredDuration = 0;
 
-    const canMix = !IS_IOS && crossfade && this.isPlaying && this.currentTrack && this.currentTrack.id !== track.id && !this.mixing;
+    const canMix = !IS_IOS && crossfade && this.isPlaying && this.currentTrack && (allowSameTrack || this.currentTrack.id !== track.id) && !this.mixing;
     const fromInfo = this.getAnalysis(this.currentTrack?.id);
     const toInfo = this.getAnalysis(track.id);
 
@@ -1678,8 +1689,8 @@ class CrossfadeEngine {
           this.cb.onRequestPreload();
         }
 
-        // 自動混音觸發檢查（整合音訊分析抓出的尾奏黃金切出點，徹底消除空拍冷場）
-        if (!IS_IOS && this.prefs.crossfade && !this.mixing && dur > 8) {
+        // 自動混音觸發檢查（整合音訊分析抓出的尾奏黃金切出點，無下一首時不重複觸發）
+        if (!IS_IOS && this.prefs.crossfade && !this.mixing && dur > 8 && this.cb.getNextTrack?.()) {
           const cf = Math.min(this.prefs.crossfadeSec, dur * 0.42);
           const info = this.getAnalysis(this.currentTrack?.id);
           // 黃金切出時刻：若開啟跳過結尾空白且分析出尾奏點，直接用尾奏點提早銜接，絕不乾等空白！
@@ -1932,7 +1943,11 @@ async function playFromList(list, startIndex, { crossfade = null, forceShuffle =
 async function playNext({ auto = false, manualMix = false, durationSec = null } = {}) {
   if (!queue.length) return;
   if (auto && engine.prefs.repeat === 'one') {
-    await engine.playTrack(queue[queuePos], { crossfade: engine.prefs.crossfade, durationSec: durationSec ?? engine.prefs.crossfadeSec });
+    await engine.playTrack(queue[queuePos], {
+      crossfade: engine.prefs.crossfade,
+      durationSec: durationSec ?? engine.prefs.crossfadeSec,
+      allowSameTrack: true,
+    });
     return;
   }
   if (queuePos + 1 < queue.length) {
@@ -1955,7 +1970,7 @@ async function playNext({ auto = false, manualMix = false, durationSec = null } 
   }
   const doMix = auto ? engine.prefs.crossfade : (manualMix || (engine.prefs.crossfade && engine.isPlaying));
   const dur = durationSec ?? (manualMix ? Math.min(2.8, Math.max(1.6, engine.prefs.crossfadeSec)) : (auto ? engine.prefs.crossfadeSec : Math.min(2.2, engine.prefs.crossfadeSec)));
-  await engine.playTrack(queue[queuePos], { crossfade: doMix, manual: !auto, durationSec: dur });
+  await engine.playTrack(queue[queuePos], { crossfade: doMix, manual: !auto, durationSec: dur, allowSameTrack: auto && queue.length === 1 });
 }
 
 async function playPrev() {
@@ -1994,7 +2009,7 @@ function handleIosAutoPromoted(track) {
   saveResumeProgress(true);
   updateMediaSession(track);
   loadLyricsFor(track);
-  renderTrackList();
+  syncPlayingRowHighlight();
   renderRightPanel();
   updateNowPlayingUI();
   const next = peekNextTrack();
@@ -2076,7 +2091,24 @@ function updateMediaSession(track) {
     navigator.mediaSession.setActionHandler('previoustrack', () => playPrev());
     navigator.mediaSession.setActionHandler('nexttrack', () => playNext({ auto: false }));
     navigator.mediaSession.setActionHandler('seekto', (d) => { if (d.seekTime != null) engine.seek(d.seekTime); });
+    updateMediaSessionState();
   } catch { /* 部分環境不支援 MediaMetadata */ }
+}
+
+let lastPosSyncMs = 0;
+function updateMediaSessionState(force = false) {
+  if (!('mediaSession' in navigator) || !engine?.currentTrack) return;
+  try {
+    navigator.mediaSession.playbackState = engine.isPlaying ? 'playing' : 'paused';
+    const now = Date.now();
+    if (!force && now - lastPosSyncMs < 1000) return;
+    const dur = engine.displayDuration;
+    if (navigator.mediaSession.setPositionState && Number.isFinite(dur) && dur > 0) {
+      lastPosSyncMs = now;
+      const pos = Math.max(0, Math.min(dur, engine.displayTime || 0));
+      navigator.mediaSession.setPositionState({ duration: dur, playbackRate: 1, position: pos });
+    }
+  } catch { /* 部分環境不支援 setPositionState */ }
 }
 
 let lastResumeSaveMs = 0;
@@ -2092,6 +2124,8 @@ function saveResumeProgress(force = false) {
   lastResumeSaveMs = now;
   const cur = engine.displayTime;
   const dur = engine.displayDuration;
+  // 以目前曲目為中心保存前後 300 首順序，超過 300 首時也不會截斷遺失目前位置或後續歌單
+  const winStart = Math.max(0, queuePos - 20);
   writeResumeState({
     trackId: t ? t.id : '',
     time: Number((cur || 0).toFixed(1)),
@@ -2099,7 +2133,7 @@ function saveResumeProgress(force = false) {
     navView,
     selectedFolder,
     selectedGroup,
-    queueIds: queue.slice(0, 300).map((x) => x.id),
+    queueIds: queue.slice(winStart, winStart + 300).map((x) => x.id),
     savedAt: now,
   });
 }
@@ -2128,14 +2162,16 @@ function tryRestoreResume() {
   }
 
   resumeApplied = true;
-  // 還原當時的待播順序（包含真隨機洗好的那一輪）
+  // 還原當時的待播順序，並自動把其餘歌曲補接在後面，確保全部 2042 首都不會被截斷
   const restoredQueue = Array.isArray(saved.queueIds)
     ? saved.queueIds.map((id) => byId.get(id)).filter(Boolean)
     : [];
   const baseList = visibleTracks();
   sourceList = baseList.some((x) => x.id === target.id) ? [...baseList] : [...list];
   if (restoredQueue.length && restoredQueue.some((x) => x.id === target.id)) {
-    queue = restoredQueue;
+    const seen = new Set(restoredQueue.map((x) => x.id));
+    const tail = sourceList.filter((x) => !seen.has(x.id));
+    queue = [...restoredQueue, ...(engine.prefs.shuffle ? buildSmartShuffleOrder(tail, { recentIds: readRecentIds() }) : tail)];
   } else {
     queue = [...sourceList];
   }
@@ -2346,7 +2382,13 @@ function mountUI() {
   searchInput.type = 'search';
   searchInput.placeholder = '搜尋歌名、歌手、專輯或資料夾…';
   searchInput.setAttribute('aria-label', '搜尋音樂');
-  searchInput.oninput = () => { searchQuery = searchInput.value; renderTrackList(); };
+  let searchTimer = 0;
+  searchInput.oninput = () => {
+    searchQuery = searchInput.value;
+    clearTimeout(searchTimer);
+    if (!searchQuery.trim()) renderTrackList();
+    else searchTimer = setTimeout(() => renderTrackList(), 120);
+  };
 
   const sortSelect = el('select', 'mz-sort');
   sortSelect.setAttribute('aria-label', '排序方式');
@@ -2705,33 +2747,44 @@ function mountUI() {
     miniTitle, miniSub, miniPlay,
   };
   if (IS_IOS) syncIosModeUI();
+}
 
-  // 電腦鍵盤快捷鍵（僅在音樂區且不在輸入框內時觸發）
-  document.addEventListener('keydown', (e) => {
-    if (!unlocked || !activeTab) return;
-    if (e.key === 'Escape' && mobileSheetOpen) { setMobileSheet(false); return; }
-    if (document.querySelector('dialog[open]')) return;
-    if (e.target instanceof Element && e.target.closest('input, textarea, select')) return;
-    if (e.code === 'Space') {
-      e.preventDefault();
-      btnPlay.click();
-    } else if (e.key === 'ArrowRight' && e.shiftKey) {
-      e.preventDefault();
-      playNext({ auto: false });
-    } else if (e.key === 'ArrowLeft' && e.shiftKey) {
-      e.preventDefault();
-      playPrev();
-    } else if (e.key === 'ArrowRight' && engine.currentTrack) {
-      e.preventDefault();
-      engine.seek(engine.displayTime + 5);
-    } else if (e.key === 'ArrowLeft' && engine.currentTrack) {
-      e.preventDefault();
-      engine.seek(Math.max(0, engine.displayTime - 5));
-    } else if (e.key === 'm' || e.key === 'M') {
-      engine.updatePref({ muted: !engine.prefs.muted });
-      updateControlButtons();
+let listObserver = null;
+function clearListObserver() {
+  if (listObserver) {
+    listObserver.disconnect();
+    listObserver = null;
+  }
+}
+
+// 播／暫停／切歌時只切換新舊兩列高亮，絕不拆掉重建 2042 列歌單與專輯封面
+function syncPlayingRowHighlight() {
+  if (!mounted || !ui.trackWrap) return;
+  const curId = engine.currentTrack?.id || '';
+  const playing = engine.isPlaying;
+  for (const prev of ui.trackWrap.querySelectorAll('.mz-row.playing')) {
+    if (prev.dataset.trackId !== curId) {
+      prev.classList.remove('playing');
+      const num = prev.querySelector('.mz-col-no');
+      if (num) num.textContent = prev.dataset.rowNum || '';
     }
-  });
+  }
+  if (!curId) return;
+  const safeId = curId.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
+  for (const row of ui.trackWrap.querySelectorAll(`.mz-row[data-track-id="${safeId}"]`)) {
+    row.classList.add('playing');
+    const num = row.querySelector('.mz-col-no');
+    if (!num) continue;
+    if (playing) {
+      if (!num.querySelector('.mz-eq-bars')) {
+        const eq = el('span', 'mz-eq-bars');
+        eq.innerHTML = '<i></i><i></i><i></i>';
+        num.replaceChildren(eq);
+      }
+    } else {
+      num.textContent = row.dataset.rowNum || '';
+    }
+  }
 }
 
 // ---------- 介面渲染 ----------
@@ -2840,6 +2893,7 @@ function renderStatusCard() {
 
 function renderTrackList() {
   if (!mounted) return;
+  clearListObserver();
   const tracks = visibleTracks();
   const totalSize = tracks.reduce((s, t) => s + (t.size || 0), 0);
 
@@ -2913,9 +2967,17 @@ function renderTrackList() {
   const table = el('div', 'mz-list');
   const curId = engine.currentTrack?.id || '';
   const playing = engine.isPlaying;
+  const BATCH = 100;
+  const curIdx = curId ? tracks.findIndex((t) => t.id === curId) : -1;
+  // 若目前播放曲在前 350 筆內，首屏先展開到它方便電腦版自動捲入視線；超大清單則分批渲染維持 60fps
+  let rendered = 0;
+  const firstLimit = Math.min(tracks.length, curIdx >= BATCH && curIdx < 350 ? curIdx + 30 : BATCH);
 
-  tracks.forEach((t, idx) => {
+  const buildRow = (t, idx) => {
+    const rowNum = String(idx + 1).padStart(2, '0');
     const row = el('div', 'mz-row' + (t.id === curId ? ' playing' : ''));
+    row.dataset.trackId = t.id;
+    row.dataset.rowNum = rowNum;
     row.tabIndex = 0;
     row.setAttribute('role', 'button');
 
@@ -2925,7 +2987,7 @@ function renderTrackList() {
       eq.innerHTML = '<i></i><i></i><i></i>';
       numCell.append(eq);
     } else {
-      numCell.textContent = String(idx + 1).padStart(2, '0');
+      numCell.textContent = rowNum;
     }
 
     const thumb = el('span', 'mz-row-thumb');
@@ -2934,6 +2996,7 @@ function renderTrackList() {
       img.src = t.coverUrl;
       img.alt = '';
       img.loading = 'lazy';
+      img.decoding = 'async';
       img.onerror = () => { thumb.replaceChildren(icon('m-music')); };
       thumb.append(img);
     } else {
@@ -2953,10 +3016,44 @@ function renderTrackList() {
     row.append(numCell, thumb, mainInfo, albumCell, badgeCell, metaCell);
     row.onclick = () => playFromList(tracks, idx);
     row.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); playFromList(tracks, idx); } };
-    table.append(row);
-  });
+    return row;
+  };
 
+  let moreBtn = null;
+  const appendNext = (count) => {
+    const end = Math.min(tracks.length, rendered + count);
+    if (end <= rendered) return;
+    const frag = document.createDocumentFragment();
+    for (let i = rendered; i < end; i++) frag.append(buildRow(tracks[i], i));
+    rendered = end;
+    table.append(frag);
+    if (moreBtn) {
+      const left = tracks.length - rendered;
+      if (left <= 0) {
+        moreBtn.remove();
+        moreBtn = null;
+        clearListObserver();
+      } else {
+        moreBtn.textContent = `往下滑自動載入更多（還有 ${left} 首）`;
+      }
+    }
+  };
+
+  appendNext(firstLimit);
   ui.trackWrap.append(table);
+
+  if (rendered < tracks.length) {
+    moreBtn = el('button', 'mz-more-btn', `往下滑自動載入更多（還有 ${tracks.length - rendered} 首）`);
+    moreBtn.type = 'button';
+    moreBtn.onclick = () => appendNext(BATCH);
+    ui.trackWrap.append(moreBtn);
+    if ('IntersectionObserver' in window) {
+      listObserver = new IntersectionObserver((entries) => {
+        if (entries.some((e) => e.isIntersecting)) appendNext(BATCH);
+      }, { root: mobileMq.matches ? null : ui.trackWrap, rootMargin: '420px' });
+      listObserver.observe(moreBtn);
+    }
+  }
 }
 
 function renderChangelogView() {
@@ -3074,25 +3171,63 @@ function renderGroupCards(field) {
     return;
   }
   const cards = el('div', 'mz-cards');
-  for (const g of list) {
-    const c = el('button', 'mz-card');
-    c.type = 'button';
-    const art = el('div', 'mz-card-art');
-    if (g.cover) {
-      const img = el('img');
-      img.src = g.cover;
-      img.alt = '';
-      img.loading = 'lazy';
-      img.onerror = () => { art.replaceChildren(icon('m-music')); };
-      art.append(img);
-    } else {
-      art.append(icon('m-music'));
+  const BATCH = 72;
+  let rendered = 0;
+  let moreBtn = null;
+
+  const appendCards = (count) => {
+    const end = Math.min(list.length, rendered + count);
+    if (end <= rendered) return;
+    const frag = document.createDocumentFragment();
+    for (let i = rendered; i < end; i++) {
+      const g = list[i];
+      const c = el('button', 'mz-card');
+      c.type = 'button';
+      const art = el('div', 'mz-card-art');
+      if (g.cover) {
+        const img = el('img');
+        img.src = g.cover;
+        img.alt = '';
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.onerror = () => { art.replaceChildren(icon('m-music')); };
+        art.append(img);
+      } else {
+        art.append(icon('m-music'));
+      }
+      c.append(art, el('div', 'mz-card-name', g.name), el('div', 'mz-card-sub', `${g.count} 首${g.sub ? ' · ' + g.sub : ''}`));
+      c.onclick = () => { selectedGroup = g.name; renderTrackList(); };
+      frag.append(c);
     }
-    c.append(art, el('div', 'mz-card-name', g.name), el('div', 'mz-card-sub', `${g.count} 首${g.sub ? ' · ' + g.sub : ''}`));
-    c.onclick = () => { selectedGroup = g.name; renderTrackList(); };
-    cards.append(c);
-  }
+    rendered = end;
+    cards.append(frag);
+    if (moreBtn) {
+      const left = list.length - rendered;
+      if (left <= 0) {
+        moreBtn.remove();
+        moreBtn = null;
+        clearListObserver();
+      } else {
+        moreBtn.textContent = `往下滑自動載入更多（還有 ${left} 項）`;
+      }
+    }
+  };
+
+  appendCards(BATCH);
   ui.trackWrap.append(cards);
+
+  if (rendered < list.length) {
+    moreBtn = el('button', 'mz-more-btn', `往下滑自動載入更多（還有 ${list.length - rendered} 項）`);
+    moreBtn.type = 'button';
+    moreBtn.onclick = () => appendCards(BATCH);
+    ui.trackWrap.append(moreBtn);
+    if ('IntersectionObserver' in window) {
+      listObserver = new IntersectionObserver((entries) => {
+        if (entries.some((e) => e.isIntersecting)) appendCards(BATCH);
+      }, { root: mobileMq.matches ? null : ui.trackWrap, rootMargin: '420px' });
+      listObserver.observe(moreBtn);
+    }
+  }
 }
 
 function renderRightPanel() {
@@ -3422,7 +3557,7 @@ export function initMusic(opts = {}) {
       saveResumeProgress(true);
       updateMediaSession(track);
       loadLyricsFor(track);
-      renderTrackList();
+      syncPlayingRowHighlight();
       renderRightPanel();
       updateNowPlayingUI();
       // 換歌當下立刻背景預載下一首（iPhone 亮屏混音模式等本首解碼起播後再抓下一首，讓本首獨享頻寬且絕不錯過排程）
@@ -3443,7 +3578,10 @@ export function initMusic(opts = {}) {
         });
       }
     },
-    onSeeked: () => saveResumeProgress(true),
+    onSeeked: () => {
+      saveResumeProgress(true);
+      updateMediaSessionState(true);
+    },
     onAnalysisReady: () => {
       updateNowPlayingUI();
       updateTimeUI();
@@ -3454,10 +3592,14 @@ export function initMusic(opts = {}) {
         renderStatusCard();
       }
       saveResumeProgress(true);
-      renderTrackList();
+      updateMediaSessionState(true);
+      syncPlayingRowHighlight();
       updateNowPlayingUI();
     },
-    onTimeUpdate: () => updateTimeUI(),
+    onTimeUpdate: () => {
+      updateTimeUI();
+      if (engine.isPlaying) updateMediaSessionState(false);
+    },
     onMixState: (isMixing, progress) => updateMixLabel(isMixing, progress),
     onPreloadChange: () => {
       updateNowPlayingUI();
@@ -3497,8 +3639,38 @@ export function initMusic(opts = {}) {
       // iPhone 切回畫面時，若混音模式正在播但 AudioContext 被系統打斷（interrupted），自動喚醒
       if (engine.useIosWebAudio && engine.isPlaying && engine.iosCtx && engine.iosCtx.state !== 'running') {
         engine.iosCtx.resume().catch(() => {});
-        if (engine.iosKeepAlive?.paused) engine.iosKeepAlive.play().catch(() => {});
+        if (engine.iosKeepAlive?.paused) {
+          engine.iosKeepAliveIgnoreUntil = Date.now() + 250;
+          engine.iosKeepAlive.play().catch(() => {});
+        }
       }
+    }
+  });
+
+  // 電腦鍵盤快捷鍵僅在初始化時綁定一次，鎖上再重新解鎖絕不會重複疊加觸發
+  document.addEventListener('keydown', (e) => {
+    if (!unlocked || !activeTab || !mounted) return;
+    if (e.key === 'Escape' && mobileSheetOpen) { setMobileSheet(false); return; }
+    if (document.querySelector('dialog[open]')) return;
+    if (e.target instanceof Element && e.target.closest('input, textarea, select')) return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      ui.btnPlay?.click();
+    } else if (e.key === 'ArrowRight' && e.shiftKey) {
+      e.preventDefault();
+      playNext({ auto: false });
+    } else if (e.key === 'ArrowLeft' && e.shiftKey) {
+      e.preventDefault();
+      playPrev();
+    } else if (e.key === 'ArrowRight' && engine.currentTrack) {
+      e.preventDefault();
+      engine.seek(engine.displayTime + 5);
+    } else if (e.key === 'ArrowLeft' && engine.currentTrack) {
+      e.preventDefault();
+      engine.seek(Math.max(0, engine.displayTime - 5));
+    } else if (e.key === 'm' || e.key === 'M') {
+      engine.updatePref({ muted: !engine.prefs.muted });
+      updateControlButtons();
     }
   });
 }
@@ -3513,6 +3685,7 @@ export function setMusicUnlocked(isUnlocked) {
   } else {
     activeTab = false;
     resumeApplied = false;
+    clearListObserver();
     setMobileSheet(false);
     engine?.stopAllAndClear();
     for (const u of localUrls) URL.revokeObjectURL(u);

@@ -750,6 +750,12 @@ body.is-music .bench, body.is-music .count { display: none; }
   box-shadow: 0 2px 0 var(--ink);
 }
 .mz-mode-hint { margin: 0; font-size: 12px; line-height: 1.45; color: var(--dim); text-align: center; }
+.mz-more-btn {
+  display: block; width: 100%; margin: 10px 0 4px; padding: 10px 12px;
+  border: 2px dashed var(--seam); border-radius: 10px; background: var(--plate);
+  color: var(--dim); font-size: 13px; font-weight: 700; cursor: pointer;
+}
+.mz-more-btn:hover { border-color: var(--ink); color: var(--ink); }
 body.is-ios.ios-lockscreen .mz-lcd,
 body.is-ios.ios-lockscreen .mz-msub,
 body.is-ios.ios-lockscreen .mz-rtab-mix { display: none; }

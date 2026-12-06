@@ -331,6 +331,7 @@ class CrossfadeEngine {
     this.restoredDuration = 0;
     this.playSeq = 0; // 每次切歌／播暫停遞增，避免快速連點造成舊 Promise 覆蓋新狀態
     this.recoveringDeck = -1;
+    this.wantPlaying = false; // 僅在使用者真的按了播放時才顯示音軌錯誤，避免剛開網頁待命誤報紅字
 
     // iPhone「亮屏混音模式」專用純前端 Web Audio 引擎狀態（AudioBuffer + GainNode + 硬體時鐘排程）
     this.iosCtx = null;
@@ -374,6 +375,7 @@ class CrossfadeEngine {
       this.decks[i].addEventListener('error', () => {
         if (i !== this.activeIdx) return;
         if (this.recoveringDeck === i) return;
+        if (!this.wantPlaying) return;
         if (!this.decks[i].getAttribute('src')) return;
         this.cb.onError('這首歌暫時無法播放，請檢查連線或試試下一首');
       });
@@ -985,23 +987,24 @@ class CrossfadeEngine {
           await this.playTrack(track, { crossfade: false });
         }
       } else {
-        this.restoreTrack(track, pos, dur);
+        this.restoreTrack(track, pos, dur, { scroll: false });
       }
     }
     this.cb.onPlayState();
   }
 
-  // 重開網頁時原地還原上次聽到的歌與秒數（暫停待命，按播放立即從上次那一秒接續）
-  restoreTrack(track, sec = 0, savedDur = 0) {
+  // 重開網頁時原地還原上次聽到的歌與秒數（延遲載入不搶先發串流，等按播放再連線，完全不誤報錯誤也省流量）
+  restoreTrack(track, sec = 0, savedDur = 0, { scroll = true } = {}) {
     if (!track) return;
     ++this.playSeq;
+    this.wantPlaying = false;
     if (this.useIosWebAudio) {
       this.stopIosPlayback(false);
       this.iosPausedTrack = track;
       this.iosPausedOffset = Math.max(0, Number(sec) || 0);
       this.iosPausedDur = Math.max(0, Number(savedDur) || track.duration || 0);
       this.restoredDuration = this.iosPausedDur;
-      this.cb.onTrackRestored(track);
+      this.cb.onTrackRestored(track, { scroll });
       return;
     }
     this.cancelMix();
@@ -1009,18 +1012,11 @@ class CrossfadeEngine {
     const a = this.decks[idx];
     a.pause();
     a.playbackRate = 1;
+    a.removeAttribute('src');
     this.deckTracks[idx] = track;
     this.pendingSeekSec = Math.max(0, Number(sec) || 0);
     this.restoredDuration = Math.max(0, Number(savedDur) || 0);
-    const url = this.playableUrlFor(track);
-    if (!this.sameSrc(a, url)) {
-      a.src = url;
-      if (!IS_IOS) a.load();
-    } else if (a.readyState >= 1 && this.pendingSeekSec > 0 && Number.isFinite(a.duration)) {
-      a.currentTime = Math.min(a.duration - 1, this.pendingSeekSec);
-      this.pendingSeekSec = 0;
-    }
-    this.cb.onTrackRestored(track);
+    this.cb.onTrackRestored(track, { scroll });
   }
 
   updatePref(patch) {
@@ -1188,9 +1184,11 @@ class CrossfadeEngine {
       if (seq !== this.playSeq || err?.name === 'AbortError') return 'aborted';
       if (err?.name === 'NotAllowedError') return 'not-allowed';
 
-      // 自動自癒重試：清掉可能失效的 Blob 快取並以全新串流網址重載
+      // 自動自癒重試：稍候 350ms 避開瞬時壅塞，清掉可能失效的 Blob 快取並以全新串流網址重載
       this.recoveringDeck = idx;
       try {
+        await new Promise((r) => setTimeout(r, 350));
+        if (seq !== this.playSeq) return 'aborted';
         if (!track.isLocal) {
           const oldBlob = this.blobCache.get(track.id);
           if (oldBlob) this.blobCache.delete(track.id);
@@ -1321,6 +1319,7 @@ class CrossfadeEngine {
   async playTrack(track, { crossfade = false, manual = false, durationSec = null } = {}) {
     if (!track) return;
     const seq = ++this.playSeq;
+    this.wantPlaying = true;
     if (this.useIosWebAudio) {
       return this.playIosTrack(track, { crossfade, manual, durationSec, seq });
     }
@@ -1522,11 +1521,13 @@ class CrossfadeEngine {
     this.ensureGraph();
     const seq = ++this.playSeq;
     if (this.isPlaying) {
+      this.wantPlaying = false;
       this.cancelMix();
       this.decks[0].pause();
       this.decks[1].pause();
       return false;
     }
+    this.wantPlaying = true;
     this.cancelMix();
     this.standByAudio.pause();
     const idx = this.activeIdx;
@@ -1539,11 +1540,12 @@ class CrossfadeEngine {
     this.setDeckHighpass(this.standByIdx, 10);
     this.applyVolume();
 
-    // 若音軌處於錯誤或無來源狀態，主動重載串流，按一下播放就能直接救回不必 F5
-    if (!a.getAttribute('src') || a.error || a.networkState === 3) {
+    // 若音軌尚未載入（重開網頁待命）或處於錯誤狀態，主動載入乾淨串流，按一下播放就能直接接續不必 F5
+    const hadError = Boolean(a.error || a.networkState === 3);
+    if (!a.getAttribute('src') || hadError) {
       if (a.currentTime > 1 && !this.pendingSeekSec) this.pendingSeekSec = a.currentTime;
-      this.evictBlob(track.id);
-      a.src = this.freshStreamUrl(track);
+      if (hadError) this.evictBlob(track.id);
+      a.src = hadError ? this.freshStreamUrl(track) : this.playableUrlFor(track);
     } else if (this.pendingSeekSec > 0 && a.readyState >= 1 && Number.isFinite(a.duration) && a.duration > 2) {
       try { a.currentTime = Math.min(a.duration - 1, this.pendingSeekSec); } catch { /* 等 metadata */ }
       this.pendingSeekSec = 0;
@@ -1557,6 +1559,7 @@ class CrossfadeEngine {
     }
     this.startLoop();
     this.analyzeTrack(track);
+    this.cb.onRequestPreload();
     return true;
   }
 
@@ -1696,6 +1699,7 @@ class CrossfadeEngine {
 
   stopAllAndClear() {
     ++this.playSeq;
+    this.wantPlaying = false;
     this.cancelMix();
     this.stopIosPlayback(true);
     if (this.iosKeepAliveUrl) {
@@ -3189,7 +3193,9 @@ function syncActiveLyric(curTime) {
   const lines = ui.rBody.querySelectorAll('.mz-lyric-line');
   lines.forEach((node, i) => {
     node.classList.toggle('active', i === idx);
-    if (i === idx) node.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (i === idx && (!mobileMq.matches || mobileSheetOpen)) {
+      node.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
   });
 }
 
@@ -3381,16 +3387,17 @@ export function initMusic(opts = {}) {
       const next = peekNextTrack();
       if (next && next.id !== engine.preloadedTrackId) engine.preloadNext(next);
     },
-    onTrackRestored: (track) => {
+    onTrackRestored: (track, { scroll = true } = {}) => {
+      if (cloudState.playError) cloudState.playError = '';
       updateMediaSession(track);
       loadLyricsFor(track);
       renderAll();
-      // 捲動清單讓上次聽的那首歌出現在視線內，並預載下一首
-      requestAnimationFrame(() => {
-        ui.trackWrap?.querySelector('.mz-row.playing')?.scrollIntoView({ block: 'nearest' });
-      });
-      const next = peekNextTrack();
-      if (next && next.id !== engine.preloadedTrackId) engine.preloadNext(next);
+      // 僅在電腦版獨立捲動框內把上次聽的歌捲到視線內；手機版絕不強制把整頁往下拉！
+      if (scroll && !mobileMq.matches) {
+        requestAnimationFrame(() => {
+          ui.trackWrap?.querySelector('.mz-row.playing')?.scrollIntoView({ block: 'nearest' });
+        });
+      }
     },
     onSeeked: () => saveResumeProgress(true),
     onAnalysisReady: () => {

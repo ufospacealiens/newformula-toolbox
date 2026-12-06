@@ -352,6 +352,7 @@ class CrossfadeEngine {
     this.iosLoadingTrackId = '';
     this.iosMixStartCtx = 0;
     this.iosMixFadeSec = 0;
+    this.iosRetryAfter = 0; // 解碼失敗時的重試冷卻時間，避免一直重複抓
     this.wakeLock = null;
 
     for (let i = 0; i < 2; i++) {
@@ -945,6 +946,8 @@ class CrossfadeEngine {
     this.syncWakeLock();
     this.cb.onPlayState();
     this.cb.onAnalysisReady(track, toInfo);
+    // 當前歌曲已正式起播：若下一首已在快取立刻寫入硬體排程（拖進度條／暫停續播都 100% 補排），否則立刻背景預載
+    this.rescheduleIosNext();
     this.cb.onRequestPreload();
   }
 
@@ -1241,11 +1244,16 @@ class CrossfadeEngine {
       }
       if (this.preloadedTrackId === track.id && this.preloadStatus === 'ready') {
         const cached = this.iosBuffers.get(track.id);
-        if (cached && this.iosActive && !this.iosScheduled && this.prefs.crossfade) {
-          this.scheduleIosAutoNext(track, cached);
+        if (cached) {
+          if (this.iosActive && !this.iosScheduled && this.prefs.crossfade) {
+            this.scheduleIosAutoNext(track, cached);
+          }
+          return;
         }
-        return;
+        // 快取已被記憶體回收時，往下重新解碼
       }
+      if (this.preloadedTrackId === track.id && this.preloadStatus === 'loading') return;
+      if (Date.now() < this.iosRetryAfter) return;
       this.preloadAbort?.abort();
       const ac = new AbortController();
       this.preloadAbort = ac;
@@ -1255,10 +1263,14 @@ class CrossfadeEngine {
       const buf = await this.decodeIosBuffer(track, ac.signal);
       if (ac.signal.aborted || !this.useIosWebAudio) return;
       if (!buf) {
+        // 失敗時清空 preloadedTrackId 並設 6 秒冷卻，讓之後還有機會自動重試補排混音
+        this.preloadedTrackId = '';
         this.preloadStatus = 'idle';
+        this.iosRetryAfter = Date.now() + 6000;
         this.cb.onPreloadChange();
         return;
       }
+      this.iosRetryAfter = 0;
       this.preloadStatus = 'ready';
       this.cb.onPreloadChange();
       if (this.iosActive && this.prefs.crossfade) {
@@ -3383,9 +3395,11 @@ export function initMusic(opts = {}) {
       renderTrackList();
       renderRightPanel();
       updateNowPlayingUI();
-      // 換歌當下立刻背景預載下一首並提早算好 BPM，切歌零等待
+      // 換歌當下立刻背景預載下一首（iPhone 亮屏混音模式等本首解碼起播後再抓下一首，讓本首獨享頻寬且絕不錯過排程）
       const next = peekNextTrack();
-      if (next && next.id !== engine.preloadedTrackId) engine.preloadNext(next);
+      if (next && !(engine.useIosWebAudio && engine.isDecoding) && next.id !== engine.preloadedTrackId) {
+        engine.preloadNext(next);
+      }
     },
     onTrackRestored: (track, { scroll = true } = {}) => {
       if (cloudState.playError) cloudState.playError = '';
@@ -3421,7 +3435,11 @@ export function initMusic(opts = {}) {
     },
     onRequestPreload: () => {
       const next = peekNextTrack();
-      if (next && next.id !== engine.preloadedTrackId) engine.preloadNext(next);
+      if (!next) return;
+      const needIosSchedule = engine.useIosWebAudio && engine.isPlaying && engine.prefs.crossfade && !engine.iosScheduled && engine.preloadStatus !== 'loading';
+      if (next.id !== engine.preloadedTrackId || needIosSchedule) {
+        engine.preloadNext(next);
+      }
     },
     onAutoCrossfade: (dur) => {
       playNext({ auto: true, durationSec: dur });

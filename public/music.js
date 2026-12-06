@@ -1,6 +1,6 @@
 // 第三格私人音樂區：電腦瀏覽器版音樂播放器 ＋ DJ 級對拍自動混音引擎 ＋ 真隨機洗牌（對接 /api/music/*）
 // 僅在輸入密碼解鎖後才啟用；鎖上後立即停播並清空記憶體資料。
-import { analyzeAudioPCM, computeBeatmatchPlan, buildSmartShuffleOrder } from './music-engine.js?v=3171b833';
+import { analyzeAudioPCM, computeBeatmatchPlan, buildSmartShuffleOrder } from './music-engine.js?v=7c706196';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const PREF_KEY = 'nf-music-prefs-v1';

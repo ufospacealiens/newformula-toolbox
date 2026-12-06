@@ -1,0 +1,1954 @@
+// 第三格私人音樂區：電腦瀏覽器版音樂播放器 ＋ 雙軌無縫自動混音引擎（對接 /api/music/*）
+// 僅在輸入密碼解鎖後才啟用；鎖上後立即停播並清空記憶體資料。
+
+const SVG = 'http://www.w3.org/2000/svg';
+const PREF_KEY = 'nf-music-prefs-v1';
+const FAV_KEY = 'nf-music-favs-v1';
+const MAX_BLOB_CACHE = 3;
+const MAX_PRELOAD_BYTES = 45 * 1024 * 1024; // 超過 45MB 改用瀏覽器原生串流預載
+
+const DEFAULT_PREFS = {
+  crossfade: true,
+  crossfadeSec: 6,
+  mixMode: 'dj',        // 'smooth' | 'dj'
+  trimSilence: true,
+  volume: 0.85,
+  muted: false,
+  shuffle: false,
+  repeat: 'all',        // 'all' | 'one' | 'off'
+  eqBass: 0,
+  eqMid: 0,
+  eqTreble: 0,
+};
+
+function readStorage(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? { ...fallback, ...JSON.parse(raw) } : { ...fallback };
+  } catch { return { ...fallback }; }
+}
+function writeStorage(key, val) {
+  try { localStorage.setItem(key, JSON.stringify(val)); } catch { /* 無痕模式 */ }
+}
+function readFavs() {
+  try {
+    const raw = localStorage.getItem(FAV_KEY);
+    return new Set(raw ? JSON.parse(raw) : []);
+  } catch { return new Set(); }
+}
+function writeFavs(set) {
+  try { localStorage.setItem(FAV_KEY, JSON.stringify([...set])); } catch { /* 無痕模式 */ }
+}
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function icon(id, className = '') {
+  const s = document.createElementNS(SVG, 'svg');
+  const u = document.createElementNS(SVG, 'use');
+  u.setAttribute('href', '#' + id);
+  s.setAttribute('aria-hidden', 'true');
+  if (className) s.setAttribute('class', className);
+  s.append(u);
+  return s;
+}
+
+function fmtTime(sec) {
+  if (!Number.isFinite(sec) || sec < 0) return '0:00';
+  const s = Math.floor(sec);
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${m}:${String(r).padStart(2, '0')}`;
+}
+
+function fmtSize(bytes) {
+  if (!bytes) return '';
+  if (bytes >= 1024 ** 3) return (bytes / 1024 ** 3).toFixed(2) + ' GB';
+  if (bytes >= 1024 ** 2) return (bytes / 1024 ** 2).toFixed(1) + ' MB';
+  return Math.max(1, Math.round(bytes / 1024)) + ' KB';
+}
+
+// 解析 .lrc 同步歌詞
+function parseLrc(text) {
+  const lines = [];
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const tags = [...raw.matchAll(/\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]/g)];
+    if (!tags.length) continue;
+    const body = raw.replace(/\[[^\]]+\]/g, '').trim();
+    if (!body) continue;
+    for (const m of tags) {
+      const min = Number(m[1]);
+      const sec = Number(m[2]);
+      const ms = m[3] ? Number(m[3].padEnd(3, '0')) : 0;
+      lines.push({ time: min * 60 + sec + ms / 1000, text: body });
+    }
+  }
+  lines.sort((a, b) => a.time - b.time);
+  return lines;
+}
+
+// ---------- 零版權立體聲「自動混音試聽示範曲目」生成器（僅在點擊試聽時於記憶體產生） ----------
+function makeDemoWavBlob({ bpm, baseHz, chordIntervals, timbre, durationSec = 22 }) {
+  const sampleRate = 22050;
+  const total = Math.floor(sampleRate * durationSec);
+  const left = new Float32Array(total);
+  const right = new Float32Array(total);
+  const beatLen = 60 / bpm;
+
+  for (let i = 0; i < total; i++) {
+    const t = i / sampleRate;
+    const beatFloat = t / beatLen;
+    const beatIdx = Math.floor(beatFloat);
+    const beatPos = beatFloat - beatIdx;
+    const barIdx = Math.floor(beatIdx / 4);
+    const chord = chordIntervals[barIdx % chordIntervals.length];
+
+    // 淡入 0.6 秒、淡出 1.2 秒，保留真實尾音方便測試自動混音
+    let env = 1;
+    if (t < 0.6) env = t / 0.6;
+    else if (t > durationSec - 1.2) env = Math.max(0, (durationSec - t) / 1.2);
+
+    // 溫暖和弦墊音（左右微幅立體聲相位差）
+    let padL = 0, padR = 0;
+    for (let c = 0; c < chord.length; c++) {
+      const f = baseHz * Math.pow(2, chord[c] / 12);
+      const w = 2 * Math.PI * f * t;
+      const harmonic = timbre === 'synth'
+        ? Math.sin(w) * 0.65 + Math.sin(w * 2) * 0.22 + Math.sin(w * 3) * 0.08
+        : timbre === 'lofi'
+          ? Math.sin(w) * 0.8 + Math.sin(w * 2 + 0.3) * 0.14
+          : Math.sin(w) * 0.72 + Math.sin(w * 1.5) * 0.18;
+      padL += harmonic * (0.16 + 0.03 * Math.sin(t * 0.9 + c));
+      padR += harmonic * (0.16 + 0.03 * Math.cos(t * 0.85 + c));
+    }
+
+    // 明確的低音貝斯線（展示 DJ 低音過渡時鼓點與貝斯切換的清晰差異）
+    const bassFreq = baseHz * 0.5 * Math.pow(2, chord[0] / 12);
+    const bassEnv = Math.exp(-beatPos * 3.8);
+    const bass = Math.sin(2 * Math.PI * bassFreq * t) * 0.34 * bassEnv;
+
+    // 節奏大鼓（每拍或奇偶拍）
+    const isKick = beatIdx % 2 === 0;
+    let kick = 0;
+    if (isKick && beatPos < 0.28) {
+      const kFreq = 125 * Math.exp(-beatPos * 22) + 42;
+      kick = Math.sin(2 * Math.PI * kFreq * beatPos * beatLen) * Math.exp(-beatPos * 14) * 0.42;
+    }
+
+    // 輕快分解旋律音
+    const stepFloat = t / (beatLen / 2);
+    const stepIdx = Math.floor(stepFloat);
+    const stepPos = stepFloat - stepIdx;
+    const melNote = chord[stepIdx % chord.length] + 12;
+    const melFreq = baseHz * Math.pow(2, melNote / 12);
+    const melEnv = Math.exp(-stepPos * 6.5) * (stepIdx % 4 === 3 ? 0.4 : 1);
+    const mel = Math.sin(2 * Math.PI * melFreq * t) * 0.18 * melEnv;
+
+    // 輕微立體聲擺位
+    const pan = 0.5 + 0.35 * Math.sin(t * 1.4);
+    left[i] = Math.tanh((padL + bass + kick + mel * (1 - pan * 0.4)) * env * 0.9);
+    right[i] = Math.tanh((padR + bass + kick + mel * (0.6 + pan * 0.4)) * env * 0.9);
+  }
+
+  // 封裝標準 16-bit PCM 立體聲 WAV
+  const dataBytes = total * 4;
+  const buf = new ArrayBuffer(44 + dataBytes);
+  const view = new DataView(buf);
+  const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + dataBytes, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);           // PCM
+  view.setUint16(22, 2, true);           // Stereo
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 4, true);
+  view.setUint16(32, 4, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, dataBytes, true);
+  let off = 44;
+  for (let i = 0; i < total; i++) {
+    view.setInt16(off, Math.max(-1, Math.min(1, left[i])) * 32767, true);
+    view.setInt16(off + 2, Math.max(-1, Math.min(1, right[i])) * 32767, true);
+    off += 4;
+  }
+  return new Blob([buf], { type: 'audio/wav' });
+}
+
+function buildDemoTracks() {
+  const specs = [
+    {
+      id: 'demo-1',
+      title: '霓虹夜行（混音試聽 A）',
+      artist: '新配方試聽室',
+      album: 'AutoMix 雙軌示範',
+      folder: '混音試聽示範',
+      ext: 'WAV',
+      bpm: 112,
+      baseHz: 220,
+      timbre: 'synth',
+      chordIntervals: [[0, 3, 7, 10], [8, 12, 15, 19], [5, 8, 12, 15], [7, 10, 14, 17]],
+      lyricsText: '[00:00.50]這是第一首自動混音試聽曲（霓虹夜行）\n[00:06.00]背景已經偷偷把下一首歌預載進 B 軌\n[00:12.00]再過幾秒就會自動淡出低音、滑順接下一首\n[00:16.50]正在與下一首「雨後咖啡館」無縫混音中…',
+    },
+    {
+      id: 'demo-2',
+      title: '雨後咖啡館（混音試聽 B）',
+      artist: '新配方試聽室',
+      album: 'AutoMix 雙軌示範',
+      folder: '混音試聽示範',
+      ext: 'WAV',
+      bpm: 92,
+      baseHz: 261.63,
+      timbre: 'lofi',
+      chordIntervals: [[0, 4, 7, 11], [9, 12, 16, 19], [2, 5, 9, 12], [7, 11, 14, 17]],
+      lyricsText: '[00:00.50]已無縫接上第二首：雨後咖啡館\n[00:06.50]試試在右邊調整混音秒數或 3 段等化器\n[00:12.00]也可以切到「DJ 低音過渡」聽鼓點不打架的效果\n[00:16.50]準備自動混音接往「星際漫遊」…',
+    },
+    {
+      id: 'demo-3',
+      title: '星際漫遊（混音試聽 C）',
+      artist: '新配方試聽室',
+      album: 'AutoMix 雙軌示範',
+      folder: '混音試聽示範',
+      ext: 'WAV',
+      bpm: 102,
+      baseHz: 196,
+      timbre: 'ambient',
+      chordIntervals: [[0, 7, 12, 14], [5, 12, 17, 19], [9, 12, 16, 21], [7, 11, 14, 19]],
+      lyricsText: '[00:00.50]第三首：星際漫遊（空間感律動）\n[00:07.00]你也可以直接把電腦裡的 MP3 / FLAC 拖進清單試聽\n[00:14.00]接上 pCloud 後，16GB 音樂庫都會自動出現在這裡！',
+    },
+  ];
+  return specs.map((s) => {
+    const blob = makeDemoWavBlob(s);
+    const url = URL.createObjectURL(blob);
+    return {
+      id: s.id,
+      name: s.title + '.wav',
+      title: s.title,
+      artist: s.artist,
+      album: s.album,
+      folder: s.folder,
+      size: blob.size,
+      duration: 22,
+      ext: s.ext,
+      mime: 'audio/wav',
+      streamUrl: url,
+      coverUrl: '',
+      lyricsUrl: '',
+      inlineLyrics: s.lyricsText,
+      isLocal: true,
+    };
+  });
+}
+
+// ---------- 雙軌 A/B 無縫自動混音引擎 ----------
+class CrossfadeEngine {
+  constructor(callbacks) {
+    this.cb = callbacks;
+    this.prefs = readStorage(PREF_KEY, DEFAULT_PREFS);
+    this.ctx = null;
+    this.decks = [this.makeAudio(), this.makeAudio()];
+    this.activeIdx = 0; // 目前主軌道 0 或 1
+    this.deckTracks = [null, null];
+    this.preloadedTrackId = '';
+    this.preloadStatus = 'idle'; // 'idle' | 'loading' | 'ready'
+    this.blobCache = new Map(); // trackId -> objectUrl
+    this.preloadAbort = null;
+    this.mixing = false;
+    this.mixTimer = 0;
+    this.mixProgress = 0;
+    this.silenceStart = 0;
+    this.tickRaf = 0;
+    this.freqData = null;
+    this.timeData = null;
+
+    for (let i = 0; i < 2; i++) {
+      this.decks[i].addEventListener('ended', () => {
+        if (i === this.activeIdx && !this.mixing) {
+          this.cb.onTrackEnded();
+        }
+      });
+      this.decks[i].addEventListener('play', () => this.cb.onPlayState());
+      this.decks[i].addEventListener('pause', () => this.cb.onPlayState());
+      this.decks[i].addEventListener('loadedmetadata', () => {
+        if (i === this.activeIdx) this.cb.onTimeUpdate();
+      });
+      this.decks[i].addEventListener('error', () => {
+        if (i === this.activeIdx) this.cb.onError('這首歌暫時無法播放，請檢查連線或試試下一首');
+      });
+    }
+  }
+
+  makeAudio() {
+    const a = new Audio();
+    a.crossOrigin = 'anonymous';
+    a.preload = 'auto';
+    return a;
+  }
+
+  ensureGraph() {
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      return;
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const ctx = new AC();
+    this.ctx = ctx;
+
+    this.eqBass = ctx.createBiquadFilter();
+    this.eqBass.type = 'lowshelf';
+    this.eqBass.frequency.value = 110;
+
+    this.eqMid = ctx.createBiquadFilter();
+    this.eqMid.type = 'peaking';
+    this.eqMid.frequency.value = 1000;
+    this.eqMid.Q.value = 1.0;
+
+    this.eqTreble = ctx.createBiquadFilter();
+    this.eqTreble.type = 'highshelf';
+    this.eqTreble.frequency.value = 8000;
+
+    this.masterGain = ctx.createGain();
+    // 透明防破音安全網：平常播單曲不壓縮動態（原汁原味），僅在雙軌混音重疊超載接近 0dB 時保護不爆音
+    this.compressor = ctx.createDynamicsCompressor();
+    this.compressor.threshold.value = -1;
+    this.compressor.knee.value = 0;
+    this.compressor.ratio.value = 20;
+    this.compressor.attack.value = 0.002;
+    this.compressor.release.value = 0.08;
+
+    this.analyser = ctx.createAnalyser();
+    this.analyser.fftSize = 128;
+    this.analyser.smoothingTimeConstant = 0.78;
+    this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
+    this.timeData = new Uint8Array(this.analyser.fftSize);
+
+    this.eqBass.connect(this.eqMid);
+    this.eqMid.connect(this.eqTreble);
+    this.eqTreble.connect(this.masterGain);
+    this.masterGain.connect(this.compressor);
+    this.compressor.connect(this.analyser);
+    this.analyser.connect(ctx.destination);
+
+    this.deckSources = [];
+    this.deckFilters = [];
+    this.deckGains = [];
+    for (let i = 0; i < 2; i++) {
+      const src = ctx.createMediaElementSource(this.decks[i]);
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'highpass';
+      filter.frequency.value = 10;
+      filter.Q.value = 0.7;
+      const gain = ctx.createGain();
+      gain.gain.value = i === this.activeIdx ? 1 : 0;
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.eqBass);
+      this.deckSources.push(src);
+      this.deckFilters.push(filter);
+      this.deckGains.push(gain);
+    }
+
+    this.applyVolume();
+    this.applyEq();
+  }
+
+  get activeAudio() { return this.decks[this.activeIdx]; }
+  get standByIdx() { return 1 - this.activeIdx; }
+  get standByAudio() { return this.decks[this.standByIdx]; }
+  get currentTrack() { return this.deckTracks[this.activeIdx]; }
+  get isPlaying() { return !this.activeAudio.paused && !this.activeAudio.ended; }
+
+  updatePref(patch) {
+    this.prefs = { ...this.prefs, ...patch };
+    writeStorage(PREF_KEY, this.prefs);
+    this.applyVolume();
+    this.applyEq();
+  }
+
+  applyVolume() {
+    const v = this.prefs.muted ? 0 : Math.max(0, Math.min(1, Number(this.prefs.volume) || 0));
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(v, this.ctx.currentTime, 0.02);
+    } else {
+      for (const a of this.decks) a.volume = v;
+    }
+  }
+
+  applyEq() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.eqBass.gain.setTargetAtTime(Number(this.prefs.eqBass) || 0, t, 0.04);
+    this.eqMid.gain.setTargetAtTime(Number(this.prefs.eqMid) || 0, t, 0.04);
+    this.eqTreble.gain.setTargetAtTime(Number(this.prefs.eqTreble) || 0, t, 0.04);
+  }
+
+  setDeckGain(idx, value) {
+    if (this.deckGains && this.ctx) {
+      this.deckGains[idx].gain.cancelScheduledValues(this.ctx.currentTime);
+      this.deckGains[idx].gain.setValueAtTime(value, this.ctx.currentTime);
+    } else {
+      const vol = this.prefs.muted ? 0 : this.prefs.volume;
+      this.decks[idx].volume = Math.max(0, Math.min(1, value * vol));
+    }
+  }
+
+  setDeckHighpass(idx, freq) {
+    if (this.deckFilters && this.ctx) {
+      this.deckFilters[idx].frequency.cancelScheduledValues(this.ctx.currentTime);
+      this.deckFilters[idx].frequency.setValueAtTime(freq, this.ctx.currentTime);
+    }
+  }
+
+  cancelMix() {
+    if (this.mixTimer) {
+      cancelAnimationFrame(this.mixTimer);
+      this.mixTimer = 0;
+    }
+    this.mixing = false;
+    this.mixProgress = 0;
+  }
+
+  // 解析實際播放來源（若背景已預載 Blob 則零延遲直接用記憶體 Blob）
+  playableUrlFor(track) {
+    if (!track) return '';
+    if (track.isLocal) return track.streamUrl;
+    return this.blobCache.get(track.id) || track.streamUrl;
+  }
+
+  // 背景預載下一首歌到閒置軌道，消除雲端串流換歌延遲
+  async preloadNext(track) {
+    if (!track) {
+      this.preloadedTrackId = '';
+      this.preloadStatus = 'idle';
+      this.cb.onPreloadChange();
+      return;
+    }
+    if (this.preloadedTrackId === track.id && this.preloadStatus === 'ready') return;
+
+    this.preloadAbort?.abort();
+    const ac = new AbortController();
+    this.preloadAbort = ac;
+    this.preloadedTrackId = track.id;
+    this.preloadStatus = 'loading';
+    this.cb.onPreloadChange();
+
+    let srcUrl = this.playableUrlFor(track);
+    if (!track.isLocal && !this.blobCache.has(track.id) && (!track.size || track.size <= MAX_PRELOAD_BYTES)) {
+      try {
+        const res = await fetch(track.streamUrl, { signal: ac.signal });
+        if (res.ok) {
+          const blob = await res.blob();
+          if (ac.signal.aborted) return;
+          const objUrl = URL.createObjectURL(blob);
+          this.blobCache.set(track.id, objUrl);
+          // 釋放過舊快取避免記憶體膨脹
+          while (this.blobCache.size > MAX_BLOB_CACHE) {
+            const firstKey = this.blobCache.keys().next().value;
+            if (firstKey === track.id || firstKey === this.currentTrack?.id) break;
+            URL.revokeObjectURL(this.blobCache.get(firstKey));
+            this.blobCache.delete(firstKey);
+          }
+          srcUrl = objUrl;
+        }
+      } catch {
+        if (ac.signal.aborted) return;
+      }
+    }
+
+    if (ac.signal.aborted || this.mixing) return;
+    const sb = this.standByAudio;
+    this.deckTracks[this.standByIdx] = track;
+    if (sb.src !== srcUrl) {
+      sb.src = srcUrl;
+      sb.load();
+    }
+    this.preloadStatus = 'ready';
+    this.cb.onPreloadChange();
+  }
+
+  // 立即播放某首歌（可指定是否用滑順自動混音接上）
+  async playTrack(track, { crossfade = false, durationSec = null } = {}) {
+    if (!track) return;
+    this.ensureGraph();
+    this.silenceStart = 0;
+
+    const canMix = crossfade && this.isPlaying && this.currentTrack && this.currentTrack.id !== track.id && !this.mixing;
+    const fadeDuration = Math.max(0.8, Math.min(12, durationSec ?? this.prefs.crossfadeSec));
+
+    if (!canMix) {
+      this.cancelMix();
+      const oldSb = this.standByAudio;
+      oldSb.pause();
+      oldSb.currentTime = 0;
+      const idx = this.activeIdx;
+      const a = this.decks[idx];
+      this.deckTracks[idx] = track;
+      const url = this.playableUrlFor(track);
+      if (a.src !== url) {
+        a.src = url;
+        a.load();
+      }
+      a.currentTime = 0;
+      this.setDeckGain(idx, 1);
+      this.setDeckHighpass(idx, 10);
+      this.setDeckGain(this.standByIdx, 0);
+      this.setDeckHighpass(this.standByIdx, 10);
+      try {
+        await a.play();
+      } catch {
+        this.cb.onError('瀏覽器擋住了自動播放，請再按一次播放鍵');
+      }
+      this.startLoop();
+      this.cb.onTrackChanged(track);
+      return;
+    }
+
+    // ---------- 執行雙軌無縫自動混音（Equal-Power 或 DJ 低音過渡） ----------
+    this.mixing = true;
+    this.mixProgress = 0;
+    const fromIdx = this.activeIdx;
+    const toIdx = this.standByIdx;
+    const fromAudio = this.decks[fromIdx];
+    const toAudio = this.decks[toIdx];
+    const url = this.playableUrlFor(track);
+
+    this.deckTracks[toIdx] = track;
+    if (toAudio.src !== url) {
+      toAudio.src = url;
+      toAudio.load();
+    }
+    toAudio.currentTime = 0;
+
+    // 準備進入軌道初始狀態（DJ 模式先把新歌低音藏起來）
+    const isDj = this.prefs.mixMode === 'dj';
+    this.setDeckGain(toIdx, 0.0001);
+    this.setDeckHighpass(toIdx, isDj ? 360 : 10);
+    this.setDeckHighpass(fromIdx, 10);
+
+    try {
+      await toAudio.play();
+    } catch {
+      this.mixing = false;
+      return this.playTrack(track, { crossfade: false });
+    }
+
+    // 立即把主視角切到新歌，讓介面與歌詞無縫更新
+    this.activeIdx = toIdx;
+    this.cb.onTrackChanged(track);
+    this.cb.onMixState(true, 0);
+
+    const startMs = performance.now();
+    const totalMs = fadeDuration * 1000;
+
+    const step = (now) => {
+      if (!this.mixing) return;
+      const p = Math.min(1, (now - startMs) / totalMs);
+      this.mixProgress = p;
+
+      // 等功率平滑曲線：避免交接正中央音量凹陷
+      const outGain = Math.cos(p * Math.PI * 0.5);
+      const inGain = Math.sin(p * Math.PI * 0.5);
+      this.setDeckGain(fromIdx, outGain);
+      this.setDeckGain(toIdx, inGain);
+
+      // DJ 低音過渡：過半時瞬間交換兩首歌的低頻，鼓點完全不打架
+      if (isDj) {
+        if (p < 0.48) {
+          this.setDeckHighpass(fromIdx, 10 + p * 80);
+          this.setDeckHighpass(toIdx, 360 - p * 120);
+        } else {
+          const tail = (p - 0.48) / 0.52;
+          this.setDeckHighpass(fromIdx, 220 + tail * 480);
+          this.setDeckHighpass(toIdx, Math.max(10, 300 * Math.pow(1 - tail, 2.2)));
+        }
+      }
+
+      this.cb.onMixState(true, p);
+
+      if (p < 1 && !fromAudio.ended) {
+        this.mixTimer = requestAnimationFrame(step);
+      } else {
+        fromAudio.pause();
+        fromAudio.currentTime = 0;
+        this.setDeckGain(fromIdx, 0);
+        this.setDeckHighpass(fromIdx, 10);
+        this.setDeckGain(toIdx, 1);
+        this.setDeckHighpass(toIdx, 10);
+        this.mixing = false;
+        this.mixProgress = 0;
+        this.mixTimer = 0;
+        this.cb.onMixState(false, 0);
+      }
+    };
+    this.mixTimer = requestAnimationFrame(step);
+    this.startLoop();
+  }
+
+  togglePlay() {
+    if (!this.currentTrack) return false;
+    this.ensureGraph();
+    if (this.isPlaying) {
+      this.cancelMix();
+      this.decks[0].pause();
+      this.decks[1].pause();
+      return false;
+    }
+    this.activeAudio.play().catch(() => {});
+    this.startLoop();
+    return true;
+  }
+
+  seek(sec) {
+    if (!this.currentTrack || !Number.isFinite(sec)) return;
+    const dur = this.activeAudio.duration;
+    if (!Number.isFinite(dur) || dur <= 0) return;
+    this.silenceStart = 0;
+    this.activeAudio.currentTime = Math.max(0, Math.min(dur - 0.1, sec));
+    this.cb.onTimeUpdate();
+  }
+
+  // 主迴圈：更新進度、自動預載下一首、偵測自動混音時機與結尾靜音、驅動頻譜
+  startLoop() {
+    if (this.tickRaf) return;
+    const loop = (now) => {
+      const a = this.activeAudio;
+      const playing = !a.paused && !a.ended;
+      this.cb.onTimeUpdate();
+
+      if (playing && Number.isFinite(a.duration) && a.duration > 0) {
+        const cur = a.currentTime;
+        const dur = a.duration;
+        const rem = dur - cur;
+
+        // 播過 2.5 秒後或剩不到 30 秒時，確保下一首歌已在背景預載
+        if (!this.mixing && (cur > 2.5 || rem < 30)) {
+          this.cb.onRequestPreload();
+        }
+
+        // 自動混音觸發檢查（單曲循環且開混音時也支援自己跟自己無縫循環！）
+        if (this.prefs.crossfade && !this.mixing && dur > 8) {
+          const cf = Math.min(this.prefs.crossfadeSec, dur * 0.42);
+          let shouldTrigger = rem <= cf && rem > 0.25;
+
+          // 智慧跳過結尾空白：播過 75% 且剩不到 cf + 12 秒，持續偵測極低音量
+          if (!shouldTrigger && this.prefs.trimSilence && cur > dur * 0.75 && rem <= cf + 12 && this.analyser && this.timeData) {
+            this.analyser.getByteTimeDomainData(this.timeData);
+            let sum = 0;
+            for (let i = 0; i < this.timeData.length; i++) {
+              const v = (this.timeData[i] - 128) / 128;
+              sum += v * v;
+            }
+            const rms = Math.sqrt(sum / this.timeData.length);
+            if (rms < 0.012) {
+              if (!this.silenceStart) this.silenceStart = now;
+              if (now - this.silenceStart > 900) shouldTrigger = true;
+            } else {
+              this.silenceStart = 0;
+            }
+          }
+
+          if (shouldTrigger) {
+            this.cb.onAutoCrossfade(Math.min(cf, Math.max(1.2, rem)));
+          }
+        }
+      }
+
+      if (this.analyser && this.freqData) {
+        this.analyser.getByteFrequencyData(this.freqData);
+        this.cb.onSpectrum(this.freqData, playing);
+      }
+
+      if (playing || this.mixing) {
+        this.tickRaf = requestAnimationFrame(loop);
+      } else {
+        this.tickRaf = 0;
+      }
+    };
+    this.tickRaf = requestAnimationFrame(loop);
+  }
+
+  stopAllAndClear() {
+    this.cancelMix();
+    this.preloadAbort?.abort();
+    if (this.tickRaf) {
+      cancelAnimationFrame(this.tickRaf);
+      this.tickRaf = 0;
+    }
+    for (const a of this.decks) {
+      a.pause();
+      a.removeAttribute('src');
+      a.load();
+    }
+    for (const url of this.blobCache.values()) URL.revokeObjectURL(url);
+    this.blobCache.clear();
+    this.deckTracks = [null, null];
+    this.preloadedTrackId = '';
+    this.preloadStatus = 'idle';
+  }
+}
+
+// ---------- 主模組狀態與介面 ----------
+let callbacks = { onCount: () => {}, onOpenMusic: () => {}, onFontsNeeded: () => {} };
+let unlocked = false;
+let activeTab = false;
+let mounted = false;
+let initialized = false;
+
+let cloudState = { configured: false, provider: 'none', folderName: '/Music', region: 'auto', error: '', loading: false };
+let cloudTracks = [];
+let localTracks = [];
+let localUrls = [];
+let folders = [];
+let favorites = readFavs();
+
+let navView = 'all';       // 'all' | 'fav' | 'folder' | 'artists' | 'albums'
+let selectedFolder = '';
+let selectedGroup = '';    // 點進特定歌手或專輯時
+let searchQuery = '';
+let sortBy = 'default';    // 'default' | 'title' | 'artist' | 'recent'
+let rightTab = 'mix';      // 'mix' | 'queue' | 'lyrics'
+
+let queue = [];
+let queuePos = -1;
+let currentLyrics = [];
+let activeLyricIdx = -1;
+let ui = {};
+let engine = null;
+
+function allTracks() {
+  return [...cloudTracks, ...localTracks];
+}
+
+function visibleTracks() {
+  let list = allTracks();
+  if (navView === 'fav') list = list.filter((t) => favorites.has(t.id));
+  else if (navView === 'folder' && selectedFolder) list = list.filter((t) => t.folder === selectedFolder);
+  else if (navView === 'artists' && selectedGroup) list = list.filter((t) => t.artist === selectedGroup);
+  else if (navView === 'albums' && selectedGroup) list = list.filter((t) => (t.album || '單曲 / 未分專輯') === selectedGroup);
+
+  const q = searchQuery.trim().toLowerCase();
+  if (q) {
+    list = list.filter((t) =>
+      t.title.toLowerCase().includes(q)
+      || t.artist.toLowerCase().includes(q)
+      || (t.album || '').toLowerCase().includes(q)
+      || (t.folder || '').toLowerCase().includes(q)
+      || t.name.toLowerCase().includes(q));
+  }
+
+  if (sortBy === 'title') return [...list].sort((a, b) => a.title.localeCompare(b.title, 'zh-Hant', { numeric: true }));
+  if (sortBy === 'artist') return [...list].sort((a, b) => a.artist.localeCompare(b.artist, 'zh-Hant') || a.title.localeCompare(b.title, 'zh-Hant'));
+  if (sortBy === 'recent') return [...list].sort((a, b) => (b.modified || '').localeCompare(a.modified || ''));
+  return list;
+}
+
+function rebuildFolders() {
+  const map = new Map();
+  for (const t of allTracks()) {
+    const f = t.folder || '未分類';
+    map.set(f, (map.get(f) || 0) + 1);
+  }
+  folders = [...map.entries()]
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => {
+      if (a.name === '未分類') return 1;
+      if (b.name === '未分類') return -1;
+      return a.name.localeCompare(b.name, 'zh-Hant');
+    });
+}
+
+function getNextIndex(step = 1) {
+  if (!queue.length) return -1;
+  if (engine.prefs.repeat === 'one' && step === 0) return queuePos;
+  if (engine.prefs.shuffle && queue.length > 1) {
+    let pick = queuePos;
+    for (let k = 0; k < 6 && pick === queuePos; k++) {
+      pick = Math.floor(Math.random() * queue.length);
+    }
+    return pick;
+  }
+  const next = queuePos + step;
+  if (next >= 0 && next < queue.length) return next;
+  if (engine.prefs.repeat === 'all') return (next + queue.length) % queue.length;
+  return -1;
+}
+
+function peekNextTrack() {
+  if (!queue.length || queuePos < 0) return null;
+  if (engine.prefs.repeat === 'one') return queue[queuePos];
+  if (engine.prefs.shuffle) {
+    // 預載時挑一首確定的下一首，避免隨機一直變動
+    if (!peekNextTrack.cached || peekNextTrack.from !== queuePos) {
+      const idx = getNextIndex(1);
+      peekNextTrack.from = queuePos;
+      peekNextTrack.cached = idx >= 0 ? idx : -1;
+    }
+    return peekNextTrack.cached >= 0 ? queue[peekNextTrack.cached] : null;
+  }
+  const idx = queuePos + 1 < queue.length ? queuePos + 1 : (engine.prefs.repeat === 'all' ? 0 : -1);
+  return idx >= 0 ? queue[idx] : null;
+}
+
+async function playFromList(list, startIndex, { crossfade = false } = {}) {
+  if (!list.length) return;
+  queue = [...list];
+  queuePos = Math.max(0, Math.min(list.length - 1, startIndex));
+  peekNextTrack.cached = -1;
+  await engine.playTrack(queue[queuePos], { crossfade });
+}
+
+async function playNext({ auto = false, manualMix = false, durationSec = null } = {}) {
+  if (!queue.length) return;
+  let nextIdx;
+  if (auto && engine.prefs.repeat === 'one') {
+    nextIdx = queuePos;
+  } else if (engine.prefs.shuffle && peekNextTrack.from === queuePos && peekNextTrack.cached >= 0) {
+    nextIdx = peekNextTrack.cached;
+  } else {
+    nextIdx = getNextIndex(1);
+  }
+  if (nextIdx < 0) return;
+  queuePos = nextIdx;
+  peekNextTrack.cached = -1;
+  const doMix = auto ? engine.prefs.crossfade : (manualMix || (engine.prefs.crossfade && engine.isPlaying));
+  const dur = durationSec ?? (manualMix ? Math.min(2.6, Math.max(1.6, engine.prefs.crossfadeSec)) : (auto ? engine.prefs.crossfadeSec : Math.min(2.2, engine.prefs.crossfadeSec)));
+  await engine.playTrack(queue[queuePos], { crossfade: doMix, durationSec: dur });
+}
+
+async function playPrev() {
+  if (!queue.length) return;
+  if (engine.activeAudio.currentTime > 3) {
+    engine.seek(0);
+    return;
+  }
+  const prevIdx = queuePos - 1 >= 0 ? queuePos - 1 : (engine.prefs.repeat === 'all' ? queue.length - 1 : 0);
+  queuePos = prevIdx;
+  peekNextTrack.cached = -1;
+  await engine.playTrack(queue[queuePos], { crossfade: false });
+}
+
+function toggleFavorite(trackId) {
+  if (favorites.has(trackId)) favorites.delete(trackId);
+  else favorites.add(trackId);
+  writeFavs(favorites);
+  renderTrackList();
+  renderSidebar();
+  updateNowPlayingUI();
+}
+
+async function loadLyricsFor(track) {
+  currentLyrics = [];
+  activeLyricIdx = -1;
+  renderLyrics();
+  if (!track) return;
+  if (track.inlineLyrics) {
+    currentLyrics = parseLrc(track.inlineLyrics);
+    renderLyrics();
+    return;
+  }
+  if (!track.lyricsUrl) return;
+  try {
+    const res = await fetch(track.lyricsUrl);
+    if (res.ok && engine.currentTrack?.id === track.id) {
+      currentLyrics = parseLrc(await res.text());
+      renderLyrics();
+    }
+  } catch { /* 歌詞載入失敗略過 */ }
+}
+
+function updateMediaSession(track) {
+  if (!('mediaSession' in navigator) || !track) return;
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: track.title,
+      artist: track.artist,
+      album: track.album || track.folder || '新配方的音樂區',
+      artwork: track.coverUrl ? [{ src: track.coverUrl, sizes: '300x300', type: 'image/jpeg' }] : [],
+    });
+    navigator.mediaSession.setActionHandler('play', () => { if (!engine.isPlaying) engine.togglePlay(); });
+    navigator.mediaSession.setActionHandler('pause', () => { if (engine.isPlaying) engine.togglePlay(); });
+    navigator.mediaSession.setActionHandler('previoustrack', () => playPrev());
+    navigator.mediaSession.setActionHandler('nexttrack', () => playNext({ auto: false }));
+    navigator.mediaSession.setActionHandler('seekto', (d) => { if (d.seekTime != null) engine.seek(d.seekTime); });
+  } catch { /* 部分環境不支援 MediaMetadata */ }
+}
+
+// 取得雲端歌單（/api/music/library）
+async function fetchCloudLibrary(refresh = false) {
+  if (!unlocked) return;
+  cloudState.loading = true;
+  cloudState.error = '';
+  renderStatusCard();
+
+  try {
+    const res = await fetch('/api/music/library' + (refresh ? '?refresh=1' : ''), { cache: 'no-store' });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) {
+      cloudState.loading = false;
+      cloudState.error = '驗證已過期，請重新點頁尾小鎖頭解鎖';
+      renderAll();
+      return;
+    }
+    if (!res.ok) {
+      cloudState.loading = false;
+      cloudState.configured = Boolean(data.configured);
+      cloudState.error = data.message || '暫時無法連線到 pCloud 雲端資料夾';
+      renderAll();
+      return;
+    }
+    cloudState = {
+      configured: Boolean(data.configured),
+      provider: data.provider || 'none',
+      folderName: data.folderName || '/Music',
+      region: data.region || 'auto',
+      error: '',
+      loading: false,
+    };
+    cloudTracks = Array.isArray(data.tracks) ? data.tracks : [];
+  } catch {
+    cloudState.loading = false;
+    cloudState.error = '網路連線中斷，請稍後再按重新同步';
+  }
+
+  rebuildFolders();
+  callbacks.onCount(allTracks().length);
+  renderAll();
+  callbacks.onFontsNeeded();
+}
+
+// 本機試聽匯入（拖放或選檔，檔案僅存在瀏覽器記憶體供測試播放與混音）
+function addLocalFiles(fileList) {
+  const accepted = /\.(mp3|m4a|mp4|aac|flac|wav|ogg|opus|webm|aiff?)$/i;
+  const added = [];
+  for (const file of [...fileList]) {
+    if (!accepted.test(file.name) && !file.type.startsWith('audio/')) continue;
+    const url = URL.createObjectURL(file);
+    localUrls.push(url);
+    const base = file.name.replace(/\.[^.]+$/, '').replace(/^\d{1,3}\s*[.\-_]\s*/, '');
+    const dash = base.indexOf(' - ');
+    const artist = dash > 0 ? base.slice(0, dash).trim() : '本機試聽';
+    const title = dash > 0 ? base.slice(dash + 3).trim() : base;
+    const ext = (file.name.split('.').pop() || 'AUDIO').toUpperCase();
+    added.push({
+      id: 'local-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+      name: file.name,
+      title,
+      artist,
+      album: '本機試聽清單',
+      folder: '本機試聽',
+      size: file.size,
+      duration: 0,
+      ext,
+      mime: file.type || 'audio/mpeg',
+      streamUrl: url,
+      coverUrl: '',
+      lyricsUrl: '',
+      isLocal: true,
+    });
+  }
+  if (!added.length) return;
+  localTracks = [...localTracks, ...added];
+  rebuildFolders();
+  callbacks.onCount(allTracks().length);
+  navView = 'folder';
+  selectedFolder = '本機試聽';
+  renderAll();
+  if (!engine.currentTrack) playFromList(added, 0);
+}
+
+function loadDemoTracks() {
+  if (localTracks.some((t) => t.id === 'demo-1')) {
+    navView = 'folder';
+    selectedFolder = '混音試聽示範';
+    renderAll();
+    const list = visibleTracks();
+    if (list.length) playFromList(list, 0);
+    return;
+  }
+  const demos = buildDemoTracks();
+  for (const d of demos) localUrls.push(d.streamUrl);
+  localTracks = [...demos, ...localTracks];
+  rebuildFolders();
+  callbacks.onCount(allTracks().length);
+  navView = 'folder';
+  selectedFolder = '混音試聽示範';
+  renderAll();
+  playFromList(demos, 0);
+}
+
+// ---------- 建立 DOM 骨架 ----------
+function mountUI() {
+  if (mounted) return;
+  mounted = true;
+  const root = document.getElementById('music-zone');
+  const mini = document.getElementById('mini-player');
+  if (!root || !mini) return;
+
+  root.replaceChildren();
+
+  // 主三欄工作台
+  const grid = el('div', 'mz-grid');
+
+  // --- 左欄：音樂選單 ---
+  const side = el('aside', 'mz-side');
+  const sideTitle = el('div', 'mz-side-head');
+  sideTitle.append(icon('m-music'), el('span', '', '我的音樂庫'));
+  const navList = el('div', 'mz-nav');
+  const folderHead = el('div', 'mz-subhead', '資料夾歌單');
+  const folderList = el('div', 'mz-folders');
+  const statusCard = el('div', 'mz-status');
+  const fileInput = el('input', 'sr');
+  fileInput.type = 'file';
+  fileInput.accept = 'audio/*,.mp3,.m4a,.flac,.wav,.ogg,.opus,.aac';
+  fileInput.multiple = true;
+  fileInput.onchange = () => { if (fileInput.files?.length) addLocalFiles(fileInput.files); fileInput.value = ''; };
+
+  side.append(sideTitle, navList, folderHead, folderList, statusCard, fileInput);
+
+  // --- 中欄：曲目列表 ---
+  const main = el('section', 'mz-main');
+  const toolbar = el('div', 'mz-toolbar');
+  const tbLeft = el('div', 'mz-tb-left');
+  const listTitle = el('h2', 'mz-title', '全部歌曲');
+  const listMeta = el('p', 'mz-meta', '0 首歌曲');
+  tbLeft.append(listTitle, listMeta);
+
+  const tbActions = el('div', 'mz-tb-actions');
+  const playAllBtn = el('button', 'mz-btn mz-btn-primary');
+  playAllBtn.type = 'button';
+  playAllBtn.append(icon('ic-play'), el('span', '', '全部播放'));
+  playAllBtn.onclick = () => {
+    const list = visibleTracks();
+    if (!list.length) return;
+    if (engine.prefs.shuffle) engine.updatePref({ shuffle: false });
+    playFromList(list, 0);
+    updateControlButtons();
+  };
+  const shufAllBtn = el('button', 'mz-btn');
+  shufAllBtn.type = 'button';
+  shufAllBtn.append(icon('ic-shuffle'), el('span', '', '隨機播放'));
+  shufAllBtn.onclick = () => {
+    const list = visibleTracks();
+    if (!list.length) return;
+    engine.updatePref({ shuffle: true });
+    playFromList(list, Math.floor(Math.random() * list.length));
+    updateControlButtons();
+  };
+  tbActions.append(playAllBtn, shufAllBtn);
+  toolbar.append(tbLeft, tbActions);
+
+  const filterBar = el('div', 'mz-filter');
+  const searchInput = el('input', 'mz-search');
+  searchInput.type = 'search';
+  searchInput.placeholder = '搜尋歌名、歌手、專輯或資料夾…';
+  searchInput.setAttribute('aria-label', '搜尋音樂');
+  searchInput.oninput = () => { searchQuery = searchInput.value; renderTrackList(); };
+
+  const sortSelect = el('select', 'mz-sort');
+  sortSelect.setAttribute('aria-label', '排序方式');
+  for (const [v, label] of [['default', '資料夾順序'], ['title', '依歌名'], ['artist', '依歌手'], ['recent', '最近加入']]) {
+    const opt = el('option', '', label);
+    opt.value = v;
+    sortSelect.append(opt);
+  }
+  sortSelect.onchange = () => { sortBy = sortSelect.value; renderTrackList(); };
+  filterBar.append(searchInput, sortSelect);
+
+  const trackWrap = el('div', 'mz-list-wrap');
+  main.append(toolbar, filterBar, trackWrap);
+
+  // 支援直接拖放電腦音樂檔進中欄試聽
+  main.addEventListener('dragover', (e) => { e.preventDefault(); main.classList.add('drag-over'); });
+  main.addEventListener('dragleave', () => main.classList.remove('drag-over'));
+  main.addEventListener('drop', (e) => {
+    e.preventDefault();
+    main.classList.remove('drag-over');
+    if (e.dataTransfer?.files?.length) addLocalFiles(e.dataTransfer.files);
+  });
+
+  // --- 右欄：正在播放 ＋ 混音控制台 / 待播清單 / 歌詞 ---
+  const right = el('aside', 'mz-right');
+
+  const nowCard = el('div', 'mz-now');
+  const coverBox = el('div', 'mz-cover-box');
+  const coverImg = el('img', 'mz-cover-img');
+  coverImg.alt = '';
+  coverImg.hidden = true;
+  const vinyl = el('div', 'mz-vinyl');
+  vinyl.innerHTML = '<span class="mz-vinyl-ring"></span><span class="mz-vinyl-hole"></span>';
+  coverBox.append(coverImg, vinyl);
+
+  // 復古掌機 LCD 頻譜視窗
+  const lcdBox = el('div', 'mz-lcd');
+  const lcdTop = el('div', 'mz-lcd-top');
+  const lcdDeck = el('span', 'mz-lcd-tag', 'DECK A');
+  const lcdMix = el('span', 'mz-lcd-mix', 'AUTOMIX 待命');
+  lcdTop.append(lcdDeck, lcdMix);
+  const canvas = el('canvas', 'mz-spectrum');
+  canvas.width = 260;
+  canvas.height = 54;
+  lcdBox.append(lcdTop, canvas);
+
+  const nowTitle = el('h3', 'mz-now-title', '尚未選擇歌曲');
+  const nowArtist = el('p', 'mz-now-artist', '點選左側歌曲或載入混音試聽');
+  const nowBadges = el('div', 'mz-now-badges');
+  nowCard.append(coverBox, nowTitle, nowArtist, nowBadges, lcdBox);
+
+  const rTabs = el('div', 'mz-rtabs');
+  const rTabBtns = {};
+  for (const [key, label] of [['mix', '混音控制'], ['queue', '待播清單'], ['lyrics', '同步歌詞']]) {
+    const b = el('button', 'mz-rtab', label);
+    b.type = 'button';
+    b.onclick = () => { rightTab = key; renderRightPanel(); };
+    rTabBtns[key] = b;
+    rTabs.append(b);
+  }
+  const rBody = el('div', 'mz-rbody');
+  right.append(nowCard, rTabs, rBody);
+
+  grid.append(side, main, right);
+
+  // --- 底部主播放控制列 ---
+  const dock = el('div', 'mz-dock');
+  const dockInfo = el('div', 'mz-dock-info');
+  const dockThumb = el('div', 'mz-dock-thumb');
+  const dockThumbImg = el('img');
+  dockThumbImg.alt = '';
+  dockThumbImg.hidden = true;
+  dockThumb.append(icon('m-music'), dockThumbImg);
+  const dockText = el('div', 'mz-dock-text');
+  const dockTitle = el('div', 'mz-dock-title', '尚未播放');
+  const dockSub = el('div', 'mz-dock-sub', '私人雲端音樂播放器');
+  dockText.append(dockTitle, dockSub);
+  const dockFav = el('button', 'mz-icon-btn mz-fav-btn');
+  dockFav.type = 'button';
+  dockFav.setAttribute('aria-label', '加入我的最愛');
+  dockFav.append(icon('ic-heart'));
+  dockFav.onclick = () => { if (engine.currentTrack) toggleFavorite(engine.currentTrack.id); };
+  dockInfo.append(dockThumb, dockText, dockFav);
+
+  const dockCenter = el('div', 'mz-dock-center');
+  const ctrlRow = el('div', 'mz-ctrls');
+  const btnShuffle = el('button', 'mz-icon-btn');
+  btnShuffle.type = 'button';
+  btnShuffle.title = '隨機播放';
+  btnShuffle.append(icon('ic-shuffle'));
+  btnShuffle.onclick = () => {
+    engine.updatePref({ shuffle: !engine.prefs.shuffle });
+    peekNextTrack.cached = -1;
+    updateControlButtons();
+    renderRightPanel();
+  };
+
+  const btnPrev = el('button', 'mz-icon-btn');
+  btnPrev.type = 'button';
+  btnPrev.title = '上一首（Shift + ←）';
+  btnPrev.append(icon('ic-prev'));
+  btnPrev.onclick = () => playPrev();
+
+  const btnPlay = el('button', 'mz-play-btn');
+  btnPlay.type = 'button';
+  btnPlay.title = '播放 / 暫停（空白鍵）';
+  btnPlay.append(icon('ic-play'));
+  btnPlay.onclick = () => {
+    if (!engine.currentTrack) {
+      const list = visibleTracks();
+      if (list.length) playFromList(list, 0);
+      return;
+    }
+    engine.togglePlay();
+  };
+
+  const btnNext = el('button', 'mz-icon-btn');
+  btnNext.type = 'button';
+  btnNext.title = '下一首（Shift + →）';
+  btnNext.append(icon('ic-next'));
+  btnNext.onclick = () => playNext({ auto: false });
+
+  const btnRepeat = el('button', 'mz-icon-btn');
+  btnRepeat.type = 'button';
+  btnRepeat.title = '循環模式';
+  btnRepeat.append(icon('ic-repeat'), el('span', 'mz-rep-one', '1'));
+  btnRepeat.onclick = () => {
+    const order = ['all', 'one', 'off'];
+    const next = order[(order.indexOf(engine.prefs.repeat) + 1) % order.length];
+    engine.updatePref({ repeat: next });
+    updateControlButtons();
+  };
+  ctrlRow.append(btnShuffle, btnPrev, btnPlay, btnNext, btnRepeat);
+
+  const progRow = el('div', 'mz-prog-row');
+  const timeCur = el('span', 'mz-time', '0:00');
+  const progBar = el('div', 'mz-prog');
+  const progTrack = el('div', 'mz-prog-track');
+  const progMixZone = el('div', 'mz-prog-mix');
+  const progFill = el('div', 'mz-prog-fill');
+  progTrack.append(progMixZone, progFill);
+  const progRange = el('input', 'mz-prog-input');
+  progRange.type = 'range';
+  progRange.min = '0';
+  progRange.max = '1000';
+  progRange.value = '0';
+  progRange.setAttribute('aria-label', '播放進度');
+  let seeking = false;
+  progRange.oninput = () => {
+    seeking = true;
+    const dur = engine.activeAudio.duration;
+    if (Number.isFinite(dur) && dur > 0) {
+      const pct = Number(progRange.value) / 1000;
+      progFill.style.width = (pct * 100) + '%';
+      timeCur.textContent = fmtTime(dur * pct);
+    }
+  };
+  progRange.onchange = () => {
+    const dur = engine.activeAudio.duration;
+    if (Number.isFinite(dur) && dur > 0) engine.seek(dur * (Number(progRange.value) / 1000));
+    seeking = false;
+  };
+  progBar.append(progTrack, progRange);
+  const timeDur = el('span', 'mz-time', '0:00');
+  progRow.append(timeCur, progBar, timeDur);
+  dockCenter.append(ctrlRow, progRow);
+
+  const dockVol = el('div', 'mz-dock-vol');
+  const mixNowBtn = el('button', 'mz-mix-chip');
+  mixNowBtn.type = 'button';
+  mixNowBtn.title = '立刻混音切到下一首';
+  mixNowBtn.append(icon('ic-mix'), el('span', '', '混音切歌'));
+  mixNowBtn.onclick = () => playNext({ auto: false, manualMix: true });
+
+  const btnMute = el('button', 'mz-icon-btn');
+  btnMute.type = 'button';
+  btnMute.title = '靜音（M）';
+  btnMute.append(icon('ic-vol'));
+  btnMute.onclick = () => {
+    engine.updatePref({ muted: !engine.prefs.muted });
+    updateControlButtons();
+  };
+  const volRange = el('input', 'mz-vol-input');
+  volRange.type = 'range';
+  volRange.min = '0';
+  volRange.max = '100';
+  volRange.value = String(Math.round(engine.prefs.volume * 100));
+  volRange.setAttribute('aria-label', '音量');
+  volRange.oninput = () => {
+    const v = Number(volRange.value) / 100;
+    engine.updatePref({ volume: v, muted: v === 0 });
+    updateControlButtons();
+  };
+  dockVol.append(mixNowBtn, btnMute, volRange);
+
+  dock.append(dockInfo, dockCenter, dockVol);
+  root.append(grid, dock);
+
+  // --- 跨分頁迷你浮動播放列（切去工具箱／遊戲區時不斷歌） ---
+  mini.replaceChildren();
+  const miniInfo = el('button', 'mp-info');
+  miniInfo.type = 'button';
+  miniInfo.title = '回到音樂區';
+  const miniTitle = el('span', 'mp-title', '');
+  const miniSub = el('span', 'mp-sub', '');
+  miniInfo.append(icon('m-music'), miniTitle, miniSub);
+  miniInfo.onclick = () => callbacks.onOpenMusic();
+
+  const miniPrev = el('button', 'mp-btn');
+  miniPrev.type = 'button';
+  miniPrev.setAttribute('aria-label', '上一首');
+  miniPrev.append(icon('ic-prev'));
+  miniPrev.onclick = () => playPrev();
+
+  const miniPlay = el('button', 'mp-btn mp-play');
+  miniPlay.type = 'button';
+  miniPlay.setAttribute('aria-label', '播放或暫停');
+  miniPlay.append(icon('ic-play'));
+  miniPlay.onclick = () => engine.togglePlay();
+
+  const miniNext = el('button', 'mp-btn');
+  miniNext.type = 'button';
+  miniNext.setAttribute('aria-label', '下一首');
+  miniNext.append(icon('ic-next'));
+  miniNext.onclick = () => playNext({ auto: false });
+
+  mini.append(miniInfo, miniPrev, miniPlay, miniNext);
+
+  ui = {
+    root, mini, navList, folderList, statusCard, fileInput,
+    listTitle, listMeta, trackWrap,
+    coverBox, coverImg, vinyl, lcdDeck, lcdMix, canvas,
+    nowTitle, nowArtist, nowBadges, rTabBtns, rBody,
+    dockThumbImg, dockTitle, dockSub, dockFav,
+    btnShuffle, btnPlay, btnRepeat, btnMute, volRange, mixNowBtn,
+    timeCur, timeDur, progFill, progMixZone, progRange,
+    isSeeking: () => seeking,
+    miniTitle, miniSub, miniPlay,
+  };
+
+  // 電腦鍵盤快捷鍵（僅在音樂區且不在輸入框內時觸發）
+  document.addEventListener('keydown', (e) => {
+    if (!unlocked || !activeTab) return;
+    if (document.querySelector('dialog[open]')) return;
+    if (e.target instanceof Element && e.target.closest('input, textarea, select')) return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      btnPlay.click();
+    } else if (e.key === 'ArrowRight' && e.shiftKey) {
+      e.preventDefault();
+      playNext({ auto: false });
+    } else if (e.key === 'ArrowLeft' && e.shiftKey) {
+      e.preventDefault();
+      playPrev();
+    } else if (e.key === 'ArrowRight' && engine.currentTrack) {
+      e.preventDefault();
+      engine.seek(engine.activeAudio.currentTime + 5);
+    } else if (e.key === 'ArrowLeft' && engine.currentTrack) {
+      e.preventDefault();
+      engine.seek(engine.activeAudio.currentTime - 5);
+    } else if (e.key === 'm' || e.key === 'M') {
+      engine.updatePref({ muted: !engine.prefs.muted });
+      updateControlButtons();
+    }
+  });
+}
+
+// ---------- 介面渲染 ----------
+function renderSidebar() {
+  if (!mounted) return;
+  const total = allTracks().length;
+  const favCount = allTracks().filter((t) => favorites.has(t.id)).length;
+  const artistCount = new Set(allTracks().map((t) => t.artist)).size;
+  const albumCount = new Set(allTracks().map((t) => t.album || '單曲 / 未分專輯')).size;
+
+  const items = [
+    ['all', '全部歌曲', total],
+    ['fav', '我的最愛', favCount],
+    ['artists', '依歌手', artistCount],
+    ['albums', '依專輯', albumCount],
+  ];
+  ui.navList.replaceChildren();
+  for (const [key, label, cnt] of items) {
+    const b = el('button', 'mz-nav-btn' + (navView === key ? ' active' : ''));
+    b.type = 'button';
+    b.append(el('span', '', label), el('span', 'mz-cnt', String(cnt)));
+    b.onclick = () => {
+      navView = key;
+      selectedFolder = '';
+      selectedGroup = '';
+      renderSidebar();
+      renderTrackList();
+    };
+    ui.navList.append(b);
+  }
+
+  ui.folderList.replaceChildren();
+  if (!folders.length) {
+    ui.folderList.append(el('p', 'mz-empty-small', '尚無資料夾歌單'));
+  } else {
+    for (const f of folders) {
+      const b = el('button', 'mz-nav-btn mz-folder-btn' + (navView === 'folder' && selectedFolder === f.name ? ' active' : ''));
+      b.type = 'button';
+      const left = el('span', 'mz-folder-name');
+      left.append(icon('ic-folder'), el('span', '', f.name));
+      b.append(left, el('span', 'mz-cnt', String(f.count)));
+      b.onclick = () => {
+        navView = 'folder';
+        selectedFolder = f.name;
+        selectedGroup = '';
+        renderSidebar();
+        renderTrackList();
+      };
+      ui.folderList.append(b);
+    }
+  }
+}
+
+function renderStatusCard() {
+  if (!mounted) return;
+  ui.statusCard.replaceChildren();
+
+  const head = el('div', 'mz-st-head');
+  const dot = el('span', 'mz-dot ' + (cloudState.loading ? 'busy' : cloudState.error ? 'err' : cloudState.configured ? 'ok' : 'wait'));
+  const label = cloudState.loading
+    ? '同步雲端歌單中…'
+    : cloudState.error
+      ? 'pCloud 連線異常'
+      : cloudState.configured
+        ? `pCloud 已連線（${cloudState.region.toUpperCase()}）`
+        : 'pCloud 通道已就緒，待接線';
+  head.append(dot, el('span', 'mz-st-label', label));
+  ui.statusCard.append(head);
+
+  if (cloudState.error) {
+    ui.statusCard.append(el('p', 'mz-st-msg mz-st-err', cloudState.error));
+  } else if (cloudState.configured) {
+    const sizeSum = cloudTracks.reduce((s, t) => s + (t.size || 0), 0);
+    ui.statusCard.append(el('p', 'mz-st-msg', `資料夾：${cloudState.folderName} · ${cloudTracks.length} 首${sizeSum ? ' · ' + fmtSize(sizeSum) : ''}`));
+  } else {
+    ui.statusCard.append(el('p', 'mz-st-msg', '等音樂傳到 pCloud 後填上憑證，歌單就會自動同步進來。現在可以先試聽混音效果：'));
+  }
+
+  const actions = el('div', 'mz-st-actions');
+  if (cloudState.configured) {
+    const syncBtn = el('button', 'mz-mini-btn');
+    syncBtn.type = 'button';
+    syncBtn.disabled = cloudState.loading;
+    syncBtn.append(icon('ic-sync'), el('span', '', '重新同步'));
+    syncBtn.onclick = () => fetchCloudLibrary(true);
+    actions.append(syncBtn);
+  }
+  const demoBtn = el('button', 'mz-mini-btn');
+  demoBtn.type = 'button';
+  demoBtn.append(icon('ic-mix'), el('span', '', '混音試聽'));
+  demoBtn.onclick = loadDemoTracks;
+
+  const localBtn = el('button', 'mz-mini-btn');
+  localBtn.type = 'button';
+  localBtn.append(icon('ic-upload'), el('span', '', '本機選歌'));
+  localBtn.onclick = () => ui.fileInput.click();
+
+  actions.append(demoBtn, localBtn);
+  ui.statusCard.append(actions);
+}
+
+function renderTrackList() {
+  if (!mounted) return;
+  const tracks = visibleTracks();
+  const totalSize = tracks.reduce((s, t) => s + (t.size || 0), 0);
+
+  if (navView === 'artists' && !selectedGroup) {
+    ui.listTitle.textContent = '依歌手瀏覽';
+    renderGroupCards('artist');
+    return;
+  }
+  if (navView === 'albums' && !selectedGroup) {
+    ui.listTitle.textContent = '依專輯瀏覽';
+    renderGroupCards('album');
+    return;
+  }
+
+  const titleMap = {
+    all: '全部歌曲',
+    fav: '我的最愛',
+    folder: selectedFolder || '資料夾歌單',
+    artists: `歌手：${selectedGroup}`,
+    albums: `專輯：${selectedGroup}`,
+  };
+  ui.listTitle.textContent = titleMap[navView] || '全部歌曲';
+  ui.listMeta.textContent = `${tracks.length} 首歌曲${totalSize ? ' · ' + fmtSize(totalSize) : ''}`;
+
+  ui.trackWrap.replaceChildren();
+
+  if ((navView === 'artists' || navView === 'albums') && selectedGroup) {
+    const back = el('button', 'mz-back-btn', '← 返回列表');
+    back.type = 'button';
+    back.onclick = () => { selectedGroup = ''; renderTrackList(); };
+    ui.trackWrap.append(back);
+  }
+
+  if (!tracks.length) {
+    const empty = el('div', 'mz-empty');
+    if (!allTracks().length && !cloudState.configured) {
+      empty.append(
+        el('h3', '', '音樂通道已經準備好了！'),
+        el('p', '', '等你把 16GB 音樂上傳到 pCloud 並接上憑證，所有資料夾跟歌曲都會自動出現在這裡。'),
+        el('p', 'mz-empty-hint', '現在就可以先點下面試聽「Apple Music 風格雙軌自動混音」，或是把電腦裡的 MP3 / FLAC 直接拖進這個區域試播：'),
+      );
+      const row = el('div', 'mz-empty-btns');
+      const b1 = el('button', 'mz-btn mz-btn-primary');
+      b1.type = 'button';
+      b1.append(icon('ic-mix'), el('span', '', '載入 3 首混音試聽曲目'));
+      b1.onclick = loadDemoTracks;
+      const b2 = el('button', 'mz-btn');
+      b2.type = 'button';
+      b2.append(icon('ic-upload'), el('span', '', '選取本機音樂試播'));
+      b2.onclick = () => ui.fileInput.click();
+      row.append(b1, b2);
+      empty.append(row);
+    } else {
+      empty.append(el('p', '', searchQuery ? '找不到符合關鍵字的歌曲' : '這個清單目前沒有歌曲'));
+    }
+    ui.trackWrap.append(empty);
+    return;
+  }
+
+  const table = el('div', 'mz-list');
+  const curId = engine.currentTrack?.id || '';
+  const playing = engine.isPlaying;
+
+  tracks.forEach((t, idx) => {
+    const row = el('div', 'mz-row' + (t.id === curId ? ' playing' : ''));
+    row.tabIndex = 0;
+    row.setAttribute('role', 'button');
+
+    const numCell = el('span', 'mz-col-no');
+    if (t.id === curId && playing) {
+      const eq = el('span', 'mz-eq-bars');
+      eq.innerHTML = '<i></i><i></i><i></i>';
+      numCell.append(eq);
+    } else {
+      numCell.textContent = String(idx + 1).padStart(2, '0');
+    }
+
+    const thumb = el('span', 'mz-row-thumb');
+    if (t.coverUrl) {
+      const img = el('img');
+      img.src = t.coverUrl;
+      img.alt = '';
+      img.loading = 'lazy';
+      thumb.append(img);
+    } else {
+      thumb.append(icon('m-music'));
+    }
+
+    const mainInfo = el('div', 'mz-col-main');
+    mainInfo.append(el('div', 'mz-row-title', t.title), el('div', 'mz-row-sub', t.artist));
+
+    const albumCell = el('div', 'mz-col-album', t.album || t.folder || '');
+    const extCell = el('span', 'mz-ext', t.ext);
+
+    const favBtn = el('button', 'mz-row-fav' + (favorites.has(t.id) ? ' on' : ''));
+    favBtn.type = 'button';
+    favBtn.setAttribute('aria-label', favorites.has(t.id) ? '取消最愛' : '加入最愛');
+    favBtn.append(icon('ic-heart'));
+    favBtn.onclick = (e) => { e.stopPropagation(); toggleFavorite(t.id); };
+
+    const metaCell = el('span', 'mz-col-meta', t.duration ? fmtTime(t.duration) : fmtSize(t.size));
+
+    row.append(numCell, thumb, mainInfo, albumCell, extCell, favBtn, metaCell);
+    row.onclick = () => playFromList(tracks, idx, { crossfade: false });
+    row.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); playFromList(tracks, idx, { crossfade: false }); } };
+    table.append(row);
+  });
+
+  ui.trackWrap.append(table);
+}
+
+function renderGroupCards(field) {
+  const map = new Map();
+  for (const t of allTracks()) {
+    const key = field === 'artist' ? t.artist : (t.album || '單曲 / 未分專輯');
+    if (!map.has(key)) map.set(key, { name: key, count: 0, cover: t.coverUrl, sub: field === 'album' ? t.artist : '' });
+    const g = map.get(key);
+    g.count++;
+    if (!g.cover && t.coverUrl) g.cover = t.coverUrl;
+  }
+  const list = [...map.values()].sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
+  ui.listMeta.textContent = `共 ${list.length} 個項目`;
+  ui.trackWrap.replaceChildren();
+  if (!list.length) {
+    ui.trackWrap.append(el('div', 'mz-empty', '目前沒有歌曲'));
+    return;
+  }
+  const cards = el('div', 'mz-cards');
+  for (const g of list) {
+    const c = el('button', 'mz-card');
+    c.type = 'button';
+    const art = el('div', 'mz-card-art');
+    if (g.cover) {
+      const img = el('img');
+      img.src = g.cover;
+      img.alt = '';
+      img.loading = 'lazy';
+      art.append(img);
+    } else {
+      art.append(icon('m-music'));
+    }
+    c.append(art, el('div', 'mz-card-name', g.name), el('div', 'mz-card-sub', `${g.count} 首${g.sub ? ' · ' + g.sub : ''}`));
+    c.onclick = () => { selectedGroup = g.name; renderTrackList(); };
+    cards.append(c);
+  }
+  ui.trackWrap.append(cards);
+}
+
+function renderRightPanel() {
+  if (!mounted) return;
+  for (const [k, btn] of Object.entries(ui.rTabBtns)) {
+    btn.classList.toggle('active', rightTab === k);
+  }
+  ui.rBody.replaceChildren();
+
+  if (rightTab === 'mix') {
+    const p = engine.prefs;
+    const box = el('div', 'mz-mix-panel');
+
+    // 自動混音開關
+    box.append(makeToggleRow('自動混音（AutoMix）', '上一首尾聲與下一首平滑重疊接歌', p.crossfade, (on) => {
+      engine.updatePref({ crossfade: on });
+      updateTimeUI();
+      updateMixLabel();
+    }));
+
+    // 混音秒數滑桿
+    const secRow = el('div', 'mz-slider-row');
+    const secHead = el('div', 'mz-slider-head');
+    const secVal = el('span', 'mz-mono-val', `${p.crossfadeSec} 秒`);
+    secHead.append(el('span', '', '混音交疊長度'), secVal);
+    const secRange = el('input', 'mz-range');
+    secRange.type = 'range';
+    secRange.min = '1';
+    secRange.max = '12';
+    secRange.step = '1';
+    secRange.value = String(p.crossfadeSec);
+    secRange.oninput = () => {
+      const v = Number(secRange.value);
+      secVal.textContent = `${v} 秒`;
+      engine.updatePref({ crossfadeSec: v });
+      updateTimeUI();
+    };
+    secRow.append(secHead, secRange);
+    box.append(secRow);
+
+    // 混音風格切換
+    const segWrap = el('div', 'mz-seg-wrap');
+    segWrap.append(el('div', 'mz-seg-label', '混音過渡風格'));
+    const seg = el('div', 'mz-seg');
+    for (const [modeKey, label] of [['dj', 'DJ 低音過渡'], ['smooth', '柔和交融']]) {
+      const b = el('button', 'mz-seg-btn' + (p.mixMode === modeKey ? ' active' : ''), label);
+      b.type = 'button';
+      b.onclick = () => {
+        engine.updatePref({ mixMode: modeKey });
+        renderRightPanel();
+      };
+      seg.append(b);
+    }
+    segWrap.append(seg);
+    box.append(segWrap);
+
+    // 跳過結尾空白開關
+    box.append(makeToggleRow('自動跳過結尾空白', '偵測尾段無聲時自動提早進下一首', p.trimSilence, (on) => {
+      engine.updatePref({ trimSilence: on });
+    }));
+
+    // 3 段等化器
+    const eqBox = el('div', 'mz-eq-box');
+    const eqHead = el('div', 'mz-slider-head');
+    const eqReset = el('button', 'mz-link-btn', '重設');
+    eqReset.type = 'button';
+    eqReset.onclick = () => {
+      engine.updatePref({ eqBass: 0, eqMid: 0, eqTreble: 0 });
+      renderRightPanel();
+    };
+    eqHead.append(el('span', '', '3 段等化器（EQ）'), eqReset);
+    eqBox.append(eqHead);
+
+    for (const [key, name] of [['eqBass', '低音 Bass'], ['eqMid', '人聲 Mid'], ['eqTreble', '高音 Treble']]) {
+      const r = el('div', 'mz-eq-row');
+      const valTxt = el('span', 'mz-mono-val', (p[key] > 0 ? '+' : '') + p[key] + ' dB');
+      const inp = el('input', 'mz-range');
+      inp.type = 'range';
+      inp.min = '-8';
+      inp.max = '8';
+      inp.step = '1';
+      inp.value = String(p[key]);
+      inp.oninput = () => {
+        const n = Number(inp.value);
+        valTxt.textContent = (n > 0 ? '+' : '') + n + ' dB';
+        engine.updatePref({ [key]: n });
+      };
+      r.append(el('span', 'mz-eq-name', name), inp, valTxt);
+      eqBox.append(r);
+    }
+    box.append(eqBox);
+
+    ui.rBody.append(box);
+    return;
+  }
+
+  if (rightTab === 'queue') {
+    if (!queue.length) {
+      ui.rBody.append(el('p', 'mz-empty-small', '播放任一首歌後，待播順序會顯示在這裡'));
+      return;
+    }
+    const nextTrack = peekNextTrack();
+    const list = el('div', 'mz-queue');
+    queue.slice(Math.max(0, queuePos), queuePos + 30).forEach((t, offset) => {
+      const realIdx = Math.max(0, queuePos) + offset;
+      const item = el('button', 'mz-q-item' + (realIdx === queuePos ? ' now' : ''));
+      item.type = 'button';
+      const tag = realIdx === queuePos
+        ? '播放中'
+        : nextTrack && t.id === nextTrack.id && engine.preloadedTrackId === t.id && engine.preloadStatus === 'ready'
+          ? '已預載'
+          : '';
+      const info = el('div', 'mz-q-info');
+      info.append(el('div', 'mz-q-title', t.title), el('div', 'mz-q-sub', t.artist));
+      item.append(info);
+      if (tag) item.append(el('span', 'mz-q-tag' + (tag === '已預載' ? ' ready' : ''), tag));
+      item.onclick = () => {
+        queuePos = realIdx;
+        peekNextTrack.cached = -1;
+        engine.playTrack(queue[queuePos], { crossfade: false });
+      };
+      list.append(item);
+    });
+    ui.rBody.append(list);
+    return;
+  }
+
+  renderLyrics();
+}
+
+function makeToggleRow(title, desc, checked, onChange) {
+  const row = el('label', 'mz-toggle-row');
+  const txt = el('div', 'mz-toggle-txt');
+  txt.append(el('div', 'mz-toggle-title', title), el('div', 'mz-toggle-desc', desc));
+  const inp = el('input', 'mz-switch');
+  inp.type = 'checkbox';
+  inp.checked = Boolean(checked);
+  inp.onchange = () => onChange(inp.checked);
+  row.append(txt, inp);
+  return row;
+}
+
+function renderLyrics() {
+  if (!mounted || rightTab !== 'lyrics') return;
+  ui.rBody.replaceChildren();
+  if (!currentLyrics.length) {
+    ui.rBody.append(el('p', 'mz-empty-small', '這首歌沒有配對的 .lrc 歌詞檔（只要把同名的 .lrc 放在同資料夾就會自動載入）'));
+    return;
+  }
+  const box = el('div', 'mz-lyrics');
+  currentLyrics.forEach((line, i) => {
+    const p = el('button', 'mz-lyric-line' + (i === activeLyricIdx ? ' active' : ''), line.text);
+    p.type = 'button';
+    p.onclick = () => engine.seek(line.time);
+    box.append(p);
+  });
+  ui.rBody.append(box);
+}
+
+function syncActiveLyric(curTime) {
+  if (!currentLyrics.length) return;
+  let idx = -1;
+  for (let i = 0; i < currentLyrics.length; i++) {
+    if (curTime >= currentLyrics[i].time - 0.15) idx = i;
+    else break;
+  }
+  if (idx === activeLyricIdx) return;
+  activeLyricIdx = idx;
+  if (rightTab !== 'lyrics') return;
+  const lines = ui.rBody.querySelectorAll('.mz-lyric-line');
+  lines.forEach((node, i) => {
+    node.classList.toggle('active', i === idx);
+    if (i === idx) node.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  });
+}
+
+function updateNowPlayingUI() {
+  if (!mounted) return;
+  const t = engine.currentTrack;
+  const playing = engine.isPlaying;
+
+  ui.coverBox.classList.toggle('spinning', playing);
+  if (t?.coverUrl) {
+    ui.coverImg.src = t.coverUrl;
+    ui.coverImg.hidden = false;
+    ui.vinyl.hidden = true;
+    ui.dockThumbImg.src = t.coverUrl;
+    ui.dockThumbImg.hidden = false;
+  } else {
+    ui.coverImg.hidden = true;
+    ui.vinyl.hidden = false;
+    ui.dockThumbImg.hidden = true;
+  }
+
+  ui.nowTitle.textContent = t ? t.title : '尚未選擇歌曲';
+  ui.nowArtist.textContent = t ? `${t.artist}${t.album ? ' · ' + t.album : ''}` : '點選左側歌曲或載入混音試聽';
+  ui.dockTitle.textContent = t ? t.title : '尚未播放';
+  ui.dockSub.textContent = t ? t.artist : '私人雲端音樂播放器';
+  ui.dockFav.classList.toggle('on', Boolean(t && favorites.has(t.id)));
+
+  ui.nowBadges.replaceChildren();
+  if (t) {
+    ui.nowBadges.append(el('span', 'mz-pill', t.ext));
+    if (t.isLocal) ui.nowBadges.append(el('span', 'mz-pill', '本機試聽'));
+    else ui.nowBadges.append(el('span', 'mz-pill ok', 'pCloud 串流'));
+    const next = peekNextTrack();
+    if (next && engine.preloadedTrackId === next.id && engine.preloadStatus === 'ready') {
+      ui.nowBadges.append(el('span', 'mz-pill ok', '下一首已預載'));
+    } else if (next && engine.preloadStatus === 'loading') {
+      ui.nowBadges.append(el('span', 'mz-pill', '預載下一首…'));
+    }
+  }
+
+  ui.lcdDeck.textContent = engine.activeIdx === 0 ? 'DECK A' : 'DECK B';
+  updateMixLabel();
+  updateControlButtons();
+  updateMiniPlayer();
+}
+
+function updateMixLabel(isMixing = engine.mixing, progress = engine.mixProgress) {
+  if (!mounted) return;
+  if (isMixing) {
+    ui.lcdMix.textContent = `MIXING ${Math.round(progress * 100)}%`;
+    ui.lcdMix.classList.add('hot');
+  } else if (engine.prefs.crossfade) {
+    ui.lcdMix.textContent = `${engine.prefs.mixMode === 'dj' ? 'DJ MIX' : 'FADE'} ${engine.prefs.crossfadeSec}s`;
+    ui.lcdMix.classList.remove('hot');
+  } else {
+    ui.lcdMix.textContent = 'AUTOMIX 關';
+    ui.lcdMix.classList.remove('hot');
+  }
+}
+
+function updateControlButtons() {
+  if (!mounted) return;
+  const playing = engine.isPlaying;
+  ui.btnPlay.replaceChildren(icon(playing ? 'ic-pause' : 'ic-play'));
+  ui.miniPlay.replaceChildren(icon(playing ? 'ic-pause' : 'ic-play'));
+  ui.btnShuffle.classList.toggle('active', engine.prefs.shuffle);
+  ui.btnRepeat.classList.toggle('active', engine.prefs.repeat !== 'off');
+  ui.btnRepeat.classList.toggle('one', engine.prefs.repeat === 'one');
+  ui.btnMute.replaceChildren(icon(engine.prefs.muted || engine.prefs.volume === 0 ? 'ic-mute' : 'ic-vol'));
+  ui.volRange.value = String(engine.prefs.muted ? 0 : Math.round(engine.prefs.volume * 100));
+  ui.mixNowBtn.disabled = !engine.currentTrack || queue.length < 2;
+}
+
+function updateTimeUI() {
+  if (!mounted) return;
+  const a = engine.activeAudio;
+  const cur = a.currentTime || 0;
+  const dur = Number.isFinite(a.duration) && a.duration > 0 ? a.duration : (engine.currentTrack?.duration || 0);
+  if (!ui.isSeeking()) {
+    ui.timeCur.textContent = fmtTime(cur);
+    ui.timeDur.textContent = fmtTime(dur);
+    const pct = dur > 0 ? Math.min(1, cur / dur) : 0;
+    ui.progFill.style.width = (pct * 100) + '%';
+    ui.progRange.value = String(Math.round(pct * 1000));
+  }
+  if (engine.prefs.crossfade && dur > 8) {
+    const cfPct = Math.min(42, (engine.prefs.crossfadeSec / dur) * 100);
+    ui.progMixZone.style.width = cfPct + '%';
+    ui.progMixZone.hidden = false;
+  } else {
+    ui.progMixZone.hidden = true;
+  }
+  syncActiveLyric(cur);
+}
+
+function drawSpectrum(freqData, playing) {
+  if (!mounted || !activeTab) return;
+  const c = ui.canvas;
+  const ctx = c.getContext('2d');
+  if (!ctx) return;
+  ctx.clearRect(0, 0, c.width, c.height);
+  const bars = 26;
+  const gap = 3;
+  const barW = Math.floor((c.width - gap * (bars - 1)) / bars);
+  const step = Math.max(1, Math.floor((freqData.length * 0.72) / bars));
+  ctx.fillStyle = '#2B3A1C';
+  for (let i = 0; i < bars; i++) {
+    const raw = playing ? freqData[i * step] : 0;
+    const h = Math.max(3, Math.round((raw / 255) * (c.height - 6)));
+    const x = i * (barW + gap);
+    // 復古掌機像素格狀音柱
+    const blocks = Math.max(1, Math.floor(h / 5));
+    for (let b = 0; b < blocks; b++) {
+      ctx.fillRect(x, c.height - (b + 1) * 5, barW, 3);
+    }
+  }
+}
+
+function updateMiniPlayer() {
+  if (!mounted) return;
+  const show = unlocked && !activeTab && Boolean(engine.currentTrack);
+  ui.mini.hidden = !show;
+  if (!show) return;
+  ui.miniTitle.textContent = engine.currentTrack.title;
+  ui.miniSub.textContent = engine.currentTrack.artist;
+}
+
+function renderAll() {
+  if (!mounted) return;
+  renderSidebar();
+  renderStatusCard();
+  renderTrackList();
+  renderRightPanel();
+  updateNowPlayingUI();
+  updateTimeUI();
+}
+
+// ---------- 對外介面（由 app.js 呼叫） ----------
+export function initMusic(opts = {}) {
+  if (initialized) return;
+  initialized = true;
+  callbacks = { ...callbacks, ...opts };
+  engine = new CrossfadeEngine({
+    onTrackChanged: (track) => {
+      updateMediaSession(track);
+      loadLyricsFor(track);
+      renderTrackList();
+      renderRightPanel();
+      updateNowPlayingUI();
+    },
+    onPlayState: () => {
+      renderTrackList();
+      updateNowPlayingUI();
+    },
+    onTimeUpdate: () => updateTimeUI(),
+    onMixState: (isMixing, progress) => updateMixLabel(isMixing, progress),
+    onPreloadChange: () => {
+      updateNowPlayingUI();
+      if (rightTab === 'queue') renderRightPanel();
+    },
+    onRequestPreload: () => {
+      const next = peekNextTrack();
+      if (next && next.id !== engine.preloadedTrackId) engine.preloadNext(next);
+    },
+    onAutoCrossfade: (dur) => {
+      playNext({ auto: true, durationSec: dur });
+    },
+    onTrackEnded: () => {
+      playNext({ auto: true, durationSec: 0 });
+    },
+    onSpectrum: (data, playing) => drawSpectrum(data, playing),
+    onError: (msg) => {
+      cloudState.error = msg;
+      renderStatusCard();
+    },
+  });
+}
+
+export function setMusicUnlocked(isUnlocked) {
+  const next = Boolean(isUnlocked);
+  if (next === unlocked) return;
+  unlocked = next;
+  if (unlocked) {
+    mountUI();
+    fetchCloudLibrary(false);
+  } else {
+    activeTab = false;
+    engine?.stopAllAndClear();
+    for (const u of localUrls) URL.revokeObjectURL(u);
+    localUrls = [];
+    localTracks = [];
+    cloudTracks = [];
+    folders = [];
+    queue = [];
+    queuePos = -1;
+    currentLyrics = [];
+    callbacks.onCount(0);
+    const root = document.getElementById('music-zone');
+    const mini = document.getElementById('mini-player');
+    if (root) { root.hidden = true; root.replaceChildren(); }
+    if (mini) { mini.hidden = true; mini.replaceChildren(); }
+    mounted = false;
+  }
+}
+
+export function setMusicActive(isActive) {
+  activeTab = Boolean(isActive) && unlocked;
+  const root = document.getElementById('music-zone');
+  if (root) root.hidden = !activeTab;
+  if (activeTab && unlocked) {
+    mountUI();
+    renderAll();
+  }
+  updateMiniPlayer();
+}

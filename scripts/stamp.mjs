@@ -11,7 +11,7 @@ const stamp = (text, file, v) => text.replace(new RegExp(file.replaceAll('.', '\
 
 let app = load('app.js'), html = load('index.html');
 const before = app + html;
-for (const f of ['tools-core.js', 'font-chars.js', 'account.js']) { const v = ver(load(f)); app = stamp(app, f, v); html = stamp(html, f, v); }
+for (const f of ['tools-core.js', 'font-chars.js', 'account.js', 'music.js']) { const v = ver(load(f)); app = stamp(app, f, v); html = stamp(html, f, v); }
 html = stamp(html, 'app.js', ver(app));
 html = stamp(html, 'styles.css', ver(load('styles.css')));
 const same = before === app + html;

@@ -1,8 +1,8 @@
 /* 版面：上方是箱子的標誌和收納的螺帽球，下面左邊是工具格、右邊是說明牌；手機時說明牌從底部滑出。 */
 /*FONTS*/
-@font-face { font-family: 'NF Sans'; font-weight: 400; font-display: swap; src: url(fonts/sans-400.06164af4.woff2) format('woff2'); }
-@font-face { font-family: 'NF Sans'; font-weight: 500; font-display: swap; src: url(fonts/sans-500.26284994.woff2) format('woff2'); }
-@font-face { font-family: 'NF Sans'; font-weight: 900; font-display: swap; src: url(fonts/sans-900.9257b5a1.woff2) format('woff2'); }
+@font-face { font-family: 'NF Sans'; font-weight: 400; font-display: swap; src: url(fonts/sans-400.b4026bf6.woff2) format('woff2'); }
+@font-face { font-family: 'NF Sans'; font-weight: 500; font-display: swap; src: url(fonts/sans-500.5e16ed66.woff2) format('woff2'); }
+@font-face { font-family: 'NF Sans'; font-weight: 900; font-display: swap; src: url(fonts/sans-900.16a9618b.woff2) format('woff2'); }
 @font-face { font-family: 'NF Mono'; font-weight: 500; font-display: swap; src: url(fonts/mono.49b98fba.woff2) format('woff2'); }
 @font-face { font-family: 'NF Pixel'; font-weight: 400; font-display: swap; src: url(fonts/pixel.4442e9ca.woff2) format('woff2'); }
 /*/FONTS*/
@@ -402,6 +402,8 @@ body:not(.is-games) .player { display: none; }
 
 /* ---------- 第三格：私人音樂區（電腦版播放器 ＋ 雙軌自動混音） ---------- */
 body.is-music .bench, body.is-music .count { display: none; }
+/* 音樂區會有大量歌名與歌詞，整區統一用系統黑體，免得部分字在精簡字型裡造成粗細與字體不一 */
+.music-zone, .mini-player { font-family: 'Microsoft JhengHei UI', 'PingFang TC', 'Noto Sans TC', sans-serif; }
 .music-zone { margin-top: 20px; display: flex; flex-direction: column; gap: 16px; }
 .mz-grid {
   display: grid;
@@ -417,11 +419,11 @@ body.is-music .bench, body.is-music .count { display: none; }
 }
 /* 左欄：音樂選單 */
 .mz-side { padding: 14px 12px; display: flex; flex-direction: column; gap: 10px; position: sticky; top: 18px; }
-.mz-side-head { display: flex; align-items: center; gap: 8px; padding: 4px 6px 8px; border-bottom: 2px solid var(--seam); font-size: 16px; font-weight: 900; color: var(--ink); }
+.mz-side-head { display: flex; align-items: center; gap: 8px; padding: 4px 6px 8px; border-bottom: 2px solid var(--seam); font-size: 16px; font-weight: 700; color: var(--ink); }
 .mz-side-head svg { width: 20px; height: 20px; color: var(--music); }
 .mz-nav, .mz-folders { display: flex; flex-direction: column; gap: 4px; }
 .mz-folders { max-height: 240px; overflow-y: auto; padding-right: 2px; }
-.mz-subhead { margin-top: 4px; padding: 0 8px; font-size: 12px; font-weight: 900; color: var(--dim); letter-spacing: .8px; }
+.mz-subhead { margin-top: 4px; padding: 0 8px; font-size: 12px; font-weight: 700; color: var(--dim); letter-spacing: .8px; }
 .mz-nav-btn {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   width: 100%; min-height: 38px; padding: 6px 10px; border: 2px solid transparent; border-radius: 8px;
@@ -429,7 +431,7 @@ body.is-music .bench, body.is-music .count { display: none; }
   transition: background .12s, border-color .12s, color .12s;
 }
 .mz-nav-btn:hover { background: var(--slot); }
-.mz-nav-btn.active { background: var(--slot); border-color: var(--ink); box-shadow: 0 2px 0 var(--ink); color: var(--music-deep); font-weight: 900; }
+.mz-nav-btn.active { background: var(--slot); border-color: var(--ink); box-shadow: 0 2px 0 var(--ink); color: var(--music-deep); font-weight: 700; }
 .mz-folder-name { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
 .mz-folder-name svg { width: 16px; height: 16px; flex: none; color: var(--dim); }
 .mz-nav-btn.active .mz-folder-name svg { color: var(--music); }
@@ -438,7 +440,7 @@ body.is-music .bench, body.is-music .count { display: none; }
 .mz-nav-btn.active .mz-cnt { background: var(--music); color: #FFFDF6; }
 
 .mz-status { margin-top: 6px; padding: 11px 10px; border: 2px solid var(--seam); border-radius: 10px; background: var(--slot); display: flex; flex-direction: column; gap: 8px; }
-.mz-st-head { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 900; }
+.mz-st-head { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; }
 .mz-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--seam); }
 .mz-dot.ok { background: var(--music); box-shadow: 0 0 0 3px var(--music-soft); }
 .mz-dot.wait { background: #D98A1C; box-shadow: 0 0 0 3px #FBEED6; }
@@ -460,7 +462,7 @@ body.is-music .bench, body.is-music .count { display: none; }
 .mz-main { padding: 16px; min-height: 540px; display: flex; flex-direction: column; gap: 12px; transition: border-color .15s, background .15s; }
 .mz-main.drag-over { border-color: var(--music); background: var(--music-soft); }
 .mz-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
-.mz-title { font-size: 22px; font-weight: 900; line-height: 1.25; }
+.mz-title { font-size: 22px; font-weight: 700; line-height: 1.25; }
 .mz-meta { margin-top: 2px; font-size: 13px; color: var(--dim); font-family: var(--mono); }
 .mz-tb-actions { display: flex; gap: 8px; }
 .mz-btn {
@@ -479,12 +481,12 @@ body.is-music .bench, body.is-music .count { display: none; }
 .mz-search {
   flex: 1; min-width: 0; height: 40px; padding: 0 12px;
   border: 2px solid var(--seam); border-radius: 8px; background: var(--slot);
-  color: var(--ink); font: 400 14.5px var(--sans);
+  color: var(--ink); font: 400 14.5px 'Microsoft JhengHei UI', 'PingFang TC', 'Noto Sans TC', sans-serif;
 }
 .mz-search:focus, .mz-sort:focus { border-color: var(--ink); outline: none; }
 .mz-sort {
   height: 40px; padding: 0 10px; border: 2px solid var(--seam); border-radius: 8px;
-  background: var(--slot); color: var(--ink); font: 500 14px var(--sans); cursor: pointer;
+  background: var(--slot); color: var(--ink); font: 500 14px 'Microsoft JhengHei UI', 'PingFang TC', 'Noto Sans TC', sans-serif; cursor: pointer;
 }
 
 .mz-list-wrap { flex: 1; min-height: 360px; max-height: 540px; overflow-y: auto; padding-right: 2px; }
@@ -516,7 +518,7 @@ body.is-music .bench, body.is-music .count { display: none; }
 .mz-row-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .mz-col-main { min-width: 0; }
 .mz-row-title { font-size: 14.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mz-row.playing .mz-row-title { font-weight: 900; color: var(--music-deep); }
+.mz-row.playing .mz-row-title { font-weight: 700; color: var(--music-deep); }
 .mz-row-sub { font-size: 12.5px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mz-col-album { font-size: 13px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mz-ext { text-align: center; padding: 2px 5px; border-radius: 4px; background: rgba(37, 35, 31, .08); font: 400 10.5px/1.3 var(--pixel); color: var(--dim); }
@@ -537,11 +539,11 @@ body.is-music .bench, body.is-music .count { display: none; }
 .mz-card-art { aspect-ratio: 1; border-radius: 7px; border: 1.5px solid var(--seam); background: var(--plate); display: grid; place-items: center; overflow: hidden; color: var(--music); }
 .mz-card-art svg { width: 36px; height: 36px; }
 .mz-card-art img { width: 100%; height: 100%; object-fit: cover; }
-.mz-card-name { font-size: 14px; font-weight: 900; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mz-card-name { font-size: 14px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mz-card-sub { font-size: 12px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .mz-empty { padding: 34px 20px; border: 2px dashed var(--seam); border-radius: 10px; background: var(--slot); text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.mz-empty h3 { margin: 0; font-size: 19px; font-weight: 900; }
+.mz-empty h3 { margin: 0; font-size: 19px; font-weight: 700; }
 .mz-empty p { max-width: 440px; font-size: 14.5px; color: var(--dim); }
 .mz-empty-hint { color: var(--ink) !important; font-weight: 500; }
 .mz-empty-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 4px; }
@@ -564,11 +566,11 @@ body.is-music .bench, body.is-music .count { display: none; }
 .mz-vinyl-ring { width: 24px; height: 24px; border-radius: 50%; background: var(--music); border: 2px solid #FFFDF6; }
 .mz-vinyl-hole { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: var(--slot); border: 2px solid var(--ink); }
 .mz-cover-box.spinning .mz-vinyl { animation: spin 7s linear infinite; }
-.mz-now-title { margin: 2px 0 0; font-size: 17px; font-weight: 900; line-height: 1.3; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mz-now-title { margin: 2px 0 0; font-size: 16px; font-weight: 700; line-height: 1.3; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mz-now-artist { font-size: 13px; color: var(--dim); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mz-now-badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; min-height: 22px; }
 .mz-pill { padding: 2px 7px; border-radius: 5px; background: rgba(37, 35, 31, .08); font-size: 11.5px; font-weight: 500; color: var(--dim); }
-.mz-pill.ok { background: var(--music-soft); color: var(--music-deep); font-weight: 900; }
+.mz-pill.ok { background: var(--music-soft); color: var(--music-deep); font-weight: 700; }
 
 /* 復古掌機 LCD 頻譜螢幕 */
 .mz-lcd { width: 100%; padding: 8px 10px 6px; border: 3px solid var(--ink); border-radius: 9px; background: var(--lcd); color: var(--lcd-ink); }
@@ -578,25 +580,25 @@ body.is-music .bench, body.is-music .count { display: none; }
 
 .mz-rtabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 3px; border: 2px solid var(--seam); border-radius: 9px; background: #DDD7C9; }
 .mz-rtab { min-height: 34px; border: 2px solid transparent; border-radius: 6px; background: none; font-size: 13px; font-weight: 500; color: var(--dim); cursor: pointer; }
-.mz-rtab.active { background: var(--slot); border-color: var(--ink); color: var(--ink); font-weight: 900; }
-.mz-rbody { max-height: 224px; overflow-y: auto; padding-right: 2px; }
+.mz-rtab.active { background: var(--slot); border-color: var(--ink); color: var(--ink); font-weight: 700; }
+.mz-rbody { max-height: 248px; overflow-y: auto; padding-right: 2px; }
 
 .mz-mix-panel { display: flex; flex-direction: column; gap: 12px; }
 .mz-toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1.5px solid var(--seam); border-radius: 8px; background: var(--slot); cursor: pointer; }
-.mz-toggle-title { font-size: 13.5px; font-weight: 900; }
+.mz-toggle-title { font-size: 13.5px; font-weight: 700; }
 .mz-toggle-desc { font-size: 11.5px; color: var(--dim); line-height: 1.35; }
 .mz-switch { width: 20px; height: 20px; accent-color: var(--music); flex: none; cursor: pointer; }
-.mz-slider-row, .mz-seg-wrap, .mz-eq-box { padding: 9px 10px; border: 1.5px solid var(--seam); border-radius: 8px; background: var(--slot); display: flex; flex-direction: column; gap: 7px; }
-.mz-slider-head { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 900; }
+.mz-slider-row { padding: 9px 10px; border: 1.5px solid var(--seam); border-radius: 8px; background: var(--slot); display: flex; flex-direction: column; gap: 7px; }
+.mz-slider-head { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 700; }
 .mz-mono-val { font: 500 12.5px/1 var(--mono); color: var(--music-deep); font-variant-numeric: tabular-nums; }
 .mz-range { width: 100%; accent-color: var(--music); cursor: pointer; }
-.mz-seg-label { font-size: 13px; font-weight: 900; }
-.mz-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.mz-seg-btn { min-height: 34px; border: 2px solid var(--seam); border-radius: 7px; background: var(--plate); font-size: 12.5px; font-weight: 500; cursor: pointer; }
-.mz-seg-btn.active { border-color: var(--music-deep); background: var(--music); color: #FFFDF6; font-weight: 900; }
-.mz-link-btn { border: 0; background: none; padding: 0; font-size: 12px; color: var(--blue); text-decoration: underline; cursor: pointer; }
-.mz-eq-row { display: grid; grid-template-columns: 74px 1fr 44px; align-items: center; gap: 6px; font-size: 12px; }
-.mz-eq-name { color: var(--dim); font-weight: 500; }
+
+
+
+
+
+
+
 
 .mz-queue { display: flex; flex-direction: column; gap: 4px; }
 .mz-q-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 7px 9px; border: 1.5px solid transparent; border-radius: 8px; background: var(--slot); text-align: left; cursor: pointer; }
@@ -604,7 +606,7 @@ body.is-music .bench, body.is-music .count { display: none; }
 .mz-q-item.now { border-color: var(--music); background: var(--music-soft); }
 .mz-q-info { min-width: 0; }
 .mz-q-title { font-size: 13.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mz-q-item.now .mz-q-title { font-weight: 900; color: var(--music-deep); }
+.mz-q-item.now .mz-q-title { font-weight: 700; color: var(--music-deep); }
 .mz-q-sub { font-size: 11.5px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mz-q-tag { flex: none; padding: 2px 6px; border-radius: 4px; background: var(--ink); color: #FFFDF6; font-size: 11px; }
 .mz-q-tag.ready { background: var(--music); }
@@ -612,7 +614,7 @@ body.is-music .bench, body.is-music .count { display: none; }
 .mz-lyrics { display: flex; flex-direction: column; gap: 5px; padding: 4px 2px; }
 .mz-lyric-line { display: block; width: 100%; padding: 6px 8px; border: 0; border-radius: 7px; background: none; text-align: left; font-size: 13.5px; line-height: 1.5; color: var(--dim); cursor: pointer; transition: background .15s, color .15s; }
 .mz-lyric-line:hover { background: var(--slot); color: var(--ink); }
-.mz-lyric-line.active { background: var(--music-soft); color: var(--music-deep); font-weight: 900; }
+.mz-lyric-line.active { background: var(--music-soft); color: var(--music-deep); font-weight: 700; }
 
 /* 底部常駐主播放控制列 */
 .mz-dock {
@@ -631,7 +633,7 @@ body.is-music .bench, body.is-music .count { display: none; }
 .mz-dock-thumb svg { width: 20px; height: 20px; }
 .mz-dock-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .mz-dock-text { min-width: 0; flex: 1; }
-.mz-dock-title { font-size: 14.5px; font-weight: 900; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mz-dock-title { font-size: 14.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mz-dock-sub { font-size: 12.5px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .mz-dock-center { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
@@ -667,7 +669,7 @@ body.is-music .bench, body.is-music .count { display: none; }
 .mz-mix-chip {
   display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 10px;
   border: 2px solid var(--ink); border-radius: 8px; background: var(--plate);
-  font-size: 12.5px; font-weight: 900; white-space: nowrap; cursor: pointer;
+  font-size: 12.5px; font-weight: 700; white-space: nowrap; cursor: pointer;
 }
 .mz-mix-chip svg { width: 15px; height: 15px; color: var(--music); }
 .mz-mix-chip:hover:not(:disabled) { background: var(--music-soft); border-color: var(--music-deep); }
@@ -683,7 +685,7 @@ body.is-music .bench, body.is-music .count { display: none; }
 }
 .mp-info { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; padding: 2px 4px; border: 0; background: none; text-align: left; cursor: pointer; }
 .mp-info svg { width: 18px; height: 18px; flex: none; color: var(--music); }
-.mp-title { font-size: 13.5px; font-weight: 900; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-title { font-size: 13.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mp-sub { font-size: 12px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mp-btn { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--ink); cursor: pointer; }
 .mp-btn svg { width: 16px; height: 16px; }

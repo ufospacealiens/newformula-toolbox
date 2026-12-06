@@ -10,15 +10,11 @@ const MAX_PRELOAD_BYTES = 45 * 1024 * 1024; // 超過 45MB 改用瀏覽器原生
 const DEFAULT_PREFS = {
   crossfade: true,
   crossfadeSec: 6,
-  mixMode: 'dj',        // 'smooth' | 'dj'
   trimSilence: true,
   volume: 0.85,
   muted: false,
   shuffle: false,
   repeat: 'all',        // 'all' | 'one' | 'off'
-  eqBass: 0,
-  eqMid: 0,
-  eqTreble: 0,
 };
 
 function readStorage(key, fallback) {
@@ -207,7 +203,7 @@ function buildDemoTracks() {
       baseHz: 261.63,
       timbre: 'lofi',
       chordIntervals: [[0, 4, 7, 11], [9, 12, 16, 19], [2, 5, 9, 12], [7, 11, 14, 17]],
-      lyricsText: '[00:00.50]已無縫接上第二首：雨後咖啡館\n[00:06.50]試試在右邊調整混音秒數或 3 段等化器\n[00:12.00]也可以切到「DJ 低音過渡」聽鼓點不打架的效果\n[00:16.50]準備自動混音接往「星際漫遊」…',
+      lyricsText: '[00:00.50]已無縫接上第二首：雨後咖啡館\n[00:06.50]可以在右邊微調混音交疊的秒數\n[00:12.00]兩首歌交接時會自動平滑過渡低音，鼓點不打架\n[00:16.50]準備自動混音接往「星際漫遊」…',
     },
     {
       id: 'demo-3',
@@ -301,19 +297,6 @@ class CrossfadeEngine {
     const ctx = new AC();
     this.ctx = ctx;
 
-    this.eqBass = ctx.createBiquadFilter();
-    this.eqBass.type = 'lowshelf';
-    this.eqBass.frequency.value = 110;
-
-    this.eqMid = ctx.createBiquadFilter();
-    this.eqMid.type = 'peaking';
-    this.eqMid.frequency.value = 1000;
-    this.eqMid.Q.value = 1.0;
-
-    this.eqTreble = ctx.createBiquadFilter();
-    this.eqTreble.type = 'highshelf';
-    this.eqTreble.frequency.value = 8000;
-
     this.masterGain = ctx.createGain();
     // 透明防破音安全網：平常播單曲不壓縮動態（原汁原味），僅在雙軌混音重疊超載接近 0dB 時保護不爆音
     this.compressor = ctx.createDynamicsCompressor();
@@ -329,9 +312,6 @@ class CrossfadeEngine {
     this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
     this.timeData = new Uint8Array(this.analyser.fftSize);
 
-    this.eqBass.connect(this.eqMid);
-    this.eqMid.connect(this.eqTreble);
-    this.eqTreble.connect(this.masterGain);
     this.masterGain.connect(this.compressor);
     this.compressor.connect(this.analyser);
     this.analyser.connect(ctx.destination);
@@ -349,14 +329,13 @@ class CrossfadeEngine {
       gain.gain.value = i === this.activeIdx ? 1 : 0;
       src.connect(filter);
       filter.connect(gain);
-      gain.connect(this.eqBass);
+      gain.connect(this.masterGain);
       this.deckSources.push(src);
       this.deckFilters.push(filter);
       this.deckGains.push(gain);
     }
 
     this.applyVolume();
-    this.applyEq();
   }
 
   get activeAudio() { return this.decks[this.activeIdx]; }
@@ -369,7 +348,6 @@ class CrossfadeEngine {
     this.prefs = { ...this.prefs, ...patch };
     writeStorage(PREF_KEY, this.prefs);
     this.applyVolume();
-    this.applyEq();
   }
 
   applyVolume() {
@@ -379,14 +357,6 @@ class CrossfadeEngine {
     } else {
       for (const a of this.decks) a.volume = v;
     }
-  }
-
-  applyEq() {
-    if (!this.ctx) return;
-    const t = this.ctx.currentTime;
-    this.eqBass.gain.setTargetAtTime(Number(this.prefs.eqBass) || 0, t, 0.04);
-    this.eqMid.gain.setTargetAtTime(Number(this.prefs.eqMid) || 0, t, 0.04);
-    this.eqTreble.gain.setTargetAtTime(Number(this.prefs.eqTreble) || 0, t, 0.04);
   }
 
   setDeckGain(idx, value) {
@@ -526,10 +496,9 @@ class CrossfadeEngine {
     }
     toAudio.currentTime = 0;
 
-    // 準備進入軌道初始狀態（DJ 模式先把新歌低音藏起來）
-    const isDj = this.prefs.mixMode === 'dj';
+    // 準備進入軌道初始狀態（單一調校好的無縫混音：先輕柔收住新歌低音，交接中點平滑交換）
     this.setDeckGain(toIdx, 0.0001);
-    this.setDeckHighpass(toIdx, isDj ? 360 : 10);
+    this.setDeckHighpass(toIdx, 320);
     this.setDeckHighpass(fromIdx, 10);
 
     try {
@@ -558,16 +527,14 @@ class CrossfadeEngine {
       this.setDeckGain(fromIdx, outGain);
       this.setDeckGain(toIdx, inGain);
 
-      // DJ 低音過渡：過半時瞬間交換兩首歌的低頻，鼓點完全不打架
-      if (isDj) {
-        if (p < 0.48) {
-          this.setDeckHighpass(fromIdx, 10 + p * 80);
-          this.setDeckHighpass(toIdx, 360 - p * 120);
-        } else {
-          const tail = (p - 0.48) / 0.52;
-          this.setDeckHighpass(fromIdx, 220 + tail * 480);
-          this.setDeckHighpass(toIdx, Math.max(10, 300 * Math.pow(1 - tail, 2.2)));
-        }
+      // 過半時平滑交換兩首歌的低頻，鼓點完全不打架
+      if (p < 0.48) {
+        this.setDeckHighpass(fromIdx, 10 + p * 70);
+        this.setDeckHighpass(toIdx, 320 - p * 100);
+      } else {
+        const tail = (p - 0.48) / 0.52;
+        this.setDeckHighpass(fromIdx, 200 + tail * 440);
+        this.setDeckHighpass(toIdx, Math.max(10, 270 * Math.pow(1 - tail, 2.2)));
       }
 
       this.cb.onMixState(true, p);
@@ -1604,57 +1571,10 @@ function renderRightPanel() {
     secRow.append(secHead, secRange);
     box.append(secRow);
 
-    // 混音風格切換
-    const segWrap = el('div', 'mz-seg-wrap');
-    segWrap.append(el('div', 'mz-seg-label', '混音過渡風格'));
-    const seg = el('div', 'mz-seg');
-    for (const [modeKey, label] of [['dj', 'DJ 低音過渡'], ['smooth', '柔和交融']]) {
-      const b = el('button', 'mz-seg-btn' + (p.mixMode === modeKey ? ' active' : ''), label);
-      b.type = 'button';
-      b.onclick = () => {
-        engine.updatePref({ mixMode: modeKey });
-        renderRightPanel();
-      };
-      seg.append(b);
-    }
-    segWrap.append(seg);
-    box.append(segWrap);
-
     // 跳過結尾空白開關
     box.append(makeToggleRow('自動跳過結尾空白', '偵測尾段無聲時自動提早進下一首', p.trimSilence, (on) => {
       engine.updatePref({ trimSilence: on });
     }));
-
-    // 3 段等化器
-    const eqBox = el('div', 'mz-eq-box');
-    const eqHead = el('div', 'mz-slider-head');
-    const eqReset = el('button', 'mz-link-btn', '重設');
-    eqReset.type = 'button';
-    eqReset.onclick = () => {
-      engine.updatePref({ eqBass: 0, eqMid: 0, eqTreble: 0 });
-      renderRightPanel();
-    };
-    eqHead.append(el('span', '', '3 段等化器（EQ）'), eqReset);
-    eqBox.append(eqHead);
-
-    for (const [key, name] of [['eqBass', '低音 Bass'], ['eqMid', '人聲 Mid'], ['eqTreble', '高音 Treble']]) {
-      const r = el('div', 'mz-eq-row');
-      const valTxt = el('span', 'mz-mono-val', (p[key] > 0 ? '+' : '') + p[key] + ' dB');
-      const inp = el('input', 'mz-range');
-      inp.type = 'range';
-      inp.min = '-8';
-      inp.max = '8';
-      inp.step = '1';
-      inp.value = String(p[key]);
-      inp.oninput = () => {
-        const n = Number(inp.value);
-        valTxt.textContent = (n > 0 ? '+' : '') + n + ' dB';
-        engine.updatePref({ [key]: n });
-      };
-      r.append(el('span', 'mz-eq-name', name), inp, valTxt);
-      eqBox.append(r);
-    }
-    box.append(eqBox);
 
     ui.rBody.append(box);
     return;
@@ -1789,7 +1709,7 @@ function updateMixLabel(isMixing = engine.mixing, progress = engine.mixProgress)
     ui.lcdMix.textContent = `MIXING ${Math.round(progress * 100)}%`;
     ui.lcdMix.classList.add('hot');
   } else if (engine.prefs.crossfade) {
-    ui.lcdMix.textContent = `${engine.prefs.mixMode === 'dj' ? 'DJ MIX' : 'FADE'} ${engine.prefs.crossfadeSec}s`;
+    ui.lcdMix.textContent = `AUTOMIX ${engine.prefs.crossfadeSec}s`;
     ui.lcdMix.classList.remove('hot');
   } else {
     ui.lcdMix.textContent = 'AUTOMIX 關';

@@ -1395,7 +1395,7 @@ function mountUI() {
   const dockThumbImg = el('img');
   dockThumbImg.alt = '';
   dockThumbImg.hidden = true;
-  dockThumbImg.onerror = () => { dockThumbImg.hidden = true; dockThumbIcon.hidden = false; };
+  dockThumbImg.onerror = () => { dockThumbImg.hidden = true; dockThumbIcon.style.display = ''; };
   dockThumb.append(dockThumbIcon, dockThumbImg);
   const dockText = el('div', 'mz-dock-text');
   const dockTitle = el('div', 'mz-dock-title', '尚未播放');
@@ -2107,12 +2107,12 @@ function updateNowPlayingUI() {
     ui.vinyl.hidden = true;
     ui.dockThumbImg.src = t.coverUrl;
     ui.dockThumbImg.hidden = false;
-    ui.dockThumbIcon.hidden = true;
+    ui.dockThumbIcon.style.display = 'none';
   } else {
     ui.coverImg.hidden = true;
     ui.vinyl.hidden = false;
     ui.dockThumbImg.hidden = true;
-    ui.dockThumbIcon.hidden = false;
+    ui.dockThumbIcon.style.display = '';
   }
 
   ui.nowTitle.textContent = t ? t.title : '尚未選擇歌曲';

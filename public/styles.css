@@ -489,7 +489,7 @@ body.is-music .bench, body.is-music .count { display: none; }
   background: var(--slot); color: var(--ink); font: 500 14px 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei UI', sans-serif; cursor: pointer;
 }
 
-.mz-list-wrap { flex: 1; min-height: 360px; max-height: 540px; overflow-y: auto; padding-right: 2px; }
+.mz-list-wrap { flex: 1; min-height: 360px; max-height: 610px; overflow-y: auto; padding-right: 2px; }
 .mz-back-btn { margin-bottom: 10px; padding: 5px 12px; border: 2px solid var(--ink); border-radius: 7px; background: var(--slot); font-size: 14px; font-weight: 500; cursor: pointer; }
 .mz-list { display: flex; flex-direction: column; gap: 4px; }
 .mz-row {
@@ -656,11 +656,11 @@ body.is-music .bench, body.is-music .count { display: none; }
 }
 .mz-dock-info { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .mz-dock-thumb {
-  width: 44px; height: 44px; flex: none; border: 2px solid var(--ink); border-radius: 8px;
+  position: relative; width: 44px; height: 44px; flex: none; border: 2px solid var(--ink); border-radius: 8px;
   background: var(--plate); display: grid; place-items: center; overflow: hidden; color: var(--music);
 }
 .mz-dock-thumb svg { width: 20px; height: 20px; }
-.mz-dock-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.mz-dock-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .mz-dock-text { min-width: 0; flex: 1; }
 .mz-dock-title { font-size: 14.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mz-dock-sub { font-size: 12.5px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

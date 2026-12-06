@@ -1404,30 +1404,19 @@ function renderStatusCard() {
     const sizeSum = cloudTracks.reduce((s, t) => s + (t.size || 0), 0);
     ui.statusCard.append(el('p', 'mz-st-msg', `資料夾：${cloudState.folderName} · ${cloudTracks.length} 首${sizeSum ? ' · ' + fmtSize(sizeSum) : ''}`));
   } else {
-    ui.statusCard.append(el('p', 'mz-st-msg', '等音樂傳到 pCloud 後填上憑證，歌單就會自動同步進來。現在可以先試聽混音效果：'));
+    ui.statusCard.append(el('p', 'mz-st-msg', '等音樂傳到 pCloud 並設定憑證後，歌單就會自動同步進來。'));
   }
 
-  const actions = el('div', 'mz-st-actions');
   if (cloudState.configured) {
+    const actions = el('div', 'mz-st-actions');
     const syncBtn = el('button', 'mz-mini-btn');
     syncBtn.type = 'button';
     syncBtn.disabled = cloudState.loading;
     syncBtn.append(icon('ic-sync'), el('span', '', '重新同步'));
     syncBtn.onclick = () => fetchCloudLibrary(true);
     actions.append(syncBtn);
+    ui.statusCard.append(actions);
   }
-  const demoBtn = el('button', 'mz-mini-btn');
-  demoBtn.type = 'button';
-  demoBtn.append(icon('ic-mix'), el('span', '', '混音試聽'));
-  demoBtn.onclick = loadDemoTracks;
-
-  const localBtn = el('button', 'mz-mini-btn');
-  localBtn.type = 'button';
-  localBtn.append(icon('ic-upload'), el('span', '', '本機選歌'));
-  localBtn.onclick = () => ui.fileInput.click();
-
-  actions.append(demoBtn, localBtn);
-  ui.statusCard.append(actions);
 }
 
 function renderTrackList() {

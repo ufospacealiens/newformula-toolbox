@@ -833,6 +833,18 @@ let currentLyrics = [];
 let activeLyricIdx = -1;
 let ui = {};
 let engine = null;
+const mobileMq = window.matchMedia('(max-width: 720px)');
+let mobileSheetOpen = false;
+
+function setMobileSheet(open) {
+  const next = Boolean(open) && mobileMq.matches && activeTab && unlocked;
+  mobileSheetOpen = next;
+  document.body.classList.toggle('mz-sheet-open', next);
+  if (ui.right) ui.right.setAttribute('aria-hidden', mobileMq.matches && !next ? 'true' : 'false');
+}
+mobileMq.addEventListener('change', () => {
+  if (!mobileMq.matches && mobileSheetOpen) setMobileSheet(false);
+});
 
 function fmtNowTw() {
   const d = new Date(Date.now() + 8 * 3600e3);
@@ -1252,8 +1264,19 @@ function mountUI() {
     if (e.dataTransfer?.files?.length) addLocalFiles(e.dataTransfer.files);
   });
 
-  // --- 右欄：正在播放 ＋ 混音控制台 / 待播清單 / 歌詞 ---
+  // --- 右欄：正在播放 ＋ 混音控制台 / 待播清單 / 歌詞（手機版為點擊底部條滑出的大面板） ---
+  const sheetVeil = el('div', 'mz-sheet-veil');
+  sheetVeil.onclick = () => setMobileSheet(false);
+
   const right = el('aside', 'mz-right');
+
+  const sheetHead = el('div', 'mz-sheet-head');
+  sheetHead.append(el('span', 'mz-sheet-grab'), el('span', 'mz-sheet-title', '正在播放'));
+  const sheetClose = el('button', 'mz-sheet-close', '×');
+  sheetClose.type = 'button';
+  sheetClose.setAttribute('aria-label', '收合播放畫面');
+  sheetClose.onclick = () => setMobileSheet(false);
+  sheetHead.append(sheetClose);
 
   const nowCard = el('div', 'mz-now');
   const coverBox = el('div', 'mz-cover-box');
@@ -1281,6 +1304,67 @@ function mountUI() {
   const nowBadges = el('div', 'mz-now-badges');
   nowCard.append(coverBox, nowTitle, nowArtist, nowBadges, lcdBox);
 
+  // 手機版大面板專屬播放控制組（大進度條 ＋ 完整按鈕 ＋ 混音切歌，電腦版隱藏）
+  const mCtrl = el('div', 'mz-mctrl');
+  const mProgRow = el('div', 'mz-prog-row');
+  const mTimeCur = el('span', 'mz-time', '0:00');
+  const mProgBar = el('div', 'mz-prog');
+  const mProgTrack = el('div', 'mz-prog-track');
+  const mProgMixZone = el('div', 'mz-prog-mix');
+  const mProgFill = el('div', 'mz-prog-fill');
+  mProgTrack.append(mProgMixZone, mProgFill);
+  const mProgRange = el('input', 'mz-prog-input');
+  mProgRange.type = 'range';
+  mProgRange.min = '0';
+  mProgRange.max = '1000';
+  mProgRange.value = '0';
+  mProgRange.setAttribute('aria-label', '播放進度');
+  mProgBar.append(mProgTrack, mProgRange);
+  const mTimeDur = el('span', 'mz-time', '0:00');
+  mProgRow.append(mTimeCur, mProgBar, mTimeDur);
+
+  const mBtnRow = el('div', 'mz-mbtns');
+  const mBtnShuffle = el('button', 'mz-icon-btn');
+  mBtnShuffle.type = 'button';
+  mBtnShuffle.setAttribute('aria-label', '隨機播放');
+  mBtnShuffle.append(icon('ic-shuffle'));
+
+  const mBtnPrev = el('button', 'mz-icon-btn');
+  mBtnPrev.type = 'button';
+  mBtnPrev.setAttribute('aria-label', '上一首');
+  mBtnPrev.append(icon('ic-prev'));
+  mBtnPrev.onclick = () => playPrev();
+
+  const mBtnPlay = el('button', 'mz-play-btn');
+  mBtnPlay.type = 'button';
+  mBtnPlay.setAttribute('aria-label', '播放或暫停');
+  mBtnPlay.append(icon('ic-play'));
+
+  const mBtnNext = el('button', 'mz-icon-btn');
+  mBtnNext.type = 'button';
+  mBtnNext.setAttribute('aria-label', '下一首');
+  mBtnNext.append(icon('ic-next'));
+  mBtnNext.onclick = () => playNext({ auto: false });
+
+  const mBtnRepeat = el('button', 'mz-icon-btn');
+  mBtnRepeat.type = 'button';
+  mBtnRepeat.setAttribute('aria-label', '循環模式');
+  mBtnRepeat.append(icon('ic-repeat'), el('span', 'mz-rep-one', '1'));
+  mBtnRow.append(mBtnShuffle, mBtnPrev, mBtnPlay, mBtnNext, mBtnRepeat);
+
+  const mSubRow = el('div', 'mz-msub');
+  const mBtnFav = el('button', 'mz-mix-chip mz-mfav');
+  mBtnFav.type = 'button';
+  mBtnFav.append(icon('ic-heart'), el('span', '', '我的最愛'));
+  mBtnFav.onclick = () => { if (engine.currentTrack) toggleFavorite(engine.currentTrack.id); };
+
+  const mBtnMix = el('button', 'mz-mix-chip');
+  mBtnMix.type = 'button';
+  mBtnMix.append(icon('ic-mix'), el('span', '', '混音切歌'));
+  mBtnMix.onclick = () => playNext({ auto: false, manualMix: true });
+  mSubRow.append(mBtnFav, mBtnMix);
+  mCtrl.append(mProgRow, mBtnRow, mSubRow);
+
   const rTabs = el('div', 'mz-rtabs');
   const rTabBtns = {};
   for (const [key, label] of [['mix', '混音控制'], ['queue', '待播清單'], ['lyrics', '同步歌詞']]) {
@@ -1291,19 +1375,28 @@ function mountUI() {
     rTabs.append(b);
   }
   const rBody = el('div', 'mz-rbody');
-  right.append(nowCard, rTabs, rBody);
+  right.append(sheetHead, nowCard, mCtrl, rTabs, rBody);
 
   grid.append(side, main, right);
 
-  // --- 底部主播放控制列 ---
+  // --- 底部主播放控制列（手機版縮為 66px 精巧固定條，點歌名展開大面板） ---
   const dock = el('div', 'mz-dock');
+  const dockMProg = el('div', 'mz-dock-mprog');
+  const dockMProgFill = el('i');
+  dockMProg.append(dockMProgFill);
   const dockInfo = el('div', 'mz-dock-info');
+  dockInfo.onclick = (e) => {
+    if (!mobileMq.matches) return;
+    if (e.target instanceof Element && e.target.closest('button')) return;
+    setMobileSheet(true);
+  };
   const dockThumb = el('div', 'mz-dock-thumb');
+  const dockThumbIcon = icon('m-music');
   const dockThumbImg = el('img');
   dockThumbImg.alt = '';
   dockThumbImg.hidden = true;
-  dockThumbImg.onerror = () => { dockThumbImg.hidden = true; };
-  dockThumb.append(icon('m-music'), dockThumbImg);
+  dockThumbImg.onerror = () => { dockThumbImg.hidden = true; dockThumbIcon.hidden = false; };
+  dockThumb.append(dockThumbIcon, dockThumbImg);
   const dockText = el('div', 'mz-dock-text');
   const dockTitle = el('div', 'mz-dock-title', '尚未播放');
   const dockSub = el('div', 'mz-dock-sub', '私人雲端音樂播放器');
@@ -1321,12 +1414,14 @@ function mountUI() {
   btnShuffle.type = 'button';
   btnShuffle.title = '隨機播放';
   btnShuffle.append(icon('ic-shuffle'));
-  btnShuffle.onclick = () => {
+  const doToggleShuffle = () => {
     engine.updatePref({ shuffle: !engine.prefs.shuffle });
     rebuildQueueOrder({ keepCurrent: true });
     updateControlButtons();
     renderRightPanel();
   };
+  btnShuffle.onclick = doToggleShuffle;
+  mBtnShuffle.onclick = doToggleShuffle;
 
   const btnPrev = el('button', 'mz-icon-btn');
   btnPrev.type = 'button';
@@ -1338,7 +1433,7 @@ function mountUI() {
   btnPlay.type = 'button';
   btnPlay.title = '播放 / 暫停（空白鍵）';
   btnPlay.append(icon('ic-play'));
-  btnPlay.onclick = () => {
+  const doTogglePlay = () => {
     if (!engine.currentTrack) {
       const list = visibleTracks();
       if (list.length) playFromList(list, 0);
@@ -1346,6 +1441,8 @@ function mountUI() {
     }
     engine.togglePlay();
   };
+  btnPlay.onclick = doTogglePlay;
+  mBtnPlay.onclick = doTogglePlay;
 
   const btnNext = el('button', 'mz-icon-btn');
   btnNext.type = 'button';
@@ -1357,12 +1454,14 @@ function mountUI() {
   btnRepeat.type = 'button';
   btnRepeat.title = '循環模式';
   btnRepeat.append(icon('ic-repeat'), el('span', 'mz-rep-one', '1'));
-  btnRepeat.onclick = () => {
+  const doCycleRepeat = () => {
     const order = ['all', 'one', 'off'];
     const next = order[(order.indexOf(engine.prefs.repeat) + 1) % order.length];
     engine.updatePref({ repeat: next });
     updateControlButtons();
   };
+  btnRepeat.onclick = doCycleRepeat;
+  mBtnRepeat.onclick = doCycleRepeat;
   ctrlRow.append(btnShuffle, btnPrev, btnPlay, btnNext, btnRepeat);
 
   const progRow = el('div', 'mz-prog-row');
@@ -1379,20 +1478,29 @@ function mountUI() {
   progRange.value = '0';
   progRange.setAttribute('aria-label', '播放進度');
   let seeking = false;
-  progRange.oninput = () => {
-    seeking = true;
-    const dur = engine.activeAudio.duration;
-    if (Number.isFinite(dur) && dur > 0) {
-      const pct = Number(progRange.value) / 1000;
-      progFill.style.width = (pct * 100) + '%';
-      timeCur.textContent = fmtTime(dur * pct);
-    }
+  const bindProgSeek = (inp) => {
+    inp.oninput = () => {
+      seeking = true;
+      const dur = engine.activeAudio.duration;
+      if (Number.isFinite(dur) && dur > 0) {
+        const pct = Number(inp.value) / 1000;
+        const w = (pct * 100) + '%';
+        progFill.style.width = w;
+        mProgFill.style.width = w;
+        dockMProgFill.style.width = w;
+        const tStr = fmtTime(dur * pct);
+        timeCur.textContent = tStr;
+        mTimeCur.textContent = tStr;
+      }
+    };
+    inp.onchange = () => {
+      const dur = engine.activeAudio.duration;
+      if (Number.isFinite(dur) && dur > 0) engine.seek(dur * (Number(inp.value) / 1000));
+      seeking = false;
+    };
   };
-  progRange.onchange = () => {
-    const dur = engine.activeAudio.duration;
-    if (Number.isFinite(dur) && dur > 0) engine.seek(dur * (Number(progRange.value) / 1000));
-    seeking = false;
-  };
+  bindProgSeek(progRange);
+  bindProgSeek(mProgRange);
   progBar.append(progTrack, progRange);
   const timeDur = el('span', 'mz-time', '0:00');
   progRow.append(timeCur, progBar, timeDur);
@@ -1426,8 +1534,8 @@ function mountUI() {
   };
   dockVol.append(mixNowBtn, btnMute, volRange);
 
-  dock.append(dockInfo, dockCenter, dockVol);
-  root.append(grid, dock);
+  dock.append(dockMProg, dockInfo, dockCenter, dockVol);
+  root.append(sheetVeil, grid, dock);
 
   // --- 跨分頁迷你浮動播放列（切去工具箱／遊戲區時不斷歌） ---
   mini.replaceChildren();
@@ -1460,13 +1568,15 @@ function mountUI() {
   mini.append(miniInfo, miniPrev, miniPlay, miniNext);
 
   ui = {
-    root, mini, navList, folderList, statusCard, fileInput,
+    root, mini, right, navList, folderList, statusCard, fileInput,
     listTitle, listMeta, trackWrap,
     coverBox, coverImg, vinyl, lcdDeck, lcdMix, canvas,
     nowTitle, nowArtist, nowBadges, rTabBtns, rBody,
-    dockThumbImg, dockTitle, dockSub, dockFav,
+    dockThumbImg, dockThumbIcon, dockTitle, dockSub, dockFav, dockMProgFill,
     btnShuffle, btnPlay, btnRepeat, btnMute, volRange, mixNowBtn,
+    mBtnShuffle, mBtnPlay, mBtnRepeat, mBtnFav, mBtnMix,
     timeCur, timeDur, progFill, progMixZone, progRange,
+    mTimeCur, mTimeDur, mProgFill, mProgMixZone, mProgRange,
     isSeeking: () => seeking,
     miniTitle, miniSub, miniPlay,
   };
@@ -1474,6 +1584,7 @@ function mountUI() {
   // 電腦鍵盤快捷鍵（僅在音樂區且不在輸入框內時觸發）
   document.addEventListener('keydown', (e) => {
     if (!unlocked || !activeTab) return;
+    if (e.key === 'Escape' && mobileSheetOpen) { setMobileSheet(false); return; }
     if (document.querySelector('dialog[open]')) return;
     if (e.target instanceof Element && e.target.closest('input, textarea, select')) return;
     if (e.code === 'Space') {
@@ -1524,6 +1635,7 @@ function renderSidebar() {
       selectedGroup = '';
       renderSidebar();
       renderTrackList();
+      if (mobileMq.matches) b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
     };
     ui.navList.append(b);
   }
@@ -1544,6 +1656,7 @@ function renderSidebar() {
         selectedGroup = '';
         renderSidebar();
         renderTrackList();
+        if (mobileMq.matches) b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
       };
       ui.folderList.append(b);
     }
@@ -1994,17 +2107,21 @@ function updateNowPlayingUI() {
     ui.vinyl.hidden = true;
     ui.dockThumbImg.src = t.coverUrl;
     ui.dockThumbImg.hidden = false;
+    ui.dockThumbIcon.hidden = true;
   } else {
     ui.coverImg.hidden = true;
     ui.vinyl.hidden = false;
     ui.dockThumbImg.hidden = true;
+    ui.dockThumbIcon.hidden = false;
   }
 
   ui.nowTitle.textContent = t ? t.title : '尚未選擇歌曲';
   ui.nowArtist.textContent = t ? `${t.artist}${t.album ? ' · ' + t.album : ''}` : '點選左側歌曲或載入混音試聽';
   ui.dockTitle.textContent = t ? t.title : '尚未播放';
   ui.dockSub.textContent = t ? t.artist : '私人雲端音樂播放器';
-  ui.dockFav.classList.toggle('on', Boolean(t && favorites.has(t.id)));
+  const isFav = Boolean(t && favorites.has(t.id));
+  ui.dockFav.classList.toggle('on', isFav);
+  ui.mBtnFav.classList.toggle('on', isFav);
 
   ui.nowBadges.replaceChildren();
   if (t) {
@@ -2047,13 +2164,19 @@ function updateControlButtons() {
   if (!mounted) return;
   const playing = engine.isPlaying;
   ui.btnPlay.replaceChildren(icon(playing ? 'ic-pause' : 'ic-play'));
+  ui.mBtnPlay.replaceChildren(icon(playing ? 'ic-pause' : 'ic-play'));
   ui.miniPlay.replaceChildren(icon(playing ? 'ic-pause' : 'ic-play'));
   ui.btnShuffle.classList.toggle('active', engine.prefs.shuffle);
+  ui.mBtnShuffle.classList.toggle('active', engine.prefs.shuffle);
   ui.btnRepeat.classList.toggle('active', engine.prefs.repeat !== 'off');
+  ui.mBtnRepeat.classList.toggle('active', engine.prefs.repeat !== 'off');
   ui.btnRepeat.classList.toggle('one', engine.prefs.repeat === 'one');
+  ui.mBtnRepeat.classList.toggle('one', engine.prefs.repeat === 'one');
   ui.btnMute.replaceChildren(icon(engine.prefs.muted || engine.prefs.volume === 0 ? 'ic-mute' : 'ic-vol'));
   ui.volRange.value = String(engine.prefs.muted ? 0 : Math.round(engine.prefs.volume * 100));
-  ui.mixNowBtn.disabled = !engine.currentTrack || queue.length < 2;
+  const noMix = !engine.currentTrack || queue.length < 2;
+  ui.mixNowBtn.disabled = noMix;
+  ui.mBtnMix.disabled = noMix;
 }
 
 function updateTimeUI() {
@@ -2062,11 +2185,20 @@ function updateTimeUI() {
   const cur = a.currentTime || 0;
   const dur = Number.isFinite(a.duration) && a.duration > 0 ? a.duration : (engine.currentTrack?.duration || 0);
   if (!ui.isSeeking()) {
-    ui.timeCur.textContent = fmtTime(cur);
-    ui.timeDur.textContent = fmtTime(dur);
+    const curStr = fmtTime(cur);
+    const durStr = fmtTime(dur);
+    ui.timeCur.textContent = curStr;
+    ui.timeDur.textContent = durStr;
+    ui.mTimeCur.textContent = curStr;
+    ui.mTimeDur.textContent = durStr;
     const pct = dur > 0 ? Math.min(1, cur / dur) : 0;
-    ui.progFill.style.width = (pct * 100) + '%';
-    ui.progRange.value = String(Math.round(pct * 1000));
+    const w = (pct * 100) + '%';
+    ui.progFill.style.width = w;
+    ui.mProgFill.style.width = w;
+    ui.dockMProgFill.style.width = w;
+    const v = String(Math.round(pct * 1000));
+    ui.progRange.value = v;
+    ui.mProgRange.value = v;
   }
   if (engine.prefs.crossfade && dur > 8) {
     const info = engine.getAnalysis(engine.currentTrack?.id);
@@ -2077,8 +2209,11 @@ function updateTimeUI() {
     const cfPct = Math.min(45, Math.max(5, ((dur - smartOut) / dur) * 100));
     ui.progMixZone.style.width = cfPct + '%';
     ui.progMixZone.hidden = false;
+    ui.mProgMixZone.style.width = cfPct + '%';
+    ui.mProgMixZone.hidden = false;
   } else {
     ui.progMixZone.hidden = true;
+    ui.mProgMixZone.hidden = true;
   }
   syncActiveLyric(cur);
 }
@@ -2187,6 +2322,7 @@ export function setMusicUnlocked(isUnlocked) {
     fetchCloudLibrary(false);
   } else {
     activeTab = false;
+    setMobileSheet(false);
     engine?.stopAllAndClear();
     for (const u of localUrls) URL.revokeObjectURL(u);
     localUrls = [];
@@ -2210,6 +2346,7 @@ export function setMusicUnlocked(isUnlocked) {
 
 export function setMusicActive(isActive) {
   activeTab = Boolean(isActive) && unlocked;
+  if (!activeTab) setMobileSheet(false);
   const root = document.getElementById('music-zone');
   if (root) root.hidden = !activeTab;
   if (activeTab && unlocked) {

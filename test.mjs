@@ -66,9 +66,9 @@ assert.ok(compareVersions('1.10', '1.9') > 0 && compareVersions('2.0', '2.0.0') 
 assert.equal(mergeTool(tools[0], undefined), tools[0]);
 assert.deepEqual([mergeTool(tools[0], r.tool).url, mergeTool(tools[0], { version: '9.9', size: null }).size], ['https://github.com/x/m.exe', 152374808]);
 assert.equal(formatSize(152374808), '145 MB');
-assert.equal(formatSize(77312), '76 KB');
+assert.equal(formatSize(88576), '87 KB');
 const typelessTool = tools.find((t) => t.id === 'typeless');
-assert.equal(typelessTool.goLabel, '下載二代進階版（v2.1.0）');
+assert.equal(typelessTool.goLabel, '下載二代進階版（v2.3.0）');
 assert.equal(typelessTool.extraLabel, '下載一代原版（v1.0.1）');
 assert.equal(typelessTool.extraUrl.startsWith('https://'), true);
 assert.equal(typelessTool.desc.includes('\n'), true);

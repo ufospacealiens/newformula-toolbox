@@ -1256,6 +1256,7 @@ function mountUI() {
   const coverImg = el('img', 'mz-cover-img');
   coverImg.alt = '';
   coverImg.hidden = true;
+  coverImg.onerror = () => { coverImg.hidden = true; vinyl.hidden = false; };
   const vinyl = el('div', 'mz-vinyl');
   vinyl.innerHTML = '<span class="mz-vinyl-ring"></span><span class="mz-vinyl-hole"></span>';
   coverBox.append(coverImg, vinyl);
@@ -1297,6 +1298,7 @@ function mountUI() {
   const dockThumbImg = el('img');
   dockThumbImg.alt = '';
   dockThumbImg.hidden = true;
+  dockThumbImg.onerror = () => { dockThumbImg.hidden = true; };
   dockThumb.append(icon('m-music'), dockThumbImg);
   const dockText = el('div', 'mz-dock-text');
   const dockTitle = el('div', 'mz-dock-title', '尚未播放');
@@ -1670,6 +1672,7 @@ function renderTrackList() {
       img.src = t.coverUrl;
       img.alt = '';
       img.loading = 'lazy';
+      img.onerror = () => { thumb.replaceChildren(icon('m-music')); };
       thumb.append(img);
     } else {
       thumb.append(icon('m-music'));
@@ -1822,6 +1825,7 @@ function renderGroupCards(field) {
       img.src = g.cover;
       img.alt = '';
       img.loading = 'lazy';
+      img.onerror = () => { art.replaceChildren(icon('m-music')); };
       art.append(img);
     } else {
       art.append(icon('m-music'));

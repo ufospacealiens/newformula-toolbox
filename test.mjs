@@ -396,11 +396,28 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
   const r2 = await mCall('stream/101', mAuth);
   assert.deepEqual([r2.status, await r2.text(), linkCalls], [200, 'fLaCFULL', 1]); // 第二次命中快取，沒有重複呼叫 getfilelink
 
-  // 封面與歌詞代理
+  // 封面與歌詞代理（含分享連結模式的內嵌專輯封面 getpubthumb）
   const cov = await mCall('cover/f-103', mAuth);
   assert.deepEqual([cov.status, cov.headers.get('Content-Type'), await cov.text()], [200, 'image/jpeg', 'JPGDATA']);
   const lyr = await mCall('lyrics/102', mAuth);
   assert.deepEqual([lyr.status, await lyr.text()], [200, '[00:01.00]測試同步歌詞']);
+
+  // 驗證 pcloud-public 模式抓 MP3 內嵌縮圖走 /getpubthumb 而非下載整首 MP3
+  clearMusicCaches();
+  const pubCodeEnv = { ...env, PCLOUD_PUBLIC_CODE: 'pub_demo_code' };
+  const savedFetch = globalThis.fetch;
+  globalThis.fetch = async (u) => {
+    const url = String(u);
+    if (url.startsWith('https://api.pcloud.com/showpublink')) return new Response(JSON.stringify(mockTree));
+    if (url.startsWith('https://api.pcloud.com/getpubthumb')) return new Response('PUBTHUMBJPG', { status: 200, headers: { 'Content-Type': 'image/jpeg' } });
+    return new Response('not found', { status: 404 });
+  };
+  await mCall('library', mAuth, pubCodeEnv);
+  const pubThumb = await mCall('cover/t-201', mAuth, pubCodeEnv);
+  assert.deepEqual([pubThumb.status, pubThumb.headers.get('Content-Type'), await pubThumb.text()], [200, 'image/jpeg', 'PUBTHUMBJPG']);
+  globalThis.fetch = savedFetch;
+  clearMusicCaches();
+  await mCall('library', mAuth);
 
   // 白名單保護：不在音樂資料夾裡的 fileid 或壞 ID 一律擋掉
   assert.equal((await mCall('stream/999', mAuth)).status, 404);

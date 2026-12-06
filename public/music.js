@@ -1,10 +1,14 @@
-// 第三格私人音樂區：電腦瀏覽器版音樂播放器 ＋ 雙軌無縫自動混音引擎（對接 /api/music/*）
+// 第三格私人音樂區：電腦瀏覽器版音樂播放器 ＋ DJ 級對拍自動混音引擎 ＋ 真隨機洗牌（對接 /api/music/*）
 // 僅在輸入密碼解鎖後才啟用；鎖上後立即停播並清空記憶體資料。
+import { analyzeAudioPCM, computeBeatmatchPlan, buildSmartShuffleOrder } from './music-engine.js?v=3171b833';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const PREF_KEY = 'nf-music-prefs-v1';
 const FAV_KEY = 'nf-music-favs-v1';
+const RECENT_KEY = 'nf-music-recent-v1';
+const MAX_RECENT = 60;
 const MAX_BLOB_CACHE = 3;
+const MAX_ANALYSIS_CACHE = 160;
 const MAX_PRELOAD_BYTES = 45 * 1024 * 1024; // 超過 45MB 改用瀏覽器原生串流預載
 
 const DEFAULT_PREFS = {
@@ -34,6 +38,17 @@ function readFavs() {
 }
 function writeFavs(set) {
   try { localStorage.setItem(FAV_KEY, JSON.stringify([...set])); } catch { /* 無痕模式 */ }
+}
+function readRecentIds() {
+  try {
+    const raw = localStorage.getItem(RECENT_KEY);
+    return Array.isArray(JSON.parse(raw || '[]')) ? JSON.parse(raw || '[]') : [];
+  } catch { return []; }
+}
+function pushRecentId(id) {
+  if (!id) return;
+  const list = [id, ...readRecentIds().filter((x) => x !== id)].slice(0, MAX_RECENT);
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch { /* 無痕模式 */ }
 }
 
 function el(tag, className, text) {
@@ -254,9 +269,14 @@ class CrossfadeEngine {
     this.preloadedTrackId = '';
     this.preloadStatus = 'idle'; // 'idle' | 'loading' | 'ready'
     this.blobCache = new Map(); // trackId -> objectUrl
+    this.analysisCache = new Map(); // trackId -> { bpm, bpmConfidence, beatPhase, introOffset, outroStart, audibleEnd, gainNorm }
+    this.analyzingIds = new Set();
     this.preloadAbort = null;
     this.mixing = false;
+    this.mixBeatmatched = false;
+    this.mixBpm = 0;
     this.mixTimer = 0;
+    this.pendingBeatTimer = 0;
     this.mixProgress = 0;
     this.silenceStart = 0;
     this.tickRaf = 0;
@@ -284,6 +304,10 @@ class CrossfadeEngine {
     const a = new Audio();
     a.crossOrigin = 'anonymous';
     a.preload = 'auto';
+    // 變速不變調（DJ 對拍時只微調速度、不改變音高與歌手聲音）
+    a.preservesPitch = true;
+    a.mozPreservesPitch = true;
+    a.webkitPreservesPitch = true;
     return a;
   }
 
@@ -377,12 +401,68 @@ class CrossfadeEngine {
   }
 
   cancelMix() {
+    if (this.pendingBeatTimer) {
+      clearTimeout(this.pendingBeatTimer);
+      this.pendingBeatTimer = 0;
+    }
     if (this.mixTimer) {
       cancelAnimationFrame(this.mixTimer);
       this.mixTimer = 0;
     }
     this.mixing = false;
+    this.mixBeatmatched = false;
+    this.mixBpm = 0;
     this.mixProgress = 0;
+    for (const a of this.decks) a.playbackRate = 1;
+  }
+
+  getAnalysis(trackId) {
+    return trackId ? (this.analysisCache.get(trackId) || null) : null;
+  }
+
+  // 在背景靜默掃描音訊能量與節拍（BPM、鼓點相位、前奏空白、尾奏點、響度平衡），不卡介面
+  async analyzeTrack(track, preloadedBlob = null) {
+    if (!track || this.analysisCache.has(track.id) || this.analyzingIds.has(track.id)) return this.getAnalysis(track?.id);
+    if (track.size && track.size > MAX_PRELOAD_BYTES) return null;
+    this.analyzingIds.add(track.id);
+    try {
+      let arrBuf;
+      if (preloadedBlob) {
+        arrBuf = await preloadedBlob.arrayBuffer();
+      } else {
+        const url = this.playableUrlFor(track);
+        const res = await fetch(url);
+        if (!res.ok) return null;
+        arrBuf = await res.arrayBuffer();
+      }
+      const AC = window.OfflineAudioContext || window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      const decoder = this.ctx || new (window.AudioContext || window.webkitAudioContext)();
+      const decoded = await decoder.decodeAudioData(arrBuf.slice(0));
+      const ch0 = decoded.getChannelData(0);
+      let mono = ch0;
+      if (decoded.numberOfChannels > 1) {
+        const ch1 = decoded.getChannelData(1);
+        mono = new Float32Array(ch0.length);
+        for (let i = 0; i < ch0.length; i++) mono[i] = (ch0[i] + ch1[i]) * 0.5;
+      }
+      const info = analyzeAudioPCM(mono, decoded.sampleRate);
+      this.analysisCache.set(track.id, info);
+      while (this.analysisCache.size > MAX_ANALYSIS_CACHE) {
+        const oldest = this.analysisCache.keys().next().value;
+        this.analysisCache.delete(oldest);
+      }
+      // 若剛好是目前正在播且不在混音中的曲目，立即套用響度平衡與 LCD BPM 顯示
+      if (!this.mixing && this.currentTrack?.id === track.id) {
+        this.setDeckGain(this.activeIdx, info.gainNorm || 1);
+        this.cb.onAnalysisReady(track, info);
+      }
+      return info;
+    } catch {
+      return null;
+    } finally {
+      this.analyzingIds.delete(track.id);
+    }
   }
 
   // 解析實際播放來源（若背景已預載 Blob 則零延遲直接用記憶體 Blob）
@@ -410,13 +490,14 @@ class CrossfadeEngine {
     this.cb.onPreloadChange();
 
     let srcUrl = this.playableUrlFor(track);
+    let fetchedBlob = null;
     if (!track.isLocal && !this.blobCache.has(track.id) && (!track.size || track.size <= MAX_PRELOAD_BYTES)) {
       try {
         const res = await fetch(track.streamUrl, { signal: ac.signal });
         if (res.ok) {
-          const blob = await res.blob();
+          fetchedBlob = await res.blob();
           if (ac.signal.aborted) return;
-          const objUrl = URL.createObjectURL(blob);
+          const objUrl = URL.createObjectURL(fetchedBlob);
           this.blobCache.set(track.id, objUrl);
           // 釋放過舊快取避免記憶體膨脹
           while (this.blobCache.size > MAX_BLOB_CACHE) {
@@ -441,22 +522,26 @@ class CrossfadeEngine {
     }
     this.preloadStatus = 'ready';
     this.cb.onPreloadChange();
+    // 預載完成順手在背景算好下一首歌的 BPM、前奏空白點與響度平衡
+    this.analyzeTrack(track, fetchedBlob);
   }
 
-  // 立即播放某首歌（可指定是否用滑順自動混音接上）
-  async playTrack(track, { crossfade = false, durationSec = null } = {}) {
+  // 立即播放某首歌（支援 DJ 級變速不變調對拍混音、跳過前奏空白與響度平衡）
+  async playTrack(track, { crossfade = false, manual = false, durationSec = null } = {}) {
     if (!track) return;
     this.ensureGraph();
     this.silenceStart = 0;
 
     const canMix = crossfade && this.isPlaying && this.currentTrack && this.currentTrack.id !== track.id && !this.mixing;
-    const fadeDuration = Math.max(0.8, Math.min(12, durationSec ?? this.prefs.crossfadeSec));
+    const fromInfo = this.getAnalysis(this.currentTrack?.id);
+    const toInfo = this.getAnalysis(track.id);
 
     if (!canMix) {
       this.cancelMix();
       const oldSb = this.standByAudio;
       oldSb.pause();
       oldSb.currentTime = 0;
+      oldSb.playbackRate = 1;
       const idx = this.activeIdx;
       const a = this.decks[idx];
       this.deckTracks[idx] = track;
@@ -465,8 +550,11 @@ class CrossfadeEngine {
         a.src = url;
         a.load();
       }
-      a.currentTime = 0;
-      this.setDeckGain(idx, 1);
+      a.playbackRate = 1;
+      // 開啟跳過空白時，直接從有聲音的前奏點起播，不乾等空白
+      const startAt = this.prefs.trimSilence && toInfo?.introOffset ? toInfo.introOffset : 0;
+      a.currentTime = startAt;
+      this.setDeckGain(idx, toInfo?.gainNorm || 1);
       this.setDeckHighpass(idx, 10);
       this.setDeckGain(this.standByIdx, 0);
       this.setDeckHighpass(this.standByIdx, 10);
@@ -477,10 +565,13 @@ class CrossfadeEngine {
       }
       this.startLoop();
       this.cb.onTrackChanged(track);
+      // 背景補分析當前曲目（算完即可顯示 BPM、響度與最佳尾奏切出點）
+      this.analyzeTrack(track);
       return;
     }
 
-    // ---------- 執行雙軌無縫自動混音（Equal-Power 或 DJ 低音過渡） ----------
+    // ---------- 執行 DJ 級雙軌無縫對拍混音（Beatmatch + 等功率 + 低音平滑交換） ----------
+    this.cancelMix();
     this.mixing = true;
     this.mixProgress = 0;
     const fromIdx = this.activeIdx;
@@ -489,73 +580,113 @@ class CrossfadeEngine {
     const toAudio = this.decks[toIdx];
     const url = this.playableUrlFor(track);
 
+    const plan = computeBeatmatchPlan(fromInfo, toInfo, {
+      baseCrossfadeSec: durationSec ?? this.prefs.crossfadeSec,
+      currentTime: fromAudio.currentTime || 0,
+      manual,
+    });
+    // 若剩餘時間比計畫混音短，自動貼齊剩餘時間避免上一首突然斷掉
+    const remNow = Number.isFinite(fromAudio.duration) ? Math.max(0.8, fromAudio.duration - fromAudio.currentTime) : plan.fadeSec;
+    const fadeDuration = Math.max(1.0, Math.min(plan.fadeSec, remNow));
+    this.mixBeatmatched = plan.beatmatched;
+    this.mixBpm = plan.matchedBpm;
+
     this.deckTracks[toIdx] = track;
     if (toAudio.src !== url) {
       toAudio.src = url;
       toAudio.load();
     }
-    toAudio.currentTime = 0;
 
-    // 準備進入軌道初始狀態（單一調校好的無縫混音：先輕柔收住新歌低音，交接中點平滑交換）
-    this.setDeckGain(toIdx, 0.0001);
-    this.setDeckHighpass(toIdx, 320);
-    this.setDeckHighpass(fromIdx, 10);
-
-    try {
-      await toAudio.play();
-    } catch {
-      this.mixing = false;
-      return this.playTrack(track, { crossfade: false });
-    }
-
-    // 立即把主視角切到新歌，讓介面與歌詞無縫更新
-    this.activeIdx = toIdx;
-    this.cb.onTrackChanged(track);
-    this.cb.onMixState(true, 0);
-
-    const startMs = performance.now();
-    const totalMs = fadeDuration * 1000;
-
-    const step = (now) => {
+    const startTargetSec = this.prefs.trimSilence ? plan.toStartSec : 0;
+    const beginMixNow = async () => {
+      this.pendingBeatTimer = 0;
       if (!this.mixing) return;
-      const p = Math.min(1, (now - startMs) / totalMs);
-      this.mixProgress = p;
+      try { toAudio.currentTime = startTargetSec; } catch { /* 尚未載完時略過 */ }
+      toAudio.playbackRate = plan.beatmatched ? plan.startRate : 1;
 
-      // 等功率平滑曲線：避免交接正中央音量凹陷
-      const outGain = Math.cos(p * Math.PI * 0.5);
-      const inGain = Math.sin(p * Math.PI * 0.5);
-      this.setDeckGain(fromIdx, outGain);
-      this.setDeckGain(toIdx, inGain);
+      // 先輕柔收住新歌低音，交接中點平滑交換低音，鼓點完全不打架
+      this.setDeckGain(toIdx, 0.0001);
+      this.setDeckHighpass(toIdx, 320);
+      this.setDeckHighpass(fromIdx, 10);
 
-      // 過半時平滑交換兩首歌的低頻，鼓點完全不打架
-      if (p < 0.48) {
-        this.setDeckHighpass(fromIdx, 10 + p * 70);
-        this.setDeckHighpass(toIdx, 320 - p * 100);
-      } else {
-        const tail = (p - 0.48) / 0.52;
-        this.setDeckHighpass(fromIdx, 200 + tail * 440);
-        this.setDeckHighpass(toIdx, Math.max(10, 270 * Math.pow(1 - tail, 2.2)));
-      }
-
-      this.cb.onMixState(true, p);
-
-      if (p < 1 && !fromAudio.ended) {
-        this.mixTimer = requestAnimationFrame(step);
-      } else {
-        fromAudio.pause();
-        fromAudio.currentTime = 0;
-        this.setDeckGain(fromIdx, 0);
-        this.setDeckHighpass(fromIdx, 10);
-        this.setDeckGain(toIdx, 1);
-        this.setDeckHighpass(toIdx, 10);
+      try {
+        await toAudio.play();
+      } catch {
         this.mixing = false;
-        this.mixProgress = 0;
-        this.mixTimer = 0;
-        this.cb.onMixState(false, 0);
+        return this.playTrack(track, { crossfade: false });
       }
+
+      // 立即把主視角切到新歌，讓介面與歌詞無縫更新
+      this.activeIdx = toIdx;
+      this.cb.onTrackChanged(track);
+      this.cb.onMixState(true, 0);
+      this.analyzeTrack(track);
+
+      const startMs = performance.now();
+      const totalMs = fadeDuration * 1000;
+
+      const step = (now) => {
+        if (!this.mixing) return;
+        const p = Math.min(1, (now - startMs) / totalMs);
+        this.mixProgress = p;
+
+        // 等功率平滑曲線 ＋ 自動音量平衡（兩首歌不會忽大忽小）
+        const outGain = Math.cos(p * Math.PI * 0.5) * plan.fromGainNorm;
+        const inGain = Math.sin(p * Math.PI * 0.5) * plan.toGainNorm;
+        this.setDeckGain(fromIdx, outGain);
+        this.setDeckGain(toIdx, inGain);
+
+        // 對拍滑順回速：前半段鎖死對齊上一首節奏，後半段平滑滑回 1.00x 原速
+        if (plan.beatmatched) {
+          const glide = p < 0.35 ? 0 : (p - 0.35) / 0.65;
+          const eased = glide * glide * (3 - 2 * glide);
+          toAudio.playbackRate = plan.startRate + (1 - plan.startRate) * eased;
+        }
+
+        // 過半時平滑交換兩首歌的低頻，鼓點完全不打架
+        if (p < 0.48) {
+          this.setDeckHighpass(fromIdx, 10 + p * 70);
+          this.setDeckHighpass(toIdx, 320 - p * 100);
+        } else {
+          const tail = (p - 0.48) / 0.52;
+          this.setDeckHighpass(fromIdx, 200 + tail * 440);
+          this.setDeckHighpass(toIdx, Math.max(10, 270 * Math.pow(1 - tail, 2.2)));
+        }
+
+        this.cb.onMixState(true, p);
+
+        if (p < 1 && !fromAudio.ended) {
+          this.mixTimer = requestAnimationFrame(step);
+        } else {
+          fromAudio.pause();
+          fromAudio.currentTime = 0;
+          fromAudio.playbackRate = 1;
+          toAudio.playbackRate = 1;
+          this.setDeckGain(fromIdx, 0);
+          this.setDeckHighpass(fromIdx, 10);
+          this.setDeckGain(toIdx, plan.toGainNorm);
+          this.setDeckHighpass(toIdx, 10);
+          this.mixing = false;
+          this.mixBeatmatched = false;
+          this.mixBpm = 0;
+          this.mixProgress = 0;
+          this.mixTimer = 0;
+          this.cb.onMixState(false, 0);
+        }
+      };
+      this.mixTimer = requestAnimationFrame(step);
+      this.startLoop();
     };
-    this.mixTimer = requestAnimationFrame(step);
-    this.startLoop();
+
+    // 若對拍計算出距離下一個正拍還剩一點點（而且剩餘時間夠），等這幾百毫秒精準踩拍進歌！
+    const waitMs = plan.beatmatched && plan.waitForBeatSec > 0.025 && remNow > plan.waitForBeatSec + 1.4
+      ? Math.round(plan.waitForBeatSec * 1000)
+      : 0;
+    if (waitMs > 0) {
+      this.pendingBeatTimer = setTimeout(beginMixNow, waitMs);
+    } else {
+      await beginMixNow();
+    }
   }
 
   togglePlay() {
@@ -599,13 +730,18 @@ class CrossfadeEngine {
           this.cb.onRequestPreload();
         }
 
-        // 自動混音觸發檢查（單曲循環且開混音時也支援自己跟自己無縫循環！）
+        // 自動混音觸發檢查（整合音訊分析抓出的尾奏黃金切出點，徹底消除空拍冷場）
         if (this.prefs.crossfade && !this.mixing && dur > 8) {
           const cf = Math.min(this.prefs.crossfadeSec, dur * 0.42);
-          let shouldTrigger = rem <= cf && rem > 0.25;
+          const info = this.getAnalysis(this.currentTrack?.id);
+          // 黃金切出時刻：若開啟跳過結尾空白且分析出尾奏點，直接用尾奏點提早銜接，絕不乾等空白！
+          const smartOut = this.prefs.trimSilence && info?.outroStart
+            ? Math.min(dur - cf, Math.max(dur * 0.72, info.outroStart - Math.min(2, cf * 0.35)))
+            : dur - cf;
+          let shouldTrigger = cur >= smartOut && rem > 0.25;
 
-          // 智慧跳過結尾空白：播過 75% 且剩不到 cf + 12 秒，持續偵測極低音量
-          if (!shouldTrigger && this.prefs.trimSilence && cur > dur * 0.75 && rem <= cf + 12 && this.analyser && this.timeData) {
+          // 即時尾段靜音偵測當雙重保險（就算大檔跳過分析也不會冷場）
+          if (!shouldTrigger && this.prefs.trimSilence && cur > dur * 0.72 && rem <= cf + 14 && this.analyser && this.timeData) {
             this.analyser.getByteTimeDomainData(this.timeData);
             let sum = 0;
             for (let i = 0; i < this.timeData.length; i++) {
@@ -613,9 +749,9 @@ class CrossfadeEngine {
               sum += v * v;
             }
             const rms = Math.sqrt(sum / this.timeData.length);
-            if (rms < 0.012) {
+            if (rms < 0.015) {
               if (!this.silenceStart) this.silenceStart = now;
-              if (now - this.silenceStart > 900) shouldTrigger = true;
+              if (now - this.silenceStart > 750) shouldTrigger = true;
             } else {
               this.silenceStart = 0;
             }
@@ -655,6 +791,8 @@ class CrossfadeEngine {
     }
     for (const url of this.blobCache.values()) URL.revokeObjectURL(url);
     this.blobCache.clear();
+    this.analysisCache.clear();
+    this.analyzingIds.clear();
     this.deckTracks = [null, null];
     this.preloadedTrackId = '';
     this.preloadStatus = 'idle';
@@ -684,6 +822,7 @@ let searchQuery = '';
 let sortBy = 'default';    // 'default' | 'title' | 'artist' | 'recent'
 let rightTab = 'mix';      // 'mix' | 'queue' | 'lyrics'
 
+let sourceList = [];
 let queue = [];
 let queuePos = -1;
 let currentLyrics = [];
@@ -761,62 +900,87 @@ function rebuildFolders() {
     });
 }
 
-function getNextIndex(step = 1) {
-  if (!queue.length) return -1;
-  if (engine.prefs.repeat === 'one' && step === 0) return queuePos;
-  if (engine.prefs.shuffle && queue.length > 1) {
-    let pick = queuePos;
-    for (let k = 0; k < 6 && pick === queuePos; k++) {
-      pick = Math.floor(Math.random() * queue.length);
-    }
-    return pick;
+// 重新建構播放順序：開隨機時用「真隨機洗牌袋」（整輪不重複、防同歌手連莊、近期聽過往後排）
+function rebuildQueueOrder({ keepCurrent = true, reshuffleAll = false } = {}) {
+  if (!sourceList.length) {
+    queue = [];
+    queuePos = -1;
+    return;
   }
-  const next = queuePos + step;
-  if (next >= 0 && next < queue.length) return next;
-  if (engine.prefs.repeat === 'all') return (next + queue.length) % queue.length;
-  return -1;
+  const curId = keepCurrent ? (engine.currentTrack?.id || queue[queuePos]?.id || '') : '';
+  if (engine.prefs.shuffle) {
+    queue = buildSmartShuffleOrder(sourceList, {
+      currentId: reshuffleAll ? '' : curId,
+      recentIds: readRecentIds(),
+    });
+    queuePos = curId && !reshuffleAll ? Math.max(0, queue.findIndex((t) => t.id === curId)) : 0;
+  } else {
+    queue = [...sourceList];
+    queuePos = curId ? Math.max(0, queue.findIndex((t) => t.id === curId)) : 0;
+  }
+  // 佇列順序更新後，背景立即改預載新的下一首
+  const next = peekNextTrack();
+  if (next && engine.currentTrack && next.id !== engine.preloadedTrackId) {
+    engine.preloadNext(next);
+  }
 }
 
 function peekNextTrack() {
   if (!queue.length || queuePos < 0) return null;
   if (engine.prefs.repeat === 'one') return queue[queuePos];
-  if (engine.prefs.shuffle) {
-    // 預載時挑一首確定的下一首，避免隨機一直變動
-    if (!peekNextTrack.cached || peekNextTrack.from !== queuePos) {
-      const idx = getNextIndex(1);
-      peekNextTrack.from = queuePos;
-      peekNextTrack.cached = idx >= 0 ? idx : -1;
-    }
-    return peekNextTrack.cached >= 0 ? queue[peekNextTrack.cached] : null;
-  }
-  const idx = queuePos + 1 < queue.length ? queuePos + 1 : (engine.prefs.repeat === 'all' ? 0 : -1);
-  return idx >= 0 ? queue[idx] : null;
+  if (queuePos + 1 < queue.length) return queue[queuePos + 1];
+  if (engine.prefs.repeat === 'all') return queue[0];
+  return null;
 }
 
-async function playFromList(list, startIndex, { crossfade = false } = {}) {
+async function playFromList(list, startIndex, { crossfade = null, forceShuffle = false } = {}) {
   if (!list.length) return;
-  queue = [...list];
-  queuePos = Math.max(0, Math.min(list.length - 1, startIndex));
-  peekNextTrack.cached = -1;
-  await engine.playTrack(queue[queuePos], { crossfade });
+  sourceList = [...list];
+  if (forceShuffle) {
+    engine.updatePref({ shuffle: true });
+    queue = buildSmartShuffleOrder(sourceList, { recentIds: readRecentIds() });
+    queuePos = 0;
+  } else {
+    const picked = list[Math.max(0, Math.min(list.length - 1, startIndex))];
+    if (engine.prefs.shuffle) {
+      queue = buildSmartShuffleOrder(sourceList, { currentId: picked.id, recentIds: readRecentIds() });
+      queuePos = 0;
+    } else {
+      queue = [...sourceList];
+      queuePos = Math.max(0, Math.min(queue.length - 1, startIndex));
+    }
+  }
+  const doMix = crossfade ?? (engine.prefs.crossfade && engine.isPlaying);
+  await engine.playTrack(queue[queuePos], { crossfade: doMix, manual: true });
 }
 
 async function playNext({ auto = false, manualMix = false, durationSec = null } = {}) {
   if (!queue.length) return;
-  let nextIdx;
   if (auto && engine.prefs.repeat === 'one') {
-    nextIdx = queuePos;
-  } else if (engine.prefs.shuffle && peekNextTrack.from === queuePos && peekNextTrack.cached >= 0) {
-    nextIdx = peekNextTrack.cached;
-  } else {
-    nextIdx = getNextIndex(1);
+    await engine.playTrack(queue[queuePos], { crossfade: engine.prefs.crossfade, durationSec: durationSec ?? engine.prefs.crossfadeSec });
+    return;
   }
-  if (nextIdx < 0) return;
-  queuePos = nextIdx;
-  peekNextTrack.cached = -1;
+  if (queuePos + 1 < queue.length) {
+    queuePos++;
+  } else if (engine.prefs.repeat === 'all') {
+    // 隨機模式播完一整輪：自動重新洗出全新一輪，且避免剛結束那首馬上重播或同歌手連莊！
+    if (engine.prefs.shuffle && sourceList.length > 1) {
+      const lastId = queue[queuePos]?.id || '';
+      const lastArtist = (queue[queuePos]?.artist || '').toLowerCase();
+      const freshBag = buildSmartShuffleOrder(sourceList, { recentIds: [lastId, ...readRecentIds()] });
+      if (freshBag.length > 1 && (freshBag[0].id === lastId || (freshBag[0].artist || '').toLowerCase() === lastArtist)) {
+        const swapIdx = freshBag.findIndex((t, idx) => idx > 0 && t.id !== lastId && (t.artist || '').toLowerCase() !== lastArtist);
+        if (swapIdx > 0) [freshBag[0], freshBag[swapIdx]] = [freshBag[swapIdx], freshBag[0]];
+      }
+      queue = freshBag;
+    }
+    queuePos = 0;
+  } else {
+    return;
+  }
   const doMix = auto ? engine.prefs.crossfade : (manualMix || (engine.prefs.crossfade && engine.isPlaying));
-  const dur = durationSec ?? (manualMix ? Math.min(2.6, Math.max(1.6, engine.prefs.crossfadeSec)) : (auto ? engine.prefs.crossfadeSec : Math.min(2.2, engine.prefs.crossfadeSec)));
-  await engine.playTrack(queue[queuePos], { crossfade: doMix, durationSec: dur });
+  const dur = durationSec ?? (manualMix ? Math.min(2.8, Math.max(1.6, engine.prefs.crossfadeSec)) : (auto ? engine.prefs.crossfadeSec : Math.min(2.2, engine.prefs.crossfadeSec)));
+  await engine.playTrack(queue[queuePos], { crossfade: doMix, manual: !auto, durationSec: dur });
 }
 
 async function playPrev() {
@@ -827,8 +991,7 @@ async function playPrev() {
   }
   const prevIdx = queuePos - 1 >= 0 ? queuePos - 1 : (engine.prefs.repeat === 'all' ? queue.length - 1 : 0);
   queuePos = prevIdx;
-  peekNextTrack.cached = -1;
-  await engine.playTrack(queue[queuePos], { crossfade: false });
+  await engine.playTrack(queue[queuePos], { crossfade: engine.prefs.crossfade && engine.isPlaying, manual: true });
 }
 
 function toggleFavorite(trackId) {
@@ -1050,8 +1213,7 @@ function mountUI() {
   shufAllBtn.onclick = () => {
     const list = visibleTracks();
     if (!list.length) return;
-    engine.updatePref({ shuffle: true });
-    playFromList(list, Math.floor(Math.random() * list.length));
+    playFromList(list, 0, { forceShuffle: true });
     updateControlButtons();
   };
   tbActions.append(playAllBtn, shufAllBtn);
@@ -1155,7 +1317,7 @@ function mountUI() {
   btnShuffle.append(icon('ic-shuffle'));
   btnShuffle.onclick = () => {
     engine.updatePref({ shuffle: !engine.prefs.shuffle });
-    peekNextTrack.cached = -1;
+    rebuildQueueOrder({ keepCurrent: true });
     updateControlButtons();
     renderRightPanel();
   };
@@ -1528,8 +1690,8 @@ function renderTrackList() {
     const metaCell = el('span', 'mz-col-meta', t.duration ? fmtTime(t.duration) : fmtSize(t.size));
 
     row.append(numCell, thumb, mainInfo, albumCell, extCell, favBtn, metaCell);
-    row.onclick = () => playFromList(tracks, idx, { crossfade: false });
-    row.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); playFromList(tracks, idx, { crossfade: false }); } };
+    row.onclick = () => playFromList(tracks, idx);
+    row.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); playFromList(tracks, idx); } };
     table.append(row);
   });
 
@@ -1724,6 +1886,18 @@ function renderRightPanel() {
       return;
     }
     const nextTrack = peekNextTrack();
+    if (engine.prefs.shuffle && queue.length > 2) {
+      const qHead = el('div', 'mz-q-head');
+      qHead.append(el('span', 'mz-q-hint', `真隨機洗牌（剩 ${Math.max(0, queue.length - queuePos - 1)} 首不重複）`));
+      const reshuf = el('button', 'mz-q-reshuf', '重新洗牌');
+      reshuf.type = 'button';
+      reshuf.onclick = () => {
+        rebuildQueueOrder({ keepCurrent: true });
+        renderRightPanel();
+      };
+      qHead.append(reshuf);
+      ui.rBody.append(qHead);
+    }
     const list = el('div', 'mz-queue');
     queue.slice(Math.max(0, queuePos), queuePos + 30).forEach((t, offset) => {
       const realIdx = Math.max(0, queuePos) + offset;
@@ -1740,8 +1914,7 @@ function renderRightPanel() {
       if (tag) item.append(el('span', 'mz-q-tag' + (tag === '已預載' ? ' ready' : ''), tag));
       item.onclick = () => {
         queuePos = realIdx;
-        peekNextTrack.cached = -1;
-        engine.playTrack(queue[queuePos], { crossfade: false });
+        engine.playTrack(queue[queuePos], { crossfade: engine.prefs.crossfade && engine.isPlaying, manual: true });
       };
       list.append(item);
     });
@@ -1835,7 +2008,8 @@ function updateNowPlayingUI() {
     }
   }
 
-  ui.lcdDeck.textContent = engine.activeIdx === 0 ? 'DECK A' : 'DECK B';
+  const curInfo = engine.getAnalysis(t?.id);
+  ui.lcdDeck.textContent = (engine.activeIdx === 0 ? 'DECK A' : 'DECK B') + (curInfo?.bpm && curInfo.bpmConfidence >= 0.25 ? ` · ${Math.round(curInfo.bpm)} BPM` : '');
   updateMixLabel();
   updateControlButtons();
   updateMiniPlayer();
@@ -1844,7 +2018,10 @@ function updateNowPlayingUI() {
 function updateMixLabel(isMixing = engine.mixing, progress = engine.mixProgress) {
   if (!mounted) return;
   if (isMixing) {
-    ui.lcdMix.textContent = `MIXING ${Math.round(progress * 100)}%`;
+    const pct = Math.round(progress * 100);
+    ui.lcdMix.textContent = engine.mixBeatmatched && engine.mixBpm
+      ? `BEATMATCH ${pct}%`
+      : `MIXING ${pct}%`;
     ui.lcdMix.classList.add('hot');
   } else if (engine.prefs.crossfade) {
     ui.lcdMix.textContent = `AUTOMIX ${engine.prefs.crossfadeSec}s`;
@@ -1881,7 +2058,12 @@ function updateTimeUI() {
     ui.progRange.value = String(Math.round(pct * 1000));
   }
   if (engine.prefs.crossfade && dur > 8) {
-    const cfPct = Math.min(42, (engine.prefs.crossfadeSec / dur) * 100);
+    const info = engine.getAnalysis(engine.currentTrack?.id);
+    const cf = Math.min(engine.prefs.crossfadeSec, dur * 0.42);
+    const smartOut = engine.prefs.trimSilence && info?.outroStart
+      ? Math.min(dur - cf, Math.max(dur * 0.72, info.outroStart - Math.min(2, cf * 0.35)))
+      : dur - cf;
+    const cfPct = Math.min(45, Math.max(5, ((dur - smartOut) / dur) * 100));
     ui.progMixZone.style.width = cfPct + '%';
     ui.progMixZone.hidden = false;
   } else {
@@ -1939,11 +2121,19 @@ export function initMusic(opts = {}) {
   callbacks = { ...callbacks, ...opts };
   engine = new CrossfadeEngine({
     onTrackChanged: (track) => {
+      pushRecentId(track.id);
       updateMediaSession(track);
       loadLyricsFor(track);
       renderTrackList();
       renderRightPanel();
       updateNowPlayingUI();
+      // 換歌當下立刻背景預載下一首並提早算好 BPM，切歌零等待
+      const next = peekNextTrack();
+      if (next && next.id !== engine.preloadedTrackId) engine.preloadNext(next);
+    },
+    onAnalysisReady: () => {
+      updateNowPlayingUI();
+      updateTimeUI();
     },
     onPlayState: () => {
       renderTrackList();
@@ -1990,6 +2180,7 @@ export function setMusicUnlocked(isUnlocked) {
     cloudChangelog = [];
     localChangelog = [];
     folders = [];
+    sourceList = [];
     queue = [];
     queuePos = -1;
     currentLyrics = [];

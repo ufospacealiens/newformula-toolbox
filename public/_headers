@@ -36,3 +36,7 @@
 /music.js
   ! Cache-Control
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/music-engine.js
+  ! Cache-Control
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800

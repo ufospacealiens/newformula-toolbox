@@ -5,6 +5,7 @@ import { parseTools, readManifest, readReleases, mergeTool, compareVersions, for
 import { onRequestGet } from './functions/api/live.js';
 import { onRequest as privateApi } from './functions/api/private/[[path]].js';
 import { handleMusic, parseFilenameMeta, diffMusicLibrary, clearMusicCaches } from './lib/music-server.js';
+import { analyzeAudioPCM, computeBeatmatchPlan, buildSmartShuffleOrder } from './public/music-engine.js';
 
 const text = fs.readFileSync(new URL('./public/tools.txt', import.meta.url), 'utf8');
 const tools = parseTools(text);
@@ -450,6 +451,62 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
   // 第三次同步完全沒變動：不應多寫一筆紀錄
   const logRes3 = await (await mCall('library?refresh=1', mAuth, logEnv)).json();
   assert.equal(logRes3.changelog.length, 2);
+
+  // ---------- 極致混音演算法與真隨機洗牌測試（music-engine.js） ----------
+  // 1. 合成 120 BPM 帶 2.5 秒前奏空白、2.5 秒尾奏靜音的測試波形，驗證 Intro/Outro/BPM 偵測精準度
+  const synthBeatPCM = (bpm, durSec = 24, introSilence = 2.5, tailSilence = 2.5, amp = 0.6) => {
+    const sr = 11025;
+    const pcm = new Float32Array(Math.floor(sr * durSec));
+    const beatSec = 60 / bpm;
+    for (let i = 0; i < pcm.length; i++) {
+      const t = i / sr;
+      if (t < introSilence || t > durSec - tailSilence) continue;
+      const bpos = (t - introSilence) % beatSec;
+      const kick = bpos < 0.14 ? Math.sin(2 * Math.PI * (90 * Math.exp(-bpos * 18) + 45) * bpos) * Math.exp(-bpos * 14) : 0;
+      const pad = 0.25 * Math.sin(2 * Math.PI * 220 * t);
+      pcm[i] = (kick * 0.9 + pad) * amp;
+    }
+    return { pcm, sr };
+  };
+  const s120 = synthBeatPCM(120, 24, 2.5, 2.5, 0.7);
+  const info120 = analyzeAudioPCM(s120.pcm, s120.sr);
+  assert.ok(Math.abs(info120.bpm - 120) <= 2.5, `120 BPM 偵測偏差過大：${info120.bpm}`);
+  assert.ok(info120.introOffset >= 2.0 && info120.introOffset <= 2.6, `前奏空白跳過異常：${info120.introOffset}`);
+  assert.ok(info120.outroStart <= 22.0 && info120.outroStart >= 18.0, `尾奏切出點異常：${info120.outroStart}`);
+
+  const s126 = synthBeatPCM(126, 24, 1.8, 1.5, 0.3); // 較小聲、差 5% BPM
+  const info126 = analyzeAudioPCM(s126.pcm, s126.sr);
+  assert.ok(Math.abs(info126.bpm - 126) <= 2.5, `126 BPM 偵測偏差過大：${info126.bpm}`);
+  assert.ok(info126.gainNorm > info120.gainNorm, '響度平衡應提高小聲曲目的增益');
+
+  // 2. BPM 差在 ±10% 內（120 vs 126）應觸發 DJ 對拍鎖定；差太大（120 vs 85）則不硬拉速度
+  const planMatch = computeBeatmatchPlan(info120, info126, { baseCrossfadeSec: 6, currentTime: 18 });
+  assert.equal(planMatch.beatmatched, true);
+  assert.ok(planMatch.startRate > 0.9 && planMatch.startRate < 1.0, `對拍倍率異常：${planMatch.startRate}`);
+  assert.ok(planMatch.toStartSec >= 1.2, `應跳過下一首前奏空白：${planMatch.toStartSec}`);
+  const planFar = computeBeatmatchPlan({ bpm: 120, bpmConfidence: 0.9, gainNorm: 1 }, { bpm: 85, bpmConfidence: 0.9, introOffset: 0, gainNorm: 1 }, { baseCrossfadeSec: 6 });
+  assert.equal(planFar.beatmatched, false);
+  assert.equal(planFar.startRate, 1);
+
+  // 3. 真隨機洗牌袋：整輪零重複、防同歌手連莊、最近聽過的歌排到後半段
+  const pool = [];
+  for (let i = 0; i < 40; i++) {
+    pool.push({ id: 't' + i, artist: '歌手' + (i % 8), folder: '資料夾' + (i % 4), title: '歌' + i });
+  }
+  const recent = ['t0', 't1', 't2', 't3', 't4', 't5'];
+  const shuffled = buildSmartShuffleOrder(pool, { currentId: 't10', recentIds: recent });
+  assert.equal(shuffled.length, 40);
+  assert.equal(new Set(shuffled.map((x) => x.id)).size, 40); // 整輪零重複
+  assert.equal(shuffled[0].id, 't10'); // 當前播的歌固定首位
+  // 最近聽過的那 6 首應被排到後半段（不應擠在前 20 首）
+  const recentInFirstHalf = shuffled.slice(1, 20).filter((x) => recent.includes(x.id)).length;
+  assert.equal(recentInFirstHalf, 0);
+  // 防同歌手連莊（相鄰同歌手次數應為 0）
+  let sameArtistAdj = 0;
+  for (let i = 1; i < shuffled.length; i++) {
+    if (shuffled[i].artist === shuffled[i - 1].artist) sameArtistAdj++;
+  }
+  assert.equal(sameArtistAdj, 0);
 }
 
 globalThis.fetch = realFetch;

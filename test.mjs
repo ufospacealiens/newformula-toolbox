@@ -451,9 +451,7 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
   const t0 = Date.now() - 32 * 864e5;
   const mCallAt = (path, nowMs) => handleMusic(new Request('https://site.test/api/music/' + path, mAuth), logEnv, path.split('?')[0], nowMs);
   const logRes1 = await (await mCallAt('library?refresh=1', t0)).json();
-  assert.equal(logRes1.changelog.length, 1);
-  assert.equal(logRes1.changelog[0].type, 'init');
-  assert.equal(logRes1.changelog[0].addedCount, 2);
+  assert.equal(logRes1.changelog.length, 0); // 首次建立起點乾淨歸 0，不佔更新紀錄
   assert.equal(logRes1.tracks.every((t) => t.addedAt === 0 && t.newDaysLeft === 0), true); // 初始基準不算新歌
   // 模擬第二次同步：移除 201、新增 301、將 101 改名
   mockTree.metadata.contents = [
@@ -466,7 +464,7 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
     },
   ];
   const logRes2 = await (await mCallAt('library?refresh=1', t0 + 3600e3)).json();
-  assert.equal(logRes2.changelog.length, 2);
+  assert.equal(logRes2.changelog.length, 1);
   assert.deepEqual([logRes2.changelog[0].type, logRes2.changelog[0].addedCount, logRes2.changelog[0].removedCount, logRes2.changelog[0].changedCount], ['diff', 1, 1, 1]);
   const addedTrack = logRes2.tracks.find((t) => t.id === '301');
   const oldTrack = logRes2.tracks.find((t) => t.id === '101');
@@ -474,7 +472,7 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
   // 過 15 天後：新歌還剩 15 天
   const logRes15 = await (await mCallAt('library?refresh=1', t0 + 3600e3 + 15 * 864e5)).json();
   assert.equal(logRes15.tracks.find((t) => t.id === '301').newDaysLeft, 15);
-  assert.equal(logRes15.changelog.length, 2); // 無變動不重複寫紀錄
+  assert.equal(logRes15.changelog.length, 1); // 無變動不重複寫紀錄
   // 滿 30 天後：自動到期移出「最近新歌」（歌曲仍在歌單裡，newDaysLeft 歸 0）
   const logRes31 = await (await mCallAt('library?refresh=1', t0 + 3600e3 + 30 * 864e5)).json();
   assert.equal(logRes31.tracks.find((t) => t.id === '301').newDaysLeft, 0);

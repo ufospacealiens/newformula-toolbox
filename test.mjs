@@ -359,6 +359,7 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
     },
   };
   let linkCalls = 0;
+  let invalidRangeCalls = 0;
   globalThis.fetch = async (u, init = {}) => {
     const url = String(u);
     if (url.startsWith('https://api.pcloud.com/listfolder')) return new Response(JSON.stringify({ result: 2000, error: 'Wrong region' }));
@@ -371,6 +372,10 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
     }
     if (url === 'https://c88.pcloud.com/dl/101') {
       const range = init.headers?.Range || '';
+      if (range === 'bytes=123457-') {
+        invalidRangeCalls++;
+        return new Response(null, { status: 416, headers: { 'Content-Range': 'bytes */123456' } });
+      }
       if (range === 'bytes=0-3') {
         return new Response('fLaC', { status: 206, headers: { 'Content-Type': 'application/octet-stream', 'Content-Range': 'bytes 0-3/123456', 'Content-Length': '4' } });
       }
@@ -395,6 +400,9 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
   assert.deepEqual([r1.status, r1.headers.get('Content-Type'), r1.headers.get('Content-Range'), await r1.text()], [206, 'audio/flac', 'bytes 0-3/123456', 'fLaC']);
   const r2 = await mCall('stream/101', mAuth);
   assert.deepEqual([r2.status, await r2.text(), linkCalls], [200, 'fLaCFULL', 1]); // 第二次命中快取，沒有重複呼叫 getfilelink
+
+  const outsideRange = await mCall('stream/101', { headers: { ...mAuth.headers, Range: 'bytes=123457-' } });
+  assert.deepEqual([outsideRange.status, outsideRange.headers.get('Content-Range'), invalidRangeCalls], [416, 'bytes */123456', 1]);
 
   // 封面與歌詞代理（含分享連結模式的內嵌專輯封面 getpubthumb）
   const cov = await mCall('cover/f-103', mAuth);
@@ -442,9 +450,13 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
   // R2 寫入快照與異動紀錄：首次同步建立 init（舊歌不算 30 天新歌）、第二次新增的歌進 30 天新歌、滿 30 天自動到期移出
   clearMusicCaches();
   const r2Mem = new Map();
+  let failR2Put = '';
   const rwBucket = {
     get: async (k) => (r2Mem.has(k) ? { text: async () => r2Mem.get(k) } : null),
-    put: async (k, v) => { r2Mem.set(k, String(v)); },
+    put: async (k, v) => {
+      if (k === failR2Put) throw new Error('測試 R2 寫入失敗');
+      r2Mem.set(k, String(v));
+    },
     head: async () => null,
   };
   const logEnv = { ...mEnvBase, PRIVATE: rwBucket };
@@ -477,6 +489,45 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
   const logRes31 = await (await mCallAt('library?refresh=1', t0 + 3600e3 + 30 * 864e5)).json();
   assert.equal(logRes31.tracks.find((t) => t.id === '301').newDaysLeft, 0);
   assert.equal(logRes31.tracks.find((t) => t.id === '301').addedAt, 0);
+
+  const verifyAt = t0 + 31 * 864e5 + 7200e3;
+  const logKey = '_music/changelog.json';
+  const snapshotKey = '_music/snapshot.json';
+  const oldSnapshot = r2Mem.get(snapshotKey);
+  mockTree.metadata.contents.push({ fileid: 302, name: '同步中斷測試.mp3', isfolder: false, category: 3, size: 5000 });
+  failR2Put = logKey;
+  const failedLog = await (await mCallAt('library?refresh=1', verifyAt)).json();
+  assert.match(failedLog.warning, /未能儲存/);
+  assert.equal(failedLog.changelog.length, 1);
+  assert.equal(r2Mem.get(snapshotKey), oldSnapshot);
+
+  // 紀錄已寫入後，即使鏡像快照寫入失敗，下次仍從同一份已提交基準比對。
+  failR2Put = snapshotKey;
+  const recoveredLog = await (await mCallAt('library?refresh=1', verifyAt + 1000)).json();
+  assert.equal(recoveredLog.changelog.length, 2);
+  assert.equal(recoveredLog.changelog[0].added[0].id, '302');
+  assert.equal(r2Mem.get(snapshotKey), oldSnapshot);
+  failR2Put = '';
+  clearMusicCaches();
+  const noDuplicate = await (await mCallAt('library?refresh=1', verifyAt + 2000)).json();
+  assert.deepEqual(noDuplicate.changelog.map((entry) => entry.id), recoveredLog.changelog.map((entry) => entry.id));
+
+  clearMusicCaches();
+  try {
+    globalThis.fetch = async () => new Response(null, { status: 503 });
+    const offline = await mCallAt('library', verifyAt + 3000);
+    const stale = await offline.json();
+    assert.equal(offline.status, 200);
+    assert.equal(stale.stale, true);
+    assert.equal(stale.tracks.find((track) => track.id === '302').streamUrl, '/api/music/stream/302');
+    assert.equal(stale.changelog.length, 2);
+    assert.ok(stale.cachedAt < verifyAt + 3000);
+    globalThis.fetch = async () => new Response(null, { status: 403 });
+    assert.equal((await mCallAt('library', verifyAt + 4000)).status, 502);
+  } finally {
+    globalThis.fetch = savedFetch;
+    clearMusicCaches();
+  }
 
   // ---------- 極致混音演算法與真隨機洗牌測試（music-engine.js） ----------
   // 1. 合成 120 BPM 帶 2.5 秒前奏空白、2.5 秒尾奏靜音的測試波形，驗證 Intro/Outro/BPM 偵測精準度
@@ -536,4 +587,19 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
 }
 
 globalThis.fetch = realFetch;
+// 原有的下載檔發布工作只安裝 Node.js。所有本機測試仍須完整執行瀏覽器回歸。
+let runBrowserTests = true;
+if (process.env.GITHUB_ACTIONS === 'true' && process.env.GITHUB_WORKFLOW === '更新下載檔') {
+  try {
+    import.meta.resolve('playwright-core');
+  } catch (error) {
+    if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error;
+    runBrowserTests = false;
+    console.log('下載檔發布工作未安裝測試瀏覽器套件，本次只執行 Node 測試。');
+  }
+}
+if (runBrowserTests) {
+  const { default: testMusicBrowser } = await import('./test/music-browser.cjs');
+  await testMusicBrowser();
+}
 console.log('PASS 私人下載、清單解析、手動編輯錯誤、線上更新清單、GitHub 發布、版本比較、來源故障、遊戲帳號、第三格私人音樂區');

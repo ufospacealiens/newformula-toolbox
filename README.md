@@ -63,7 +63,8 @@
 - 有權限時，先讀私人儲存庫 `ufospacealiens/00-start-here`（所有專案的總覽和合作方式）。
 - 使用者用繁體中文溝通，非工程背景，請用白話說明。
 - 修改先開新分支給預覽網址看，使用者說「發布」才合併到 main。
-- 推送前執行 `node scripts/stamp.mjs` 和 `node test.mjs`，測試必須通過。
+- 第一次執行測試前先跑 `npm ci`。瀏覽器回歸使用本機 Chrome 或 Edge，也可用 `npx playwright-core install chromium` 安裝測試用 Chromium。
+- 推送前執行 `node scripts/stamp.mjs`、`node scripts/stamp.mjs --check` 和 `node test.mjs`，測試必須通過。
 - 速度：字型只帶用到的字（`public/fonts/`，文字大改時執行 `node scripts/build-fonts.mjs` 再 `stamp.mjs`）；新出現的字網頁會自動補。所有檔案一起下載，不要改回一個等一個，也不要在 `index.html` 加外部字型或外部程式。
 - 這個儲存庫是公開的：不可放金鑰、個人資料、交易紀錄、任何軟體的原始碼，也不可放私人軟體的名稱或檔案（測試會檢查）。
 - 外觀已定案：裝備欄、復古掌機配色、掌機工具箱標誌、思源黑體加像素編號、右上角螺帽球。要改外觀先問使用者。

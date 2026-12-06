@@ -6,7 +6,8 @@ import { createHash } from 'node:crypto';
 
 const PUB = new URL('../public/', import.meta.url), check = process.argv.includes('--check');
 const load = (f) => fs.readFileSync(new URL(f, PUB), 'utf8');
-const ver = (text) => createHash('sha256').update(text).digest('hex').slice(0, 8);
+// 維持既有 Windows 版代碼，並讓 LF 與 CRLF 的 checkout 算出同樣結果。
+const ver = (text) => createHash('sha256').update(text.replace(/\r?\n/g, '\r\n')).digest('hex').slice(0, 8);
 const stamp = (text, file, v) => text.replace(new RegExp(file.replaceAll('.', '\\.') + '(\\?v=[0-9a-f]+)?(?=["\'])', 'g'), file + '?v=' + v);
 
 let app = load('app.js'), html = load('index.html'), music = load('music.js');

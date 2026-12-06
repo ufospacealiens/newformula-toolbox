@@ -2,5 +2,10 @@
   "name": "newformula-toolbox",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node test.mjs" }
+  "scripts": {
+    "test": "node test.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.2"
+  }
 }

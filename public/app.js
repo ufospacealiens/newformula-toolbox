@@ -1,7 +1,7 @@
 import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=48ab43b2';
 import { ALL, HEAVY } from './font-chars.js?v=5789390d';
 import { initAccount, accountMode, passUrl } from './account.js?v=832a777f';
-import { initMusic, setMusicUnlocked, setMusicActive } from './music.js?v=cc22b807';
+import { initMusic, setMusicUnlocked, setMusicActive } from './music.js?v=34285b99';
 
 const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';
@@ -94,6 +94,7 @@ function drawRack() {
     const b = el('button', 'slot kind-' + kind.key);
     b.type = 'button';
     b.id = 'slot-' + t.id;
+    b.toggleAttribute('data-private-content', Boolean(t.private));
     b.setAttribute('aria-pressed', 'false');
     b.append(el('span', 'slot-no', pad(i + 1)), ballSvg('ball', t.colorValue, 'slot-ball'));
     const src = t.iconUrl || (t.icon ? 'icons/' + t.icon : '');
@@ -140,6 +141,7 @@ function showPanel() {
 }
 function fillPanel(t) {
   const panel = $('panel');
+  panel.toggleAttribute('data-private-content', Boolean(t.private));
   const src = t.iconUrl || (t.icon ? 'icons/' + t.icon : '');
   $('p-icon').hidden = !src;
   if (src) $('p-icon').src = src;
@@ -307,8 +309,11 @@ document.addEventListener('pointerup', (e) => {
 const asked = new Set();
 function loadMissingFonts() {
   const want = (text, have) => [...new Set(text)].filter((c) => c > '\u007f' && /\S/.test(c) && !have.includes(c));
-  const allItems = [...pub, ...priv, ...games];
-  const text = document.body.textContent + JSON.stringify(allItems), heads = allItems.map((t) => t.name).join('') + $('intro-title').textContent + ($('intro-games-title')?.textContent || '');
+  const allItems = [...pub, ...games];
+  const publicText = document.body.cloneNode(true);
+  publicText.querySelectorAll('#music-zone, #mini-player, #private-bar, [data-private-content]').forEach((node) => node.remove());
+  const text = publicText.textContent + JSON.stringify(allItems);
+  const heads = allItems.map((t) => t.name).join('') + $('intro-title').textContent + ($('intro-games-title')?.textContent || '');
   for (const [weights, chars] of [['400;500', want(text, ALL)], ['900', want(heads, HEAVY)]]) {
     const fresh = chars.filter((c) => !asked.has(weights + c)).slice(0, 400);
     if (!fresh.length) continue;
@@ -322,6 +327,7 @@ function loadMissingFonts() {
 
 // 私人下載：輸入密碼後，私人軟體接在公開工具後面。是否解鎖由伺服器的 Cookie 決定，這裡只記「上次有解鎖」，免得每個人都多問一次
 const FLAG = 'nf-private', dialog = $('unlock');
+let returnToMusic = false;
 function remembered() { try { return localStorage.getItem(FLAG) === '1'; } catch { return false; } }
 function remember(on) { try { if (on) localStorage.setItem(FLAG, '1'); else localStorage.removeItem(FLAG); } catch { /* 無痕模式 */ } }
 async function privateApi(path, body) {
@@ -402,6 +408,7 @@ function setPrivate(list, fromLink, { unlocked = false, music = false } = {}) {
   setMusicUnlocked(musicUnlocked);
   if (!pub.length) return;
   if (!musicUnlocked && mode === 'music') {
+    tools = [...pub, ...priv];
     switchMode('tools', { updateHash: true });
     loadMissingFonts();
     return;
@@ -439,7 +446,7 @@ function showDialog() {
   $('unlock-err').textContent = '';
   $('unlock-pw').value = '';
   $('unlock-ok').disabled = false;
-  dialog.showModal();
+  if (!dialog.open) dialog.showModal();
   if (!open) $('unlock-pw').focus();
 }
 $('lock').onclick = showDialog;
@@ -468,6 +475,8 @@ $('unlock-form').addEventListener('submit', async (e) => {
     remember(true);
     setPrivate(data.tools, false, { unlocked: data.unlocked ?? true, music: Boolean(data.music) });
     dialog.close();
+    if (returnToMusic && musicUnlocked) switchMode('music');
+    returnToMusic = false;
     if (!priv.length) { $('unlock-err').textContent = ''; }
     return;
   }
@@ -490,7 +499,15 @@ async function start() {
   initMusic({
     onCount: (n) => { if ($('cnt-music')) $('cnt-music').textContent = pad(n); },
     onOpenMusic: () => switchMode('music'),
-    onFontsNeeded: () => loadMissingFonts(),
+    onAuthExpired: () => {
+      returnToMusic = mode === 'music' || location.hash === '#music';
+      remember(false);
+      setPrivate([], false);
+      if (returnToMusic) {
+        showDialog();
+        $('unlock-err').textContent = '音樂區驗證已過期，請重新輸入密碼';
+      }
+    },
   });
   const releasesReady = getJson('releases.json'), liveReady = getJson('/api/live');
   const gamesReady = fetch('games.txt').then((r) => (r.ok ? r.text() : '')).catch(() => '');

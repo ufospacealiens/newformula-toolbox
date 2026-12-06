@@ -611,23 +611,27 @@ class CrossfadeEngine {
         const decoded = await ctx.decodeAudioData(arrBuf.slice(0));
         if (signal?.aborted) return null;
 
-        // 順手在同一份解碼資料上算 BPM、前奏空白、尾奏點與響度平衡（完全不多抓流量）
-        if (!this.analysisCache.has(track.id)) {
-          const ch0 = decoded.getChannelData(0);
-          let mono = ch0;
-          if (decoded.numberOfChannels > 1) {
-            const ch1 = decoded.getChannelData(1);
-            mono = new Float32Array(ch0.length);
-            for (let i = 0; i < ch0.length; i++) mono[i] = (ch0[i] + ch1[i]) * 0.5;
-          }
-          const info = analyzeAudioPCM(mono, decoded.sampleRate);
-          this.analysisCache.set(track.id, info);
-          while (this.analysisCache.size > MAX_ANALYSIS_CACHE) {
-            this.analysisCache.delete(this.analysisCache.keys().next().value);
-          }
-        }
         this.iosBuffers.set(track.id, decoded);
         this.pruneIosBuffers([track.id]);
+        // 不阻塞起播：解碼完立刻回傳 AudioBuffer 讓音樂馬上響，120ms 後再用左聲道零拷貝補算 BPM 與響度平衡
+        if (!this.analysisCache.has(track.id)) {
+          setTimeout(() => {
+            if (this.analysisCache.has(track.id)) return;
+            try {
+              const info = analyzeAudioPCM(decoded.getChannelData(0), decoded.sampleRate);
+              this.analysisCache.set(track.id, info);
+              while (this.analysisCache.size > MAX_ANALYSIS_CACHE) {
+                this.analysisCache.delete(this.analysisCache.keys().next().value);
+              }
+              if (this.iosActive?.track?.id === track.id && !this.mixing && this.iosCtx) {
+                this.iosActive.gainNorm = info.gainNorm || 1;
+                this.iosActive.gain.gain.setTargetAtTime(this.iosActive.gainNorm, this.iosCtx.currentTime, 0.05);
+                this.cb.onAnalysisReady(track, info);
+                this.rescheduleIosNext();
+              }
+            } catch { /* 略過 */ }
+          }, 120);
+        }
         return decoded;
       } catch {
         return null;
@@ -1203,7 +1207,7 @@ class CrossfadeEngine {
     return false;
   }
 
-  // 自動嘗試播放；若因快取 Blob 失效或連線瞬斷失敗，會自動換全新串流重試一次，無須 F5 重整
+  // 自動嘗試播放；若因快取 Blob 失效或 pCloud 瞬時限流失敗，會自動退避重試最多兩次（0.45s、1.2s），無須狂按播放鍵
   async playWithRecovery(idx, track, seq) {
     const a = this.decks[idx];
     const info = this.getAnalysis(track.id);
@@ -1214,31 +1218,34 @@ class CrossfadeEngine {
       if (seq !== this.playSeq || err?.name === 'AbortError') return 'aborted';
       if (err?.name === 'NotAllowedError') return 'not-allowed';
 
-      // 自動自癒重試：稍候 350ms 避開瞬時壅塞，清掉可能失效的 Blob 快取並以全新串流網址重載
       this.recoveringDeck = idx;
       try {
-        await new Promise((r) => setTimeout(r, 350));
-        if (seq !== this.playSeq) return 'aborted';
-        if (!track.isLocal) {
-          const oldBlob = this.blobCache.get(track.id);
-          if (oldBlob) this.blobCache.delete(track.id);
-          a.src = this.freshStreamUrl(track);
-          if (oldBlob && !this.isBlobInUse(oldBlob)) {
-            try { URL.revokeObjectURL(oldBlob); } catch { /* 略過 */ }
+        for (const delayMs of [450, 1200]) {
+          await new Promise((r) => setTimeout(r, delayMs));
+          if (seq !== this.playSeq) return 'aborted';
+          if (!track.isLocal) {
+            const oldBlob = this.blobCache.get(track.id);
+            if (oldBlob) this.blobCache.delete(track.id);
+            a.src = this.freshStreamUrl(track);
+            if (oldBlob && !this.isBlobInUse(oldBlob)) {
+              try { URL.revokeObjectURL(oldBlob); } catch { /* 略過 */ }
+            }
+          } else {
+            a.load();
           }
-        } else {
-          a.load();
+          a.playbackRate = 1;
+          this.setDeckGain(idx, info?.gainNorm || 1);
+          this.setDeckHighpass(idx, 10);
+          this.setDeckGain(1 - idx, 0);
+          this.setDeckHighpass(1 - idx, 10);
+          try {
+            await a.play();
+            return seq === this.playSeq ? 'ok' : 'aborted';
+          } catch (err2) {
+            if (seq !== this.playSeq || err2?.name === 'AbortError') return 'aborted';
+            if (err2?.name === 'NotAllowedError') return 'not-allowed';
+          }
         }
-        a.playbackRate = 1;
-        this.setDeckGain(idx, info?.gainNorm || 1);
-        this.setDeckHighpass(idx, 10);
-        this.setDeckGain(1 - idx, 0);
-        this.setDeckHighpass(1 - idx, 10);
-        await a.play();
-        return seq === this.playSeq ? 'ok' : 'aborted';
-      } catch (err2) {
-        if (seq !== this.playSeq || err2?.name === 'AbortError') return 'aborted';
-        if (err2?.name === 'NotAllowedError') return 'not-allowed';
         return 'failed';
       } finally {
         if (this.recoveringDeck === idx) this.recoveringDeck = -1;
@@ -1398,14 +1405,18 @@ class CrossfadeEngine {
 
       const outcome = await this.playWithRecovery(idx, track, seq);
       if (seq !== this.playSeq || outcome === 'aborted') return;
-      if (outcome === 'not-allowed') {
-        this.cb.onError('瀏覽器擋住了自動播放，請再按一次播放鍵');
-      } else if (outcome === 'failed') {
-        this.cb.onError('這首歌暫時無法播放，請檢查網路或換一首試試');
+      if (outcome !== 'ok') {
+        this.wantPlaying = false;
+        a.pause();
+        this.cb.onPlayState();
+        this.cb.onError(outcome === 'not-allowed'
+          ? '瀏覽器擋住了自動播放，請再按一次播放鍵'
+          : '這首歌暫時無法播放，請檢查網路或換一首試試');
+        return;
       }
       this.startLoop();
-      // 背景補分析當前曲目（算完即可顯示 BPM、響度與最佳尾奏切出點）
-      this.analyzeTrack(track);
+      // 延遲 2.2 秒再補分析當前曲目，把開頭頻寬優先讓給播放與下一首預載，跳預載更快
+      setTimeout(() => { if (this.currentTrack?.id === track.id) this.analyzeTrack(track); }, 2200);
       return;
     }
 
@@ -1593,12 +1604,15 @@ class CrossfadeEngine {
     const outcome = await this.playWithRecovery(idx, track, seq);
     if (seq !== this.playSeq || outcome === 'aborted') return false;
     if (outcome !== 'ok') {
+      this.wantPlaying = false;
+      a.pause();
+      this.cb.onPlayState();
       this.cb.onError('這首歌暫時無法播放，請再按一次播放鍵');
       return false;
     }
     this.startLoop();
-    this.analyzeTrack(track);
     this.cb.onRequestPreload();
+    setTimeout(() => { if (this.currentTrack?.id === track.id) this.analyzeTrack(track); }, 2200);
     return true;
   }
 

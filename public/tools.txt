@@ -50,15 +50,15 @@
 
 代號：typeless
 名稱：Typeless 跳過額度上限
-說明：二代進階版（v2.4.0）\n・自動關閉額度提示框\n・一鍵登出與快速切換帳號（信箱／Google／Apple）\n・自動偵測額滿並標記（每週一 15:00 重置）\n・開機啟動不限檔案位置（搬移改名皆有效）\n\n一代原版（v1.0.1）\n・自動關閉額度提示框
+說明：二代進階版（v2.4.1）\n・自動關閉額度提示框\n・一鍵登出與快速切換帳號（信箱／Google）\n・自動偵測額滿並標記（每週一 15:00 重置）\n・開機啟動不限檔案位置（搬移改名皆有效）\n\n一代原版（v1.0.1）\n・自動關閉額度提示框
 類型：下載
 系統：PC（Windows 電腦）
 顏色：青
 圖示：typeless-2.webp
-版本：2.4.0（附一代 1.0.1）
-大小：90112
+版本：2.4.1（附一代 1.0.1）
+大小：89600
 更新日期：2026-12-06
-網址：https://github.com/ufospacealiens/newformula-toolbox/releases/download/typeless-2.4.0/TypelessHelper-v2.4.0.exe
-主下載：下載二代進階版（v2.4.0）
+網址：https://github.com/ufospacealiens/newformula-toolbox/releases/download/typeless-2.4.1/TypelessHelper-v2.4.1.exe
+主下載：下載二代進階版（v2.4.1）
 附加網址：https://github.com/ufospacealiens/newformula-toolbox/releases/download/typeless-1.0.1/TypelessQuotaDismiss-v1.0.1.exe
 附加下載：下載一代原版（v1.0.1）

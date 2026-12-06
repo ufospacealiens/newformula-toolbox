@@ -336,6 +336,8 @@ function updateModeUI() {
   document.body.classList.toggle('has-music-tab', musicUnlocked);
   $('tab-tools')?.setAttribute('aria-selected', String(mode === 'tools'));
   $('tab-games')?.setAttribute('aria-selected', String(mode === 'games'));
+  const privateBar = $('private-bar');
+  if (privateBar) privateBar.hidden = !musicUnlocked;
   const tabMusic = $('tab-music');
   if (tabMusic) {
     tabMusic.hidden = !musicUnlocked;

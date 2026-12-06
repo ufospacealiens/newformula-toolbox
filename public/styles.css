@@ -105,6 +105,14 @@ span.ball svg { transform: none !important; }
 #tab-tools[aria-selected="true"] svg { color: var(--red); }
 #tab-games[aria-selected="true"] svg { color: #6B4FA3; }
 #tab-music[aria-selected="true"] svg { color: var(--music); }
+
+/* 頂部私人專區入口（位於標題右側，未解鎖時完全隱藏，日後可擴充更多個人專區） */
+.private-bar {
+  display: inline-flex; align-items: center; gap: 6px;
+  margin-right: auto; padding: 4px;
+  border: 2px solid var(--seam); border-radius: 12px; background: #DDD7C9;
+}
+.private-tab { min-height: 40px; padding: 6px 14px; font-size: 15px; }
 @media (hover: hover) { .mode-btn:not([aria-selected="true"]):hover { color: var(--ink); background: rgba(255, 253, 246, .45); } }
 .mode-btn:active { transform: translateY(2px); }
 
@@ -233,7 +241,6 @@ body:not(.is-games) #intro-games, body.is-games #intro { display: none !importan
   .num { font-size: 20px; }
   .mode-bar { margin-top: 16px; }
   .mode-switch { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
-  body.has-music-tab .mode-switch { grid-template-columns: repeat(3, 1fr); }
   .mode-btn { position: relative; justify-content: center; padding: 9px 8px; gap: 6px; font-size: 15px; white-space: nowrap; }
   .mode-new { position: absolute; top: -9px; right: -4px; }
   .bench { display: block; margin-top: 18px; }
@@ -736,10 +743,10 @@ body.is-music .bench, body.is-music .count { display: none; }
   .mz-dock-vol { justify-content: center; }
 }
 @media (max-width: 720px) {
-  /* 頂部 3 格分頁防三位數曲數擠爆 */
-  body.has-music-tab .mode-btn { padding: 8px 4px; gap: 4px; font-size: 13.5px; }
-  body.has-music-tab .mode-btn svg { width: 16px; height: 16px; }
-  body.has-music-tab .mode-cnt { padding: 1px 4px; font-size: 11px; }
+  /* 頂部私人專區於手機寬度自然換行在標題下方，下方公開兩格永遠維持寬敞 2 欄 */
+  .top { flex-wrap: wrap; row-gap: 10px; }
+  .private-bar { order: 3; width: 100%; margin-right: 0; padding: 4px; }
+  .private-tab { flex: 1; min-height: 38px; padding: 6px 10px; font-size: 14px; }
   body.is-music { padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
   body.mz-sheet-open { overflow: hidden; }
 

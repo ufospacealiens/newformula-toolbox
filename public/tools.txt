@@ -18,10 +18,10 @@
 系統：PC（Windows 電腦）
 顏色：橘紅
 圖示：game-time.webp
-版本：6.2.1
-大小：152374808
-更新日期：2026-11-23
-網址：https://pub-fc46c1fb6f2342efb11591e76d4cf7c2.r2.dev/releases/6.2.1/GameTimeSaveManager.exe
+版本：6.2.5
+大小：152470735
+更新日期：2026-12-01
+網址：https://pub-fc46c1fb6f2342efb11591e76d4cf7c2.r2.dev/releases/6.2.5/GameTimeSaveManager.exe
 版本來源：https://pub-fc46c1fb6f2342efb11591e76d4cf7c2.r2.dev/updates/latest.json
 
 代號：stock

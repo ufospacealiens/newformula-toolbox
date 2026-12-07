@@ -66,7 +66,7 @@ assert.deepEqual(onlyListed(r, []), {});
 assert.deepEqual(Object.keys(onlyListed(readReleases([rel('m3u8-1.1.0', 'a.exe'), rel('typeless-2.1.0', 'b.exe'), rel('secret-1.0.0', 'c.exe')]), tools)).sort(), ['m3u8']);
 assert.ok(compareVersions('1.10', '1.9') > 0 && compareVersions('2.0', '2.0.0') === 0);
 assert.equal(mergeTool(tools[0], undefined), tools[0]);
-assert.deepEqual([mergeTool(tools[0], r.tool).url, mergeTool(tools[0], { version: '9.9', size: null }).size], ['https://github.com/x/m.exe', 152374808]);
+assert.deepEqual([mergeTool(tools[0], r.tool).url, mergeTool(tools[0], { version: '9.9', size: null }).size], ['https://github.com/x/m.exe', 152470735]);
 assert.equal(formatSize(152374808), '145 MB');
 assert.equal(formatSize(89600), '88 KB');
 const typelessTool = tools.find((t) => t.id === 'typeless');

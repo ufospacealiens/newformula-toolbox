@@ -9,6 +9,8 @@ const phone = window.matchMedia('(max-width: 720px)');
 const MAX_BALLS = 8, MIN_SLOTS = 8, NEW_DAYS = 14;
 let tools = [], selected = -1, lastFocus = null; // selected 是 -1：沒有選工具，右邊顯示介紹
 let pub = [], priv = [], games = [], mode = 'tools'; // 公開工具、私人軟體、遊戲區、目前分區
+const listing = { tools: 'loading', games: 'loading' };
+let baseTools = [], releaseInfo = {}, liveInfo = {};
 let privateUnlocked = false, musicUnlocked = false; // 密碼解鎖狀態與隱藏音樂區權限
 
 // 標誌螢幕裡的像素扳手
@@ -89,6 +91,20 @@ function drawCount() {
 function drawRack() {
   const rack = $('rack');
   rack.replaceChildren();
+  if (mode !== 'music' && !tools.length && listing[mode] !== 'ready') {
+    const label = mode === 'games' ? '遊戲' : '工具';
+    const failed = listing[mode] === 'error';
+    const message = el('div', 'error', failed ? `${label}清單讀不到，請稍後重試。` : `正在讀取${label}清單…`);
+    message.setAttribute('role', 'status');
+    if (failed) {
+      const retry = el('button', '', '重新讀取');
+      retry.type = 'button';
+      retry.onclick = () => loadListing(mode);
+      message.append(el('br'), retry);
+    }
+    rack.append(message);
+    return;
+  }
   tools.forEach((t, i) => {
     const kind = kindOf(t);
     const b = el('button', 'slot kind-' + kind.key);
@@ -358,7 +374,7 @@ function updateModeUI() {
 function switchMode(next, { keepId = '', updateHash = true } = {}) {
   const target = next === 'music' && musicUnlocked
     ? 'music'
-    : next === 'games' && games.length
+    : next === 'games'
       ? 'games'
       : 'tools';
   closeSheet();
@@ -372,6 +388,7 @@ function switchMode(next, { keepId = '', updateHash = true } = {}) {
     return;
   }
   tools = mode === 'games' ? games : [...pub, ...priv];
+  $('panel').hidden = !tools.length && listing[mode] !== 'ready';
   selected = -1;
   updateModeUI();
   redraw(keepId);
@@ -406,7 +423,6 @@ function setPrivate(list, fromLink, { unlocked = false, music = false } = {}) {
   $('lock').classList.toggle('open', privateUnlocked);
   $('lock').querySelector('use').setAttribute('href', privateUnlocked ? '#k-unlock' : '#k-lock');
   setMusicUnlocked(musicUnlocked);
-  if (!pub.length) return;
   if (!musicUnlocked && mode === 'music') {
     tools = [...pub, ...priv];
     switchMode('tools', { updateHash: true });
@@ -422,6 +438,7 @@ function setPrivate(list, fromLink, { unlocked = false, music = false } = {}) {
   if ((mode === 'games' || mode === 'music') && !(fromLink && hitPriv)) { updateModeUI(); loadMissingFonts(); return; }
   if (fromLink && hitPriv) mode = 'tools';
   tools = [...pub, ...priv];
+  $('panel').hidden = !tools.length && listing.tools !== 'ready';
   updateModeUI();
   drawCount();
   drawRack();
@@ -485,7 +502,51 @@ $('unlock-form').addEventListener('submit', async (e) => {
 });
 
 async function getJson(path) {
-  try { const r = await fetch(path); return r.ok ? await r.json() : {}; } catch { return {}; }
+  try {
+    const response = await fetch(path, { signal: AbortSignal.timeout(10000) });
+    return response.ok ? await response.json() : {};
+  } catch { return {}; }
+}
+
+function applyToolMetadata() {
+  pub = baseTools.map((tool) => {
+    const entry = tool.file && !tool.url ? { ...tool, url: fileUrl(tool.file) } : tool;
+    return mergeTool(mergeTool(entry, releaseInfo[tool.release]), liveInfo[tool.id]);
+  });
+  if (mode === 'tools' && pub.length) {
+    tools = [...pub, ...priv];
+    showPanel();
+  }
+  loadMissingFonts();
+}
+
+async function loadListing(section) {
+  if (listing[section] === 'error') {
+    listing[section] = 'loading';
+    if (mode === section) drawRack();
+  }
+  try {
+    const response = await fetch(section + '.txt', { signal: AbortSignal.timeout(10000) });
+    if (!response.ok) throw new Error(String(response.status));
+    const items = parseTools(await response.text());
+    if (!items.length) throw new Error('empty');
+    listing[section] = 'ready';
+    if (section === 'games') games = items;
+    else {
+      baseTools = items;
+      applyToolMetadata();
+    }
+  } catch {
+    listing[section] = 'error';
+  }
+  const hash = location.hash.slice(1);
+  const isGameLink = section === 'games' && mode === 'tools' && selected < 0 && games.some((game) => game.id === hash);
+  if (mode === section || isGameLink) {
+    switchMode(section, { keepId: hash === section ? '' : hash, updateHash: false });
+  } else {
+    updateModeUI();
+  }
+  loadMissingFonts();
 }
 function redraw(keepId) {
   drawCount();
@@ -510,45 +571,19 @@ async function start() {
       }
     },
   });
-  const releasesReady = getJson('releases.json'), liveReady = getJson('/api/live');
-  const gamesReady = fetch('games.txt').then((r) => (r.ok ? r.text() : '')).catch(() => '');
-  let parsedTools = [];
-  try {
-    const res = await fetch('tools.txt');
-    if (!res.ok) throw new Error(String(res.status));
-    parsedTools = parseTools(await res.text());
-    if (!parsedTools.length) throw new Error('empty');
-  } catch {
-    const box = el('div', 'error', '工具清單讀不到，請檢查網路後再試一次。');
-    const retry = el('button', '', '重新讀取');
-    retry.onclick = start;
-    box.append(el('br'), retry);
-    $('rack').replaceChildren(box);
-    $('panel').hidden = true;
-    return;
-  }
-  $('panel').hidden = false;
-  const [releases, gamesText] = await Promise.all([releasesReady, gamesReady]);
-  games = parseTools(gamesText);
-  // 「檔案」放在私人空間、但已經公開的軟體，直接從那裡下載
-  pub = parsedTools.map((t) => mergeTool(t.file && !t.url ? { ...t, url: fileUrl(t.file) } : t, t.release && releases[t.release]));
   const hash = location.hash.slice(1);
-  const startInGames = games.length > 0 && (hash === 'games' || games.some((g) => g.id === hash));
-  switchMode(startInGames ? 'games' : 'tools', { keepId: hash === 'games' ? '' : hash, updateHash: false });
-  // 手機先在背後準備好說明牌和字型，第一次點開才不會卡
-  if (phone.matches) setTimeout(() => { if (selected < 0 && tools[0]) fillPanel(tools[0]); document.fonts?.load?.('500 16px "NF Mono"'); document.body.classList.add('sheet-warm'); }, 600);
-  loadMissingFonts();
+  switchMode(hash === 'games' ? 'games' : 'tools', { updateHash: false });
+  loadListing('games');
+  loadListing('tools');
+  getJson('releases.json').then((data) => { releaseInfo = data || {}; if (baseTools.length) applyToolMetadata(); });
+  getJson('/api/live').then((data) => { liveInfo = data || {}; if (baseTools.length) applyToolMetadata(); });
+  // 手機先載說明牌用的字型，第一次點開時可立即滑出。
+  if (phone.matches) setTimeout(() => {
+    if (selected < 0 && tools[0]) fillPanel(tools[0]);
+    document.fonts?.load?.('500 16px "NF Mono"');
+    document.body.classList.add('sheet-warm');
+  }, 600);
   if (remembered()) loadPrivate();
-  // 軟體自己的線上更新清單最後讀，讀到才更新畫面
-  const live = await liveReady;
-  if (Object.keys(live).length) {
-    pub = pub.map((t) => mergeTool(t, live[t.id]));
-    if (mode === 'tools') {
-      tools = [...pub, ...priv];
-      showPanel();
-    }
-    loadMissingFonts();
-  }
 }
 window.addEventListener('hashchange', () => {
   const h = location.hash.slice(1);

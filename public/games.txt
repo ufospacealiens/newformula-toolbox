@@ -16,8 +16,8 @@
 人數：2～8 人連線
 顏色：紫
 圖示：liar-dice-cup.webp
-版本：0.7.7
-更新日期：2026-12-06
+版本：0.7.8
+更新日期：2026-12-07
 網址：https://liar-dice.gametime-library-f5948618.workers.dev/
 
 代號：werewolf
@@ -28,8 +28,8 @@
 人數：6～12 人連線
 顏色：紫
 圖示：werewolf.webp
-版本：0.2.8
-更新日期：2026-12-06
+版本：0.2.9
+更新日期：2026-12-07
 網址：https://werewolf.gametime-library-f5948618.workers.dev/
 
 代號：chinese-chess
@@ -40,6 +40,6 @@
 人數：2 人連線
 顏色：紫
 圖示：chinese-chess.webp
-版本：0.1.8
-更新日期：2026-12-06
+版本：0.1.9
+更新日期：2026-12-07
 網址：https://chinese-chess.gametime-library-f5948618.workers.dev/

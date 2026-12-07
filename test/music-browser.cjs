@@ -30,9 +30,9 @@ function wav(duration) {
 }
 
 const tracks = [
-  ["a","焦點甲 龘麤驫","第一輯"], ["b","焦點乙","第一輯"], ["c","另外一首","另外一輯"],
-  ["d","第四首","另外一輯"],["e","第五首","另外一輯"], ["f","第六首","另外一輯"]
-].map(([id,title,folder],i)=>({id,name:title+".wav",title,artist:"測試歌手 "+(i%3),album:folder,folder,size:384044,duration:12,ext:"WAV",streamUrl:"/api/music/stream/"+id,lyricsUrl:id==="a"?"/api/music/lyrics/a":"",addedAt:Date.now()}));
+  ["a","焦點甲 龘麤驫","A 第一輯"], ["b","焦點乙","A 第一輯"], ["c","另外一首","B 另外一輯"],
+  ["d","第四首","B 另外一輯"],["e","第五首","B 另外一輯"], ["f","第六首","B 另外一輯"]
+].map(([id,title,folder],i)=>({id,name:title+".wav",title,artist:"測試歌手 "+(i%3),album:folder,folder,trackNo:i+1,size:384044,duration:12,ext:"WAV",streamUrl:"/api/music/stream/"+id,lyricsUrl:id==="a"?"/api/music/lyrics/a":"",addedAt:Date.now()}));
 
 async function fixture(browser, { options = {}, songs = tracks, start = [], overrides = {}, prefs, expiredStatus = false } = {}) {
   const ctx=await browser.newContext(options);
@@ -127,6 +127,18 @@ async function lock(page) {
 }
 
 const cases = [
+  ["從未排序的雲端資料還原曲序、歌名數字與資料夾順序", {
+    songs:[
+      { ...tracks[0], id:"ten", name:"歌10.wav", title:"歌10", trackNo:0, folder:"B" },
+      { ...tracks[1], id:"other", folder:"未分類" },
+      { ...tracks[2], id:"two", name:"歌2.wav", title:"歌2", trackNo:0, folder:"B" },
+      { ...tracks[1], id:"next", trackNo:2, folder:"A" },
+      { ...tracks[0], id:"first", trackNo:1, folder:"A" },
+    ],
+  }, async ({p}) => {
+    assert.deepEqual(await p.locator(".mz-row").evaluateAll(rows => rows.map(row => row.dataset.trackId)),
+      ["first","next","two","ten","other"]);
+  }],
   ["首次斷線可重試", {start:["abort"]}, async ({p}) => {
     assert.match(await p.locator(".mz-status").innerText(), /網路連線中斷/);
     await p.locator(".mz-st-actions button").click();

@@ -1904,8 +1904,8 @@ mobileMq.addEventListener('change', () => {
   if (!mobileMq.matches && mobileSheetOpen) setMobileSheet(false);
 });
 
-function fmtNowTw() {
-  const d = new Date(Date.now() + 8 * 3600e3);
+function fmtNowTw(now = Date.now()) {
+  const d = new Date(now + 8 * 3600e3);
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getUTCFullYear()}/${p(d.getUTCMonth() + 1)}/${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
 }
@@ -1936,6 +1936,22 @@ function allTracks() {
   return [...cloudTracks, ...localTracks];
 }
 
+const compareChinese = new Intl.Collator('zh-Hant').compare;
+const compareTrackTitle = new Intl.Collator('zh-Hant', { numeric: true }).compare;
+
+function compareFolders(a, b) {
+  if (a === b) return 0;
+  if (a === '未分類') return 1;
+  if (b === '未分類') return -1;
+  return compareChinese(a, b);
+}
+
+function compareCloudTracks(a, b) {
+  if (a.folder !== b.folder) return compareFolders(a.folder, b.folder);
+  if (a.trackNo && b.trackNo && a.trackNo !== b.trackNo) return a.trackNo - b.trackNo;
+  return compareTrackTitle(a.title, b.title);
+}
+
 function visibleTracks() {
   let list = allTracks();
   if (navView === 'recent') list = list.filter((t) => isRecentNewTrack(t));
@@ -1954,10 +1970,10 @@ function visibleTracks() {
   }
 
   if (navView === 'recent' && sortBy === 'default') {
-    return [...list].sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0) || a.title.localeCompare(b.title, 'zh-Hant'));
+    return [...list].sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0) || compareChinese(a.title, b.title));
   }
-  if (sortBy === 'title') return [...list].sort((a, b) => a.title.localeCompare(b.title, 'zh-Hant', { numeric: true }));
-  if (sortBy === 'artist') return [...list].sort((a, b) => a.artist.localeCompare(b.artist, 'zh-Hant') || a.title.localeCompare(b.title, 'zh-Hant'));
+  if (sortBy === 'title') return [...list].sort((a, b) => compareTrackTitle(a.title, b.title));
+  if (sortBy === 'artist') return [...list].sort((a, b) => compareChinese(a.artist, b.artist) || compareChinese(a.title, b.title));
   if (sortBy === 'recent') return [...list].sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0) || (b.modified || '').localeCompare(a.modified || ''));
   return list;
 }
@@ -1970,11 +1986,7 @@ function rebuildFolders() {
   }
   folders = [...map.entries()]
     .map(([name, count]) => ({ name, count }))
-    .sort((a, b) => {
-      if (a.name === '未分類') return 1;
-      if (b.name === '未分類') return -1;
-      return a.name.localeCompare(b.name, 'zh-Hant');
-    });
+    .sort((a, b) => compareFolders(a.name, b.name));
 }
 
 // 重新建構播放順序：開隨機時用「真隨機洗牌袋」（整輪不重複、防同歌手連莊、近期聽過往後排）
@@ -2341,20 +2353,24 @@ async function fetchCloudLibrary(refresh = false) {
       renderAll();
       return;
     }
+    const syncState = res.headers.get('X-Music-Sync-State');
+    const checkedAt = Number(res.headers.get('X-Music-Checked-At'));
+    const stale = syncState === 'failed' || Boolean(data.stale);
     cloudState = {
       configured: Boolean(data.configured),
       provider: data.provider || 'none',
       folderName: data.folderName || '/Music',
       region: data.region || 'auto',
       error: '',
-      stale: Boolean(data.stale),
-      notice: data.warning || (data.stale ? 'pCloud 暫時無法連線，目前顯示上次同步的歌單。' : ''),
+      stale,
+      notice: syncState === 'busy' ? '另一個分頁正在同步，先顯示上次的歌單。'
+        : data.warning || (stale ? '這次同步未完成，目前顯示上次成功的歌單。' : ''),
       loading: false,
-      lastSyncAt: data.lastSyncAt || '',
+      lastSyncAt: checkedAt > 0 ? fmtNowTw(checkedAt) : data.lastSyncAt || '',
     };
-    cloudTracks = Array.isArray(data.tracks) ? data.tracks : [];
+    cloudTracks = Array.isArray(data.tracks) ? data.tracks.sort(compareCloudTracks) : [];
     cloudChangelog = Array.isArray(data.changelog) ? data.changelog : [];
-    if (!data.stale) syncQueueWithLibrary();
+    if (!stale && syncState !== 'busy') syncQueueWithLibrary();
   } catch {
     if (libraryRequest !== request) return;
     cloudState.loading = false;
@@ -3021,7 +3037,7 @@ function renderStatusCard() {
     const sizeSum = cloudTracks.reduce((s, t) => s + (t.size || 0), 0);
     ui.statusCard.append(el('p', 'mz-st-msg', `資料夾：${cloudState.folderName} · ${cloudTracks.length} 首${sizeSum ? ' · ' + fmtSize(sizeSum) : ''}`));
   } else {
-    ui.statusCard.append(el('p', 'mz-st-msg', '等音樂傳到 pCloud 並設定憑證後，歌單就會自動同步進來。'));
+    ui.statusCard.append(el('p', 'mz-st-msg', '等音樂傳到 pCloud 並設定憑證後，按「重新同步」建立歌單。'));
   }
   if (cloudState.notice) ui.statusCard.append(el('p', 'mz-st-msg', cloudState.notice));
   if (cloudState.playError) {
@@ -3312,7 +3328,7 @@ function renderGroupCards(field) {
     g.count++;
     if (!g.cover && t.coverUrl) g.cover = t.coverUrl;
   }
-  const list = [...map.values()].sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
+  const list = [...map.values()].sort((a, b) => compareChinese(a.name, b.name));
   ui.listMeta.textContent = `共 ${list.length} 個項目`;
   ui.trackWrap.replaceChildren();
   if (!list.length) {

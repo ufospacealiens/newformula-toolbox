@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { parseTools, readManifest, readReleases, mergeTool, compareVersions, formatSize, onlyListed } from './public/tools-core.js';
 import { onRequestGet } from './functions/api/live.js';
 import { onRequest as privateApi } from './functions/api/private/[[path]].js';
+import { sha } from './lib/private-auth.js';
 import { handleMusic, parseFilenameMeta, diffMusicLibrary, clearMusicCaches } from './lib/music-server.js';
 import { analyzeAudioPCM, computeBeatmatchPlan, buildSmartShuffleOrder } from './public/music-engine.js';
 
@@ -303,7 +304,36 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
 // ---------- 第三格私人音樂區（密碼隱藏解鎖 ＋ pCloud 雲端通道） ----------
 {
   clearMusicCaches();
-  const mEnvBase = { ...env, PCLOUD_TOKEN: 'tok_demo_123', PCLOUD_FOLDER: '/Music' };
+  function catalogBucket(seed = {}) {
+    const data = new Map(Object.entries(seed).map(([key, value]) => [key, { text: JSON.stringify(value), etag: 'seed' }]));
+    const writes = [];
+    const parses = [];
+    let etagCount = 0;
+    return {
+      data, writes, parses, fail: () => false,
+      async get(key) {
+        const row = data.get(key);
+        if (!row) return null;
+        return {
+          etag: row.etag,
+          body: new Response(row.text).body,
+          text: async () => { parses.push(key); return row.text; },
+        };
+      },
+      async put(key, value, { onlyIf } = {}) {
+        const before = data.get(key);
+        if (onlyIf?.get?.('If-None-Match') === '*' && before) return null;
+        if (onlyIf?.etagMatches && before?.etag !== onlyIf.etagMatches) return null;
+        if (this.fail(key, value)) throw new Error('測試 R2 寫入失敗');
+        const etag = String(++etagCount);
+        data.set(key, { text: String(value), etag });
+        writes.push(key);
+        return { etag };
+      },
+      async delete(keys) { for (const key of keys) data.delete(key); },
+    };
+  }
+  const mEnvBase = { ...env, PRIVATE: catalogBucket(), PCLOUD_TOKEN: 'tok_demo_123', PCLOUD_FOLDER: '/Music' };
   const mCall = (path, init = {}, e = mEnvBase) => handleMusic(new Request('https://site.test/api/music/' + path, init), e, path.split('?')[0]);
 
   // 沒解鎖外人完全無法存取任何音樂端點
@@ -359,11 +389,15 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
     },
   };
   let linkCalls = 0;
+  let listCalls = 0;
   let invalidRangeCalls = 0;
   globalThis.fetch = async (u, init = {}) => {
     const url = String(u);
     if (url.startsWith('https://api.pcloud.com/listfolder')) return new Response(JSON.stringify({ result: 2000, error: 'Wrong region' }));
-    if (url.startsWith('https://eapi.pcloud.com/listfolder')) return new Response(JSON.stringify(mockTree));
+    if (url.startsWith('https://eapi.pcloud.com/listfolder')) {
+      listCalls++;
+      return new Response(JSON.stringify(mockTree));
+    }
     if (url.startsWith('https://eapi.pcloud.com/getfilelink')) {
       linkCalls++;
       const fid = new URL(url).searchParams.get('fileid');
@@ -386,7 +420,10 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
     return new Response('not found', { status: 404 });
   };
 
-  const libRes = await mCall('library', mAuth);
+  assert.equal((await mCall('library', mAuth)).status, 503); // 尚無快照，開頁不打 pCloud
+  assert.equal((await mCall('cover/t-201', mAuth)).status, 503);
+  assert.equal(listCalls, 0);
+  const libRes = await mCall('library?refresh=1', mAuth);
   assert.equal(libRes.status, 200);
   const lib = await libRes.json();
   assert.deepEqual([lib.configured, lib.region, lib.tracks.length, lib.folders.length], [true, 'eu', 2, 2]);
@@ -412,7 +449,7 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
 
   // 驗證 pcloud-public 模式抓 MP3 內嵌縮圖走 /getpubthumb 而非下載整首 MP3
   clearMusicCaches();
-  const pubCodeEnv = { ...env, PCLOUD_PUBLIC_CODE: 'pub_demo_code' };
+  const pubCodeEnv = { ...env, PRIVATE: mEnvBase.PRIVATE, PCLOUD_PUBLIC_CODE: 'pub_demo_code' };
   const savedFetch = globalThis.fetch;
   globalThis.fetch = async (u) => {
     const url = String(u);
@@ -420,7 +457,7 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
     if (url.startsWith('https://api.pcloud.com/getpubthumb')) return new Response('PUBTHUMBJPG', { status: 200, headers: { 'Content-Type': 'image/jpeg' } });
     return new Response('not found', { status: 404 });
   };
-  await mCall('library', mAuth, pubCodeEnv);
+  await mCall('library?refresh=1', mAuth, pubCodeEnv);
   const previousCaches = globalThis.caches;
   const coverCache = new Map();
   globalThis.caches = { default: {
@@ -449,6 +486,8 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
   assert.equal((await mCall('stream/999', mAuth)).status, 404);
   assert.equal((await mCall('stream/abc', mAuth)).status, 400);
   assert.equal((await mCall('cover/f-999', mAuth)).status, 404);
+  assert.equal((await mCall('lyrics/999', mAuth)).status, 404);
+  assert.equal(listCalls, 1); // 未知 ID 與冷啟動都不觸發整庫同步
 
   // 音樂庫備份異動比對（新增、移除、搬移資料夾、檔案更新）與 R2 快照紀錄
   const d = diffMusicLibrary(
@@ -467,22 +506,13 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
 
   // R2 寫入快照與異動紀錄：首次同步建立 init（舊歌不算 30 天新歌）、第二次新增的歌進 30 天新歌、滿 30 天自動到期移出
   clearMusicCaches();
-  const r2Mem = new Map();
-  let failR2Put = '';
-  const rwBucket = {
-    get: async (k) => (r2Mem.has(k) ? { text: async () => r2Mem.get(k) } : null),
-    put: async (k, v) => {
-      if (k === failR2Put) throw new Error('測試 R2 寫入失敗');
-      r2Mem.set(k, String(v));
-    },
-    head: async () => null,
-  };
+  const rwBucket = catalogBucket();
   const logEnv = { ...mEnvBase, PRIVATE: rwBucket };
   const t0 = Date.now() - 32 * 864e5;
   const mCallAt = (path, nowMs) => handleMusic(new Request('https://site.test/api/music/' + path, mAuth), logEnv, path.split('?')[0], nowMs);
   const logRes1 = await (await mCallAt('library?refresh=1', t0)).json();
   assert.equal(logRes1.changelog.length, 0); // 首次建立起點乾淨歸 0，不佔更新紀錄
-  assert.equal(logRes1.tracks.every((t) => t.addedAt === 0 && t.newDaysLeft === 0), true); // 初始基準不算新歌
+  assert.equal(logRes1.tracks.every((t) => t.addedAt === 0), true); // 初始基準不算新歌
   // 模擬第二次同步：移除 201、新增 301、將 101 改名
   mockTree.metadata.contents = [
     {
@@ -498,54 +528,108 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
   assert.deepEqual([logRes2.changelog[0].type, logRes2.changelog[0].addedCount, logRes2.changelog[0].removedCount, logRes2.changelog[0].changedCount], ['diff', 1, 1, 1]);
   const addedTrack = logRes2.tracks.find((t) => t.id === '301');
   const oldTrack = logRes2.tracks.find((t) => t.id === '101');
-  assert.deepEqual([addedTrack.newDaysLeft, oldTrack.newDaysLeft], [30, 0]);
-  // 過 15 天後：新歌還剩 15 天
-  const logRes15 = await (await mCallAt('library?refresh=1', t0 + 3600e3 + 15 * 864e5)).json();
-  assert.equal(logRes15.tracks.find((t) => t.id === '301').newDaysLeft, 15);
-  assert.equal(logRes15.changelog.length, 1); // 無變動不重複寫紀錄
-  // 滿 30 天後：自動到期移出「最近新歌」（歌曲仍在歌單裡，newDaysLeft 歸 0）
-  const logRes31 = await (await mCallAt('library?refresh=1', t0 + 3600e3 + 30 * 864e5)).json();
-  assert.equal(logRes31.tracks.find((t) => t.id === '301').newDaysLeft, 0);
-  assert.equal(logRes31.tracks.find((t) => t.id === '301').addedAt, 0);
+  assert.deepEqual([addedTrack.addedAt, oldTrack.addedAt], [t0 + 3600e3, 0]);
 
+  // 相同曲庫只更新檢查時間，零資料物件寫入。新歌有效期由前端依原始時間戳算。
+  const headKey = rwBucket.writes.find((key) => key.endsWith('/current.json'));
+  const generation = () => JSON.parse(rwBucket.data.get(headKey).text).current.version;
+  const stableGeneration = generation();
+  const dataWrites = rwBucket.writes.filter((key) => key !== headKey).length;
   const verifyAt = t0 + 31 * 864e5 + 7200e3;
-  const logKey = '_music/changelog.json';
-  const snapshotKey = '_music/snapshot.json';
-  const oldSnapshot = r2Mem.get(snapshotKey);
+  const unchanged = await mCallAt('library?refresh=1', verifyAt);
+  assert.equal(unchanged.headers.get('X-Music-Checked-At'), String(verifyAt));
+  assert.equal((await unchanged.json()).tracks.find((t) => t.id === '301').addedAt, addedTrack.addedAt);
+  assert.equal(generation(), stableGeneration);
+  assert.equal(rwBucket.writes.filter((key) => key !== headKey).length, dataWrites);
+
+  // 任何一個索引部件寫入失敗，舊歌單、更新紀錄、索引一起保留。
   mockTree.metadata.contents.push({ fileid: 302, name: '同步中斷測試.mp3', isfolder: false, category: 3, size: 5000 });
-  failR2Put = logKey;
-  const failedLog = await (await mCallAt('library?refresh=1', verifyAt)).json();
-  assert.match(failedLog.warning, /未能儲存/);
-  assert.equal(failedLog.changelog.length, 1);
-  assert.equal(r2Mem.get(snapshotKey), oldSnapshot);
+  rwBucket.fail = (key) => key.endsWith('/index-2.json');
+  const failed = await mCallAt('library?refresh=1', verifyAt + 1000);
+  assert.equal(failed.headers.get('X-Music-Sync-State'), 'failed');
+  assert.equal((await failed.json()).changelog.length, 1);
+  assert.equal(generation(), stableGeneration);
+  assert.equal((await mCallAt('stream/302', verifyAt + 1001)).status, 404);
 
-  // 紀錄已寫入後，即使鏡像快照寫入失敗，下次仍從同一份已提交基準比對。
-  failR2Put = snapshotKey;
-  const recoveredLog = await (await mCallAt('library?refresh=1', verifyAt + 1000)).json();
-  assert.equal(recoveredLog.changelog.length, 2);
-  assert.equal(recoveredLog.changelog[0].added[0].id, '302');
-  assert.equal(r2Mem.get(snapshotKey), oldSnapshot);
-  failR2Put = '';
-  clearMusicCaches();
-  const noDuplicate = await (await mCallAt('library?refresh=1', verifyAt + 2000)).json();
-  assert.deepEqual(noDuplicate.changelog.map((entry) => entry.id), recoveredLog.changelog.map((entry) => entry.id));
+  rwBucket.fail = () => false;
+  const recovered = await (await mCallAt('library?refresh=1', verifyAt + 2000)).json();
+  assert.equal(recovered.changelog.length, 2);
+  assert.equal(recovered.changelog[0].added[0].id, '302');
+  assert.notEqual(generation(), stableGeneration);
 
+  // 已發佈的整份 JSON 直接由 R2 串流。冷啟動與大量快取落空完全不呼叫 pCloud。
+  const fetchedBefore = listCalls;
+  const writesBefore = rwBucket.writes.length;
+  let upstreamCalls = 0;
   clearMusicCaches();
   try {
-    globalThis.fetch = async () => new Response(null, { status: 503 });
-    const offline = await mCallAt('library', verifyAt + 3000);
-    const stale = await offline.json();
-    assert.equal(offline.status, 200);
-    assert.equal(stale.stale, true);
-    assert.equal(stale.tracks.find((track) => track.id === '302').streamUrl, '/api/music/stream/302');
-    assert.equal(stale.changelog.length, 2);
-    assert.ok(stale.cachedAt < verifyAt + 3000);
-    globalThis.fetch = async () => new Response(null, { status: 403 });
-    assert.equal((await mCallAt('library', verifyAt + 4000)).status, 502);
+    globalThis.fetch = async () => { upstreamCalls++; return new Response(null, { status: 503 }); };
+    rwBucket.parses.length = 0;
+    const cold = await (await mCallAt('library', verifyAt + 3000)).json();
+    assert.equal(cold.tracks.find((track) => track.id === '302').streamUrl, '/api/music/stream/302');
+    assert.equal(cold.changelog.length, 2);
+    assert.deepEqual(rwBucket.parses, [headKey]);
+    const unavailable = await Promise.all(Array.from({ length: 72 }, (_, i) =>
+      mCallAt('cover/f-' + (i + 9000), verifyAt + 4000)
+    ));
+    assert.ok(unavailable.every((r) => r.status === 404));
+    assert.equal((await mCallAt('lyrics/9999', verifyAt + 4000)).status, 404);
+    assert.equal((await mCallAt('stream/9999', verifyAt + 4000)).status, 404);
+    assert.equal(upstreamCalls, 0);
+    assert.equal(listCalls, fetchedBefore);
+    assert.equal(rwBucket.writes.length, writesBefore);
+
+    // 內容仍在但結構被移除時，回明確的暫時失敗，禁止重新抓 pCloud。
+    const shardKey = headKey.replace('current.json', generation() + '/index-2.json');
+    const shard = rwBucket.data.get(shardKey);
+    rwBucket.data.delete(shardKey);
+    assert.equal((await mCallAt('stream/302', verifyAt + 4001)).status, 503);
+    rwBucket.data.set(shardKey, shard);
+    assert.equal(upstreamCalls, 0);
   } finally {
+    globalThis.fetch = savedFetch;
+  }
+
+  // 另一個執行個體已有同步工作時，用上一版回應，不能再向 pCloud 抓歌單。
+  let started;
+  let resume;
+  const inProgress = new Promise((resolve) => { started = resolve; });
+  const waiting = new Promise((resolve) => { resume = resolve; });
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes('/listfolder')) { started(); await waiting; }
+    return savedFetch(url, init);
+  };
+  const syncing = mCallAt('library?refresh=1', verifyAt + 5000);
+  try {
+    await inProgress;
+    const concurrent = await mCallAt('library?refresh=1', verifyAt + 5001);
+    assert.equal(concurrent.headers.get('X-Music-Sync-State'), 'busy');
+    assert.equal((await concurrent.json()).changelog.length, 2);
+    assert.equal(listCalls, fetchedBefore);
+  } finally {
+    resume();
+    assert.equal((await syncing).status, 200);
     globalThis.fetch = savedFetch;
     clearMusicCaches();
   }
+  assert.equal(listCalls, fetchedBefore + 1);
+
+  // 舊版備份可直接讀，並可在下一次明確同步時保留原更新紀錄並遷移。
+  const legacyKey = await sha('pcloud-token:tok_demo_123::/Music:');
+  const legacy = catalogBucket({
+    '_music/changelog.json': { entries: recovered.changelog, snapshot: { ...recovered, key: legacyKey } },
+    '_music/index-cache.json': { key: legacyKey, region: 'eu', audio: [['101', { id: '101', mime: 'audio/flac' }]] },
+  });
+  const legacyEnv = { ...mEnvBase, PRIVATE: legacy };
+  const legacyCalls = listCalls;
+  const oldRead = await (await mCall('library', mAuth, legacyEnv)).json();
+  assert.deepEqual(oldRead.changelog, recovered.changelog);
+  assert.equal((await mCall('stream/101', mAuth, legacyEnv)).status, 200);
+  assert.equal(listCalls, legacyCalls);
+  assert.equal(legacy.writes.length, 0);
+  const migrated = await (await mCall('library?refresh=1', mAuth, legacyEnv)).json();
+  assert.deepEqual(migrated.changelog, recovered.changelog);
+  assert.ok(legacy.writes.some((key) => key.includes('/catalog-v2/')));
 
   // ---------- 極致混音演算法與真隨機洗牌測試（music-engine.js） ----------
   // 1. 合成 120 BPM 帶 2.5 秒前奏空白、2.5 秒尾奏靜音的測試波形，驗證 Intro/Outro/BPM 偵測精準度

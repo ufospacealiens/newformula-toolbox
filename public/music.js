@@ -54,6 +54,14 @@ function buildEqualPowerCurve(isFadeIn, scale = 1, steps = 32) {
   return arr;
 }
 
+function scheduleParamRamp(param, values, start, duration) {
+  param.cancelScheduledValues(start);
+  param.setValueAtTime(values[0], start);
+  for (let i = 1; i < values.length; i++) {
+    param.linearRampToValueAtTime(values[i], start + duration * i / (values.length - 1));
+  }
+}
+
 function readStorage(key, fallback) {
   try {
     const raw = localStorage.getItem(key);
@@ -322,6 +330,8 @@ class CrossfadeEngine {
     this.mixBeatmatched = false;
     this.mixBpm = 0;
     this.mixTimer = 0;
+    this.mixEndTimer = 0;
+    this.finishDesktopMix = null;
     this.pendingBeatTimer = 0;
     this.mixProgress = 0;
     this.silenceStart = 0;
@@ -332,6 +342,8 @@ class CrossfadeEngine {
     this.restoredDuration = 0;
     this.playSeq = 0; // 每次切歌／播暫停遞增，避免快速連點造成舊 Promise 覆蓋新狀態
     this.recoveringDeck = -1;
+    this.authGeneration = 0;
+    this.authProbe = null;
     this.wantPlaying = false; // 僅在使用者真的按了播放時才顯示音軌錯誤，避免剛開網頁待命誤報紅字
 
     // iPhone「亮屏混音模式」專用純前端 Web Audio 引擎狀態（AudioBuffer + GainNode + 硬體時鐘排程）
@@ -359,9 +371,14 @@ class CrossfadeEngine {
 
     for (let i = 0; i < 2; i++) {
       this.decks[i].addEventListener('ended', () => {
+        if (!this.decks[i].ended) return;
+        this.finishDesktopMix?.();
         if (i === this.activeIdx && !this.mixing) {
           this.cb.onTrackEnded();
         }
+      });
+      this.decks[i].addEventListener('timeupdate', () => {
+        if (i === this.activeIdx && document.hidden) this.tryAutoCrossfade(performance.now());
       });
       this.decks[i].addEventListener('play', () => this.cb.onPlayState());
       this.decks[i].addEventListener('pause', () => this.cb.onPlayState());
@@ -382,11 +399,13 @@ class CrossfadeEngine {
       };
       this.decks[i].addEventListener('loadedmetadata', applyPendingSeek);
       this.decks[i].addEventListener('canplay', applyPendingSeek);
-      this.decks[i].addEventListener('error', () => {
-        if (i !== this.activeIdx) return;
-        if (this.recoveringDeck === i) return;
-        if (!this.wantPlaying) return;
+      this.decks[i].addEventListener('error', async () => {
+        if (i !== this.activeIdx || this.recoveringDeck === i || !this.wantPlaying) return;
         if (!this.decks[i].getAttribute('src')) return;
+        const seq = this.playSeq;
+        const track = this.deckTracks[i];
+        if (track && !track.isLocal && await this.checkStreamSession(seq)) return;
+        if (seq !== this.playSeq || i !== this.activeIdx || this.recoveringDeck === i) return;
         this.cb.onError('這首歌暫時無法播放，請檢查連線或試試下一首');
       });
     }
@@ -592,6 +611,30 @@ class CrossfadeEngine {
     }
   }
 
+  handleStreamStatus(status, generation, signal) {
+    if (status !== 401) return false;
+    if (generation === this.authGeneration && !signal?.aborted) this.cb.onAuthExpired();
+    return true;
+  }
+
+  async checkStreamSession(seq) {
+    const generation = this.authGeneration;
+    if (!this.authProbe) {
+      // 原生 audio 只會回報媒體錯誤，無法直接取得 HTTP 狀態。
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 2500);
+      const probe = fetch('/api/music/status', { cache: 'no-store', signal: controller.signal })
+        .then((response) => response.status, () => 0)
+        .finally(() => {
+          clearTimeout(timeout);
+          if (this.authProbe === probe) this.authProbe = null;
+        });
+      this.authProbe = probe;
+    }
+    const status = await this.authProbe;
+    return seq === this.playSeq && this.handleStreamStatus(status, generation);
+  }
+
   async decodeIosBuffer(track, signal = null) {
     if (!track) return null;
     const cached = this.iosBuffers.get(track.id);
@@ -603,21 +646,22 @@ class CrossfadeEngine {
     const ctx = this.ensureIosContext();
     if (!ctx) return null;
 
+    const generation = this.authGeneration;
     const job = (async () => {
       try {
         const res = await fetch(track.streamUrl, signal ? { signal } : undefined);
-        if (!res.ok) return null;
+        if (this.handleStreamStatus(res.status, generation, signal) || !res.ok) return null;
         const arrBuf = await res.arrayBuffer();
-        if (signal?.aborted) return null;
+        if (signal?.aborted || generation !== this.authGeneration) return null;
         const decoded = await ctx.decodeAudioData(arrBuf.slice(0));
-        if (signal?.aborted) return null;
+        if (signal?.aborted || generation !== this.authGeneration) return null;
 
         this.iosBuffers.set(track.id, decoded);
         this.pruneIosBuffers([track.id]);
         // 不阻塞起播：解碼完立刻回傳 AudioBuffer 讓音樂馬上響，120ms 後再用左聲道零拷貝補算 BPM 與響度平衡
         if (!this.analysisCache.has(track.id)) {
           setTimeout(() => {
-            if (this.analysisCache.has(track.id)) return;
+            if (generation !== this.authGeneration || this.analysisCache.has(track.id)) return;
             try {
               const info = analyzeAudioPCM(decoded.getChannelData(0), decoded.sampleRate);
               this.analysisCache.set(track.id, info);
@@ -637,7 +681,7 @@ class CrossfadeEngine {
       } catch {
         return null;
       } finally {
-        this.iosDecoding.delete(track.id);
+        if (this.iosDecoding.get(track.id) === job) this.iosDecoding.delete(track.id);
       }
     })();
 
@@ -1106,6 +1150,15 @@ class CrossfadeEngine {
       cancelAnimationFrame(this.mixTimer);
       this.mixTimer = 0;
     }
+    clearTimeout(this.mixEndTimer);
+    this.mixEndTimer = 0;
+    if (this.finishDesktopMix) {
+      this.finishDesktopMix = null;
+      this.setDeckGain(this.activeIdx, this.getAnalysis(this.currentTrack?.id)?.gainNorm || 1);
+      this.setDeckGain(this.standByIdx, 0);
+      this.setDeckHighpass(this.activeIdx, 10);
+      this.setDeckHighpass(this.standByIdx, 10);
+    }
     this.mixing = false;
     this.mixBeatmatched = false;
     this.mixBpm = 0;
@@ -1123,6 +1176,7 @@ class CrossfadeEngine {
     if (!track || this.analysisCache.has(track.id) || this.analyzingIds.has(track.id)) return this.getAnalysis(track?.id);
     if (track.size && track.size > MAX_PRELOAD_BYTES) return null;
     this.analyzingIds.add(track.id);
+    const generation = this.authGeneration;
     try {
       let arrBuf;
       if (preloadedBlob) {
@@ -1130,13 +1184,14 @@ class CrossfadeEngine {
       } else {
         const url = this.playableUrlFor(track);
         const res = await fetch(url);
-        if (!res.ok) return null;
+        if (this.handleStreamStatus(res.status, generation) || !res.ok) return null;
         arrBuf = await res.arrayBuffer();
       }
       const AC = window.OfflineAudioContext || window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
       const decoder = this.ctx || new (window.AudioContext || window.webkitAudioContext)();
       const decoded = await decoder.decodeAudioData(arrBuf.slice(0));
+      if (generation !== this.authGeneration) return null;
       const ch0 = decoded.getChannelData(0);
       let mono = ch0;
       if (decoded.numberOfChannels > 1) {
@@ -1159,7 +1214,7 @@ class CrossfadeEngine {
     } catch {
       return null;
     } finally {
-      this.analyzingIds.delete(track.id);
+      if (generation === this.authGeneration) this.analyzingIds.delete(track.id);
     }
   }
 
@@ -1223,6 +1278,7 @@ class CrossfadeEngine {
 
       this.recoveringDeck = idx;
       try {
+        if (!track.isLocal && await this.checkStreamSession(seq)) return 'aborted';
         for (const delayMs of [450, 1200]) {
           await new Promise((r) => setTimeout(r, delayMs));
           if (seq !== this.playSeq) return 'aborted';
@@ -1249,6 +1305,7 @@ class CrossfadeEngine {
             if (err2?.name === 'NotAllowedError') return 'not-allowed';
           }
         }
+        if (!track.isLocal && await this.checkStreamSession(seq)) return 'aborted';
         return 'failed';
       } finally {
         if (this.recoveringDeck === idx) this.recoveringDeck = -1;
@@ -1266,6 +1323,7 @@ class CrossfadeEngine {
   // 背景預載下一首歌到閒置軌道，消除雲端串流換歌延遲
   async preloadNext(track) {
     if (!track) {
+      this.preloadAbort?.abort();
       this.preloadedTrackId = '';
       this.preloadStatus = 'idle';
       this.cb.onPreloadChange();
@@ -1326,9 +1384,11 @@ class CrossfadeEngine {
 
     let srcUrl = this.playableUrlFor(track);
     let fetchedBlob = null;
+    const generation = this.authGeneration;
     if (!track.isLocal && !this.blobCache.has(track.id) && (!track.size || track.size <= MAX_PRELOAD_BYTES)) {
       try {
         const res = await fetch(track.streamUrl, { signal: ac.signal });
+        if (this.handleStreamStatus(res.status, generation, ac.signal)) return;
         if (res.ok) {
           fetchedBlob = await res.blob();
           if (ac.signal.aborted) return;
@@ -1401,7 +1461,7 @@ class CrossfadeEngine {
     this.pendingSeekSec = 0;
     this.restoredDuration = 0;
 
-    const canMix = !IS_IOS && crossfade && this.isPlaying && this.currentTrack && (allowSameTrack || this.currentTrack.id !== track.id) && !this.mixing;
+    const canMix = !IS_IOS && this.deckGains && crossfade && this.isPlaying && this.currentTrack && (allowSameTrack || this.currentTrack.id !== track.id) && !this.mixing;
     const fromInfo = this.getAnalysis(this.currentTrack?.id);
     const toInfo = this.getAnalysis(track.id);
 
@@ -1507,57 +1567,49 @@ class CrossfadeEngine {
       this.cb.onMixState(true, 0);
       this.analyzeTrack(track);
 
-      const startMs = performance.now();
-      const totalMs = fadeDuration * 1000;
+      const finish = () => {
+        if (seq !== this.playSeq || this.finishDesktopMix !== finish) return;
+        this.cancelMix();
+        fromAudio.pause();
+        try { fromAudio.currentTime = 0; } catch { /* 略過 */ }
+        this.setDeckGain(toIdx, plan.toGainNorm);
+        this.cb.onMixState(false, 0);
+      };
+      this.finishDesktopMix = finish;
 
-      const step = (now) => {
-        if (seq !== this.playSeq || !this.mixing) return;
-        const p = Math.min(1, (now - startMs) / totalMs);
+      // 音量和濾波用音訊時鐘排程。背景分頁暫停繪圖時，淡入仍會完成。
+      const start = this.ctx.currentTime;
+      const remaining = Number.isFinite(fromAudio.duration) ? fromAudio.duration - fromAudio.currentTime : fadeDuration;
+      const duration = Math.min(fadeDuration, remaining);
+      if (duration < 0.04 || fromAudio.ended) {
+        finish();
+        this.startLoop();
+        return;
+      }
+      scheduleParamRamp(this.deckGains[fromIdx].gain, buildEqualPowerCurve(false, plan.fromGainNorm), start, duration);
+      scheduleParamRamp(this.deckGains[toIdx].gain, buildEqualPowerCurve(true, plan.toGainNorm), start, duration);
+      const filterProgress = Array.from({ length: 32 }, (_, i) => i / 31);
+      const outFilterValues = filterProgress.map((p) => p < 0.48 ? 10 + p * 70 : 200 + (p - 0.48) / 0.52 * 440);
+      const inFilterValues = filterProgress.map((p) => p < 0.48 ? 320 - p * 100 : Math.max(10, 270 * ((1 - p) / 0.52) ** 2.2));
+      scheduleParamRamp(this.deckFilters[fromIdx].frequency, outFilterValues, start, duration);
+      scheduleParamRamp(this.deckFilters[toIdx].frequency, inFilterValues, start, duration);
+      this.mixEndTimer = setTimeout(finish, duration * 1000);
+
+      const step = () => {
+        if (seq !== this.playSeq || this.finishDesktopMix !== finish) return;
+        const p = Math.min(1, (this.ctx.currentTime - start) / duration);
+        if (p >= 1 || fromAudio.ended) {
+          finish();
+          return;
+        }
         this.mixProgress = p;
-
-        // 等功率平滑曲線 ＋ 自動音量平衡（兩首歌不會忽大忽小）
-        const outGain = Math.cos(p * Math.PI * 0.5) * plan.fromGainNorm;
-        const inGain = Math.sin(p * Math.PI * 0.5) * plan.toGainNorm;
-        this.setDeckGain(fromIdx, outGain);
-        this.setDeckGain(toIdx, inGain);
-
-        // 對拍滑順回速：前半段鎖死對齊上一首節奏，後半段平滑滑回 1.00x 原速
         if (plan.beatmatched) {
           const glide = p < 0.35 ? 0 : (p - 0.35) / 0.65;
           const eased = glide * glide * (3 - 2 * glide);
           toAudio.playbackRate = plan.startRate + (1 - plan.startRate) * eased;
         }
-
-        // 過半時平滑交換兩首歌的低頻，鼓點完全不打架
-        if (p < 0.48) {
-          this.setDeckHighpass(fromIdx, 10 + p * 70);
-          this.setDeckHighpass(toIdx, 320 - p * 100);
-        } else {
-          const tail = (p - 0.48) / 0.52;
-          this.setDeckHighpass(fromIdx, 200 + tail * 440);
-          this.setDeckHighpass(toIdx, Math.max(10, 270 * Math.pow(1 - tail, 2.2)));
-        }
-
         this.cb.onMixState(true, p);
-
-        if (p < 1 && !fromAudio.ended) {
-          this.mixTimer = requestAnimationFrame(step);
-        } else {
-          fromAudio.pause();
-          try { fromAudio.currentTime = 0; } catch { /* 略過 */ }
-          fromAudio.playbackRate = 1;
-          toAudio.playbackRate = 1;
-          this.setDeckGain(fromIdx, 0);
-          this.setDeckHighpass(fromIdx, 10);
-          this.setDeckGain(toIdx, plan.toGainNorm);
-          this.setDeckHighpass(toIdx, 10);
-          this.mixing = false;
-          this.mixBeatmatched = false;
-          this.mixBpm = 0;
-          this.mixProgress = 0;
-          this.mixTimer = 0;
-          this.cb.onMixState(false, 0);
-        }
+        this.mixTimer = requestAnimationFrame(step);
       };
       this.mixTimer = requestAnimationFrame(step);
       this.startLoop();
@@ -1672,6 +1724,33 @@ class CrossfadeEngine {
     this.cb.onSeeked?.();
   }
 
+  tryAutoCrossfade(now) {
+    const dur = this.activeAudio.duration;
+    const cur = this.activeAudio.currentTime;
+    if (IS_IOS || !this.deckGains || !this.isPlaying || !this.prefs.crossfade || this.mixing || !Number.isFinite(dur) || dur <= 8 || !this.cb.getNextTrack?.()) return;
+    const rem = dur - cur;
+    const cf = Math.min(this.prefs.crossfadeSec, dur * 0.42);
+    const info = this.getAnalysis(this.currentTrack?.id);
+    const smartOut = this.prefs.trimSilence && info?.outroStart
+      ? Math.min(dur - cf, Math.max(dur * 0.72, info.outroStart - Math.min(2, cf * 0.35)))
+      : dur - cf;
+    let shouldTrigger = cur >= smartOut && rem > 0.25;
+
+    // 即時尾段靜音偵測：未分析的曲目也能提早銜接。
+    if (!shouldTrigger && this.prefs.trimSilence && cur > dur * 0.72 && rem <= cf + 14 && this.analyser && this.timeData) {
+      this.analyser.getByteTimeDomainData(this.timeData);
+      let sum = 0;
+      for (const sample of this.timeData) sum += ((sample - 128) / 128) ** 2;
+      if (Math.sqrt(sum / this.timeData.length) < 0.015) {
+        if (!this.silenceStart) this.silenceStart = now;
+        shouldTrigger = now - this.silenceStart > 750;
+      } else {
+        this.silenceStart = 0;
+      }
+    }
+    if (shouldTrigger) this.cb.onAutoCrossfade(Math.min(cf, Math.max(1.2, rem)));
+  }
+
   // 主迴圈：更新進度、自動預載下一首、偵測自動混音時機與結尾靜音、驅動頻譜
   startLoop() {
     if (this.tickRaf) return;
@@ -1731,37 +1810,7 @@ class CrossfadeEngine {
           this.cb.onRequestPreload();
         }
 
-        // 自動混音觸發檢查（整合音訊分析抓出的尾奏黃金切出點，無下一首時不重複觸發）
-        if (!IS_IOS && this.prefs.crossfade && !this.mixing && dur > 8 && this.cb.getNextTrack?.()) {
-          const cf = Math.min(this.prefs.crossfadeSec, dur * 0.42);
-          const info = this.getAnalysis(this.currentTrack?.id);
-          // 黃金切出時刻：若開啟跳過結尾空白且分析出尾奏點，直接用尾奏點提早銜接，絕不乾等空白！
-          const smartOut = this.prefs.trimSilence && info?.outroStart
-            ? Math.min(dur - cf, Math.max(dur * 0.72, info.outroStart - Math.min(2, cf * 0.35)))
-            : dur - cf;
-          let shouldTrigger = cur >= smartOut && rem > 0.25;
-
-          // 即時尾段靜音偵測當雙重保險（就算大檔跳過分析也不會冷場）
-          if (!shouldTrigger && this.prefs.trimSilence && cur > dur * 0.72 && rem <= cf + 14 && this.analyser && this.timeData) {
-            this.analyser.getByteTimeDomainData(this.timeData);
-            let sum = 0;
-            for (let i = 0; i < this.timeData.length; i++) {
-              const v = (this.timeData[i] - 128) / 128;
-              sum += v * v;
-            }
-            const rms = Math.sqrt(sum / this.timeData.length);
-            if (rms < 0.015) {
-              if (!this.silenceStart) this.silenceStart = now;
-              if (now - this.silenceStart > 750) shouldTrigger = true;
-            } else {
-              this.silenceStart = 0;
-            }
-          }
-
-          if (shouldTrigger) {
-            this.cb.onAutoCrossfade(Math.min(cf, Math.max(1.2, rem)));
-          }
-        }
+        this.tryAutoCrossfade(now);
       }
 
       if (this.analyser && this.freqData) {
@@ -1780,6 +1829,8 @@ class CrossfadeEngine {
 
   stopAllAndClear() {
     ++this.playSeq;
+    ++this.authGeneration;
+    this.authProbe = null;
     this.wantPlaying = false;
     this.cancelMix();
     this.stopIosPlayback(true);
@@ -1939,10 +1990,10 @@ function rebuildQueueOrder({ keepCurrent = true, reshuffleAll = false } = {}) {
       currentId: reshuffleAll ? '' : curId,
       recentIds: readRecentIds(),
     });
-    queuePos = curId && !reshuffleAll ? Math.max(0, queue.findIndex((t) => t.id === curId)) : 0;
+    queuePos = curId && !reshuffleAll ? queue.findIndex((t) => t.id === curId) : 0;
   } else {
     queue = [...sourceList];
-    queuePos = curId ? Math.max(0, queue.findIndex((t) => t.id === curId)) : 0;
+    queuePos = curId ? queue.findIndex((t) => t.id === curId) : 0;
   }
   // 佇列順序更新後，背景立即改預載新的下一首（iPhone 混音模式同步重排硬體時鐘）
   const next = peekNextTrack();
@@ -1954,9 +2005,29 @@ function rebuildQueueOrder({ keepCurrent = true, reshuffleAll = false } = {}) {
   }
 }
 
+function currentTrackIsQueued() {
+  return Boolean(queue[queuePos] && queue[queuePos].id === engine.currentTrack?.id);
+}
+
+function syncQueueWithLibrary() {
+  if (!sourceList.length && !queue.length) return;
+  const previousNext = peekNextTrack()?.id;
+  const tracksById = new Map(allTracks().map((track) => [track.id, track]));
+  sourceList = sourceList.map((track) => tracksById.get(track.id)).filter(Boolean);
+  const previousPosition = queuePos;
+  queuePos = queue.slice(0, previousPosition + 1).filter((track) => tracksById.has(track.id)).length - 1;
+  queue = queue.map((track) => tracksById.get(track.id)).filter(Boolean);
+  const next = peekNextTrack();
+  if (next?.id !== previousNext) {
+    if (engine.useIosWebAudio) engine.cancelIosScheduled();
+    if (engine.isPlaying || engine.preloadedTrackId) engine.preloadNext(next);
+  }
+  saveResumeProgress(true);
+}
+
 function peekNextTrack() {
-  if (!queue.length || queuePos < 0) return null;
-  if (engine.prefs.repeat === 'one') return queue[queuePos];
+  if (!queue.length) return null;
+  if (engine.prefs.repeat === 'one' && currentTrackIsQueued()) return queue[queuePos];
   if (queuePos + 1 < queue.length) return queue[queuePos + 1];
   if (engine.prefs.repeat === 'all') return queue[0];
   return null;
@@ -1996,7 +2067,7 @@ async function playNext({ auto = false, manualMix = false, durationSec = null, s
       },
     });
   };
-  if (auto && engine.prefs.repeat === 'one' && !skipped.size) {
+  if (auto && engine.prefs.repeat === 'one' && !skipped.size && currentTrackIsQueued()) {
     await play(queue[queuePos], {
       crossfade: engine.prefs.crossfade,
       durationSec: durationSec ?? engine.prefs.crossfadeSec,
@@ -2033,7 +2104,8 @@ async function playPrev() {
     engine.seek(0);
     return;
   }
-  const prevIdx = queuePos - 1 >= 0 ? queuePos - 1 : (engine.prefs.repeat === 'all' ? queue.length - 1 : 0);
+  const previous = queuePos - (currentTrackIsQueued() ? 1 : 0);
+  const prevIdx = previous >= 0 ? previous : (engine.prefs.repeat === 'all' ? queue.length - 1 : 0);
   queuePos = prevIdx;
   await engine.playTrack(queue[queuePos], { crossfade: engine.prefs.crossfade && engine.isPlaying, manual: true });
 }
@@ -2282,6 +2354,7 @@ async function fetchCloudLibrary(refresh = false) {
     };
     cloudTracks = Array.isArray(data.tracks) ? data.tracks : [];
     cloudChangelog = Array.isArray(data.changelog) ? data.changelog : [];
+    if (!data.stale) syncQueueWithLibrary();
   } catch {
     if (libraryRequest !== request) return;
     cloudState.loading = false;
@@ -3378,11 +3451,14 @@ function renderRightPanel() {
       ui.rBody.append(qHead);
     }
     const list = el('div', 'mz-queue');
-    queue.slice(Math.max(0, queuePos), queuePos + 30).forEach((t, offset) => {
-      const realIdx = Math.max(0, queuePos) + offset;
-      const item = el('button', 'mz-q-item' + (realIdx === queuePos ? ' now' : ''));
+    const start = Math.max(0, queuePos + (currentTrackIsQueued() ? 0 : 1));
+    const first = start >= queue.length && nextTrack ? 0 : start;
+    queue.slice(first, first + 30).forEach((t, offset) => {
+      const realIdx = first + offset;
+      const isCurrent = t.id === engine.currentTrack?.id;
+      const item = el('button', 'mz-q-item' + (isCurrent ? ' now' : ''));
       item.type = 'button';
-      const tag = realIdx === queuePos
+      const tag = isCurrent
         ? '播放中'
         : nextTrack && t.id === nextTrack.id && engine.preloadedTrackId === t.id && engine.preloadStatus === 'ready'
           ? '已預載'
@@ -3626,6 +3702,10 @@ export function initMusic(opts = {}) {
   let wasPlaying = false;
   engine = new CrossfadeEngine({
     onTrackChanged: (track) => {
+      if (queue[queuePos]?.id !== track.id) {
+        const index = queue.findIndex((entry) => entry.id === track.id);
+        if (index >= 0) queuePos = index;
+      }
       if (cloudState.playError) {
         cloudState.playError = '';
         renderStatusCard();
@@ -3703,6 +3783,11 @@ export function initMusic(opts = {}) {
     onIosAutoPromoted: (track) => handleIosAutoPromoted(track),
     onIosModeChanged: () => syncIosModeUI(),
     onSpectrum: (data, playing) => drawSpectrum(data, playing),
+    onAuthExpired: () => {
+      if (!unlocked) return;
+      saveResumeProgress(true);
+      callbacks.onAuthExpired();
+    },
     onError: (msg) => {
       cloudState.playError = msg;
       renderStatusCard();

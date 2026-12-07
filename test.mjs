@@ -421,8 +421,26 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
     return new Response('not found', { status: 404 });
   };
   await mCall('library', mAuth, pubCodeEnv);
-  const pubThumb = await mCall('cover/t-201', mAuth, pubCodeEnv);
-  assert.deepEqual([pubThumb.status, pubThumb.headers.get('Content-Type'), await pubThumb.text()], [200, 'image/jpeg', 'PUBTHUMBJPG']);
+  const previousCaches = globalThis.caches;
+  const coverCache = new Map();
+  globalThis.caches = { default: {
+    match: async (request) => coverCache.get(request.url)?.clone(),
+    put: async (request, response) => { coverCache.set(request.url, response); },
+  } };
+  try {
+    const pubThumb = await mCall('cover/t-201', mAuth, pubCodeEnv);
+    assert.deepEqual([pubThumb.status, pubThumb.headers.get('Content-Type'), await pubThumb.text()], [200, 'image/jpeg', 'PUBTHUMBJPG']);
+    const fromEdge = await mCall('cover/t-201', mAuth, pubCodeEnv);
+    const browserPolicy = 'private, max-age=604800, immutable';
+    assert.equal(pubThumb.headers.get('Cache-Control'), browserPolicy);
+    assert.equal(fromEdge.headers.get('Cache-Control'), browserPolicy);
+    assert.equal(await fromEdge.text(), 'PUBTHUMBJPG');
+    assert.equal(coverCache.size, 1);
+    assert.match([...coverCache.values()][0].headers.get('Cache-Control'), /^public/);
+  } finally {
+    if (previousCaches === undefined) delete globalThis.caches;
+    else globalThis.caches = previousCaches;
+  }
   globalThis.fetch = savedFetch;
   clearMusicCaches();
   await mCall('library', mAuth);

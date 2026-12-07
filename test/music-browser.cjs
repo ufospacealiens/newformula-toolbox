@@ -34,7 +34,7 @@ const tracks = [
   ["d","第四首","另外一輯"],["e","第五首","另外一輯"], ["f","第六首","另外一輯"]
 ].map(([id,title,folder],i)=>({id,name:title+".wav",title,artist:"測試歌手 "+(i%3),album:folder,folder,size:384044,duration:12,ext:"WAV",streamUrl:"/api/music/stream/"+id,lyricsUrl:id==="a"?"/api/music/lyrics/a":"",addedAt:Date.now()}));
 
-async function fixture(browser, { options = {}, songs = tracks, start = [], overrides = {}, prefs } = {}) {
+async function fixture(browser, { options = {}, songs = tracks, start = [], overrides = {}, prefs, expiredStatus = false } = {}) {
   const ctx=await browser.newContext(options);
   const media=[];
   const fonts=[];
@@ -52,17 +52,19 @@ async function fixture(browser, { options = {}, songs = tracks, start = [], over
     const ok = { status:200, json:{tools:[privateTool],unlocked:true,music:true} };
     if(urlPath==="/api/private/login"||urlPath==="/api/private/list") return route.fulfill(ok);
     if(urlPath==="/api/private/logout") return route.fulfill({status:200,json:{}});
+    if (urlPath === "/api/music/status") return route.fulfill({status:expiredStatus ? 401 : 200, json:{}});
     if(urlPath==="/api/music/library"){
       const reply=libraryReplies.shift();
       if(reply==="abort") return route.abort("internetdisconnected");
       if(reply==="502") return route.fulfill({status:502,body:"Bad Gateway"});
       if(reply==="401") return route.fulfill({status:401,json:{error:"locked"}});
-      return route.fulfill({status:200,json:{configured:true,region:"au",provider:"pcloud",tracks:songs}});
+      return route.fulfill({status:200,json:{configured:true,region:"au",provider:"pcloud",tracks:Array.isArray(reply) ? reply : songs}});
     }
     if(urlPath==="/api/music/lyrics/a") return route.fulfill({status:200,contentType:"text/plain; charset=utf-8",body:"[00:00.00]測試歌詞甲\n[00:05.00]第二行"});
     if(urlPath.startsWith("/api/music/stream/")){
       const id=urlPath.split("/").at(-1);
       const cfg=overrides[id]||{};
+      if (cfg.delay) await new Promise(resolve => setTimeout(resolve, cfg.delay));
       const headers=route.request().headers();
       media.push({id,kind:route.request().resourceType(),range:headers.range||"",status:cfg.status||200});
       if(cfg.status) return route.fulfill({status:cfg.status,body:"fixture stream unavailable"});
@@ -147,6 +149,98 @@ const cases = [
     await p.locator("#unlock-pw").fill("local-fixture");
     await p.locator("#unlock-ok").click();
     await row(p,"a").waitFor();
+  }],
+  ["預載遇到串流 401 時停止跳歌並開啟解鎖", {
+    songs:tracks.slice(0,4), prefs:{crossfade:false}, overrides:{b:{status:401,delay:450},c:{status:401}},
+  }, async ({p,media}) => {
+    await row(p,"a").click();
+    await waitForPlaying(p,"a");
+    await p.locator("#unlock-pw").waitFor();
+    assert.match(await p.locator("#unlock-err").textContent(), /已過期/);
+    assert.equal(await p.locator("#music-zone").isVisible(), false);
+    assert.deepEqual(media.filter(r => r.status===401).map(r => r.id), ["b"]);
+  }],
+  ["原生 audio 串流失敗時確認驗證已過期", {
+    options:devices["iPhone 13"], expiredStatus:true, overrides:{a:{status:401}},
+  }, async ({p}) => {
+    await row(p,"a").tap();
+    await p.locator("#unlock-pw").waitFor();
+    assert.match(await p.locator("#unlock-err").textContent(), /已過期/);
+  }],
+  ["同步會清掉待播中已移除的歌曲", {
+    songs:tracks.slice(0,3), start:["ok",[tracks[0],tracks[2]]], prefs:{crossfade:false},
+  }, async ({p}) => {
+    await row(p,"a").click();
+    await waitForPlaying(p,"a");
+    await p.locator(".mz-rtab-queue").click();
+    assert.equal(await p.locator(".mz-q-item").count(),3);
+    await p.locator(".mz-st-actions button").click();
+    await row(p,"b").waitFor({state:"detached"});
+    assert.deepEqual(await p.locator(".mz-q-title").allTextContents(),[tracks[0].title,tracks[2].title]);
+    await p.locator(".mz-dock button[title^='下一首']").click();
+    await waitForPlaying(p,"c");
+  }],
+  ["同步移除當前曲目後會播完，單曲循環也能繼續", {
+    songs:tracks.slice(0,3), start:["ok",tracks.slice(1,3)],
+    prefs:{repeat:"one",crossfade:false}, overrides:{a:{duration:4}},
+  }, async ({p}) => {
+    await row(p,"a").click();
+    await waitForPlaying(p,"a");
+    await p.locator(".mz-st-actions button").click();
+    await row(p,"a").waitFor({state:"detached"});
+    assert.equal(await p.locator(".mz-now-title").textContent(),tracks[0].title);
+    await waitForPlaying(p,"b");
+  }],
+  ["桌面混音暫停畫面更新時仍會完成淡入", {
+    songs:tracks.slice(0,3), prefs:{crossfade:false}, overrides:{a:{duration:4.5}},
+  }, async ({p}) => {
+    await p.evaluate(() => {
+      const createGain = AudioContext.prototype.createGain;
+      const gains = [];
+      AudioContext.prototype.createGain = function () {
+        const node = createGain.call(this);
+        gains.push(node.gain);
+        return node;
+      };
+      const requestFrame = window.requestAnimationFrame.bind(window);
+      let suspendUpdates = false;
+      document.querySelector('button[title="立刻混音切到下一首"]')
+        .addEventListener("click", () => { suspendUpdates = true; }, {capture:true,once:true});
+      window.requestAnimationFrame = callback => requestFrame(time => {
+        if (!suspendUpdates) callback(time);
+      });
+      window.fixtureGains = gains;
+    });
+    await row(p,"a").click();
+    await waitForPlaying(p,"a");
+    await p.getByText("下一首已預載", {exact:true}).waitFor();
+    await p.locator('button[title="立刻混音切到下一首"]').click();
+    await p.waitForFunction(() => window.fixtureDecks[1].currentTime > 0.9, null, {polling:50});
+    const state = await p.evaluate(() => ({
+      outgoingStillPlaying:!window.fixtureDecks[0].paused,
+      gain:window.fixtureGains[2].value,
+    }));
+    assert.equal(state.outgoingStillPlaying,true);
+    assert.ok(state.gain > 0.1, "淡入應在畫面停止更新時繼續");
+    await p.waitForFunction(() => window.fixtureDecks[0].paused && !window.fixtureDecks[1].paused, null, {polling:50});
+  }],
+  ["背景分頁可透過音訊進度啟動自動混音", {
+    songs:tracks.slice(0,3), prefs:{crossfade:true,trimSilence:false},
+  }, async ({p}) => {
+    await row(p,"a").click();
+    await waitForPlaying(p,"a");
+    await p.getByText("下一首已預載", {exact:true}).waitFor();
+    await p.evaluate(() => {
+      Object.defineProperty(document, "hidden", { configurable:true, get:() => true });
+      const requestFrame = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = () => requestFrame(() => {});
+    });
+    // 等先前已排程的畫面更新執行完，後續只讓原生 audio 的進度事件觸發。
+    await p.evaluate(() => new Promise(resolve => setTimeout(resolve, 80)));
+    await p.evaluate(() => { window.fixtureDecks[0].currentTime = 8.5; });
+    await p.waitForFunction(() => !window.fixtureDecks[1].paused && window.fixtureDecks[1].currentTime > 0.5,
+      null, {polling:50});
+    assert.equal(await p.locator(".mz-now-title").textContent(),tracks[1].title);
   }],
   ["壞歌不假報預載，連播可跳過", {
     songs:tracks.slice(0,3), prefs:{crossfade:false}, overrides:{a:{duration:3.5},b:{status:503}},

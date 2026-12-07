@@ -1,7 +1,7 @@
 import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=48ab43b2';
 import { ALL, HEAVY } from './font-chars.js?v=5789390d';
 import { initAccount, accountMode, passUrl } from './account.js?v=832a777f';
-import { initMusic, setMusicUnlocked, setMusicActive } from './music.js?v=34285b99';
+import { initMusic, setMusicUnlocked, setMusicActive } from './music.js?v=38781155';
 
 const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';
@@ -500,10 +500,11 @@ async function start() {
     onCount: (n) => { if ($('cnt-music')) $('cnt-music').textContent = pad(n); },
     onOpenMusic: () => switchMode('music'),
     onAuthExpired: () => {
-      returnToMusic = mode === 'music' || location.hash === '#music';
+      const isMusicInUse = mode === 'music' || location.hash === '#music' || !$('mini-player').hidden;
+      returnToMusic = isMusicInUse;
       remember(false);
       setPrivate([], false);
-      if (returnToMusic) {
+      if (isMusicInUse) {
         showDialog();
         $('unlock-err').textContent = '音樂區驗證已過期，請重新輸入密碼';
       }

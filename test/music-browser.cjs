@@ -108,6 +108,7 @@ async function fixture(browser, { options = {}, songs = tracks, start = [], over
 }
 
 const row = (page, id) => page.locator(`.mz-row[data-track-id="${id}"]`);
+const phone = { viewport:{ width:390, height:844 }, isMobile:true, hasTouch:true };
 const dockPlay = page => page.locator(".mz-dock .mz-play-btn");
 
 async function waitForPlaying(page, id) {
@@ -364,6 +365,60 @@ const cases = [
     // 面板滑出的動畫有 0.28 秒，等它出來再看
     await p.locator(".mz-rtab-row .mz-mix-chip").waitFor({ state:"visible", timeout:3000 });
     assert.equal(await p.locator(".mz-tb-actions .mz-btn-primary").getAttribute("aria-label"), "全部播放");
+  }],
+  ["手機正在播放：任何地方往下拖都能收合，拖一點點會彈回，拖進度條不算", {options:phone}, async ({p,ctx}) => {
+    const cdp = await ctx.newCDPSession(p);
+    const drag = async (x, from, to) => {
+      await cdp.send("Input.dispatchTouchEvent", { type:"touchStart", touchPoints:[{x, y:from}] });
+      for (let y = from + 10; y <= to; y += 20) await cdp.send("Input.dispatchTouchEvent", { type:"touchMove", touchPoints:[{x, y}] });
+      await cdp.send("Input.dispatchTouchEvent", { type:"touchEnd", touchPoints:[] });
+    };
+    const isOpen = () => p.evaluate(() => document.body.classList.contains("mz-sheet-open"));
+    await row(p,"a").click();
+    await waitForPlaying(p,"a");
+    await p.locator(".mz-dock-info").click();
+    await p.locator(".mz-cover-box").waitFor({ state:"visible" });
+    await p.waitForTimeout(400);
+    const cover = await p.locator(".mz-cover-box").boundingBox();
+    await drag(cover.x + cover.width / 2, cover.y + 40, cover.y + 70);
+    await p.waitForTimeout(400);
+    assert.equal(await isOpen(), true, "拖一點點不該收合");
+    const bar = await p.locator(".mz-mctrl .mz-prog").boundingBox();
+    await drag(bar.x + bar.width / 2, bar.y + bar.height / 2, bar.y + 320);
+    await p.waitForTimeout(400);
+    assert.equal(await isOpen(), true, "拖進度條不該收合");
+    await drag(cover.x + cover.width / 2, cover.y + 40, cover.y + 400);
+    await p.waitForFunction(() => !document.body.classList.contains("mz-sheet-open"));
+  }],
+  ["手機長清單：快速捲動把手、回到最上面、正在播放，手機不顯示容量", {
+    options:phone,
+    songs:Array.from({length:60}, (_, i) => ({ ...tracks[i % tracks.length], id:"s"+i, name:"s"+i+".wav", title:"長清單 "+(i+1), trackNo:i+1, folder:"A 第一輯" })),
+  }, async ({p}) => {
+    await row(p,"s1").click();
+    await waitForPlaying(p,"s1");
+    await p.mouse.wheel(0, 2600);
+    await p.locator(".mz-aid-btn").filter({hasText:"回到最上面"}).waitFor({ state:"visible" });
+    await p.waitForFunction(() => document.querySelector(".mz-fs")?.classList.contains("show"));
+    // 按住把手拖到最下面：最後一首要出現在畫面上
+    const fs = await p.locator(".mz-fs").boundingBox();
+    await p.mouse.move(fs.x + fs.width / 2, fs.y + 10);
+    await p.mouse.down();
+    await p.mouse.move(fs.x + fs.width / 2, fs.y + fs.height + 40, { steps:6 });
+    assert.match(await p.locator(".mz-fs-bubble").innerText(), /第 60 首/);
+    await p.mouse.up();
+    const last = await row(p,"s59").boundingBox();
+    assert.ok(last && last.y < 844 && last.y + last.height > 0, "拖到底後最後一首應該在畫面上");
+    await p.locator(".mz-aid-btn").filter({hasText:"回到最上面"}).click();
+    await p.waitForFunction(() => document.querySelector("#music-zone").getBoundingClientRect().top >= -20);
+    // 等「回到最上面」的平滑捲動停下來再往下捲
+    await p.waitForFunction(() => new Promise(done => { const y = scrollY; setTimeout(() => done(scrollY === y), 200); }));
+    await p.mouse.wheel(0, 2600);
+    await p.locator(".mz-aid-now").click();
+    await p.waitForFunction(() => { const r = document.querySelector('.mz-row[data-track-id="s1"]')?.getBoundingClientRect(); return r && r.top >= 0 && r.bottom <= innerHeight; });
+    // 正在聽的那首在畫面上、也不在深處時，兩顆按鈕都收起來
+    await p.locator(".mz-list-aids").waitFor({ state:"hidden" });
+    await p.locator(".mz-nav-btn").filter({hasText:"更新紀錄"}).click();
+    assert.doesNotMatch(await p.locator(".mz-meta").textContent(), /MB|GB|KB/);
   }],
 ];
 

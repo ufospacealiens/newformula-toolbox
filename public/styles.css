@@ -509,6 +509,20 @@ body.is-music .bench, body.is-music .count { display: none; }
 }
 
 .mz-list-wrap { flex: 1; min-height: 360px; max-height: 610px; overflow-y: auto; padding-right: 2px; }
+/* 長清單輔助：浮動「回到最上面」「正在播放」（電腦版在中欄右下角） */
+.mz-main { position: relative; }
+.mz-list-aids { position: absolute; right: 26px; bottom: 18px; z-index: 3; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.mz-aid-btn {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 13px;
+  border: 1.5px solid var(--seam); border-radius: 999px; background: var(--slot); color: var(--ink);
+  box-shadow: 0 4px 12px rgba(37, 35, 31, .16); font-size: 13px; font-weight: 700; cursor: pointer;
+}
+.mz-aid-btn svg { width: 15px; height: 15px; }
+.mz-aid-arrow { font-size: 14px; line-height: 1; }
+.mz-aid-btn:hover { border-color: var(--ink); }
+.mz-aid-now { border-color: var(--music); background: var(--music); color: #FFFDF6; }
+.mz-aid-now:hover { border-color: var(--music-deep); background: var(--music-deep); }
+.mz-fs { display: none; }
 .mz-back-btn { margin-bottom: 10px; padding: 5px 12px; border: 2px solid var(--ink); border-radius: 7px; background: var(--slot); font-size: 14px; font-weight: 500; cursor: pointer; }
 .mz-list { display: flex; flex-direction: column; gap: 4px; }
 .mz-row {
@@ -899,6 +913,28 @@ body.is-ios.ios-lockscreen .mz-rtab-mix { display: none; }
   .mz-row-fav { width: 38px; height: 38px; }
   .mz-col-meta { font-size: 11.5px; }
   .mz-more-btn { margin: 8px 0 2px; }
+  /* 手機只看長度，不顯示容量 */
+  .mz-meta-size, .mz-log-size { display: none; }
+  /* 浮動按鈕：迷你播放列上方 */
+  .mz-list-aids { position: fixed; right: 14px; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); z-index: 21; }
+  .mz-aid-btn { min-height: 36px; }
+  /* 右邊快速捲動把手：捲動時出現，按住上下拖跳到任何位置 */
+  .mz-fs {
+    display: block; position: fixed; right: 2px; top: 96px; bottom: calc(196px + env(safe-area-inset-bottom, 0px)); z-index: 21;
+    width: 30px; opacity: 0; pointer-events: none; touch-action: none; transition: opacity .2s ease;
+  }
+  .mz-fs::before { content: ""; position: absolute; right: 8px; top: 0; bottom: 0; width: 4px; border-radius: 2px; background: rgba(37, 35, 31, .1); }
+  .mz-fs.show { opacity: 1; pointer-events: auto; }
+  .mz-fs-thumb { position: absolute; right: 4px; top: 0; width: 12px; height: 46px; border-radius: 6px; background: var(--ink); box-shadow: 0 2px 6px rgba(37, 35, 31, .3); }
+  .mz-fs.dragging .mz-fs-thumb { background: var(--music); }
+  .mz-fs-bubble {
+    position: absolute; right: 32px; top: 0; display: none; flex-direction: column; gap: 1px;
+    max-width: 62vw; padding: 8px 12px; border-radius: 12px; background: var(--ink); color: #FFFDF6;
+    box-shadow: 0 6px 16px rgba(37, 35, 31, .3); font-size: 12.5px; white-space: nowrap;
+  }
+  .mz-fs.dragging .mz-fs-bubble { display: flex; }
+  .mz-fs-bubble b { font-size: 16px; }
+  .mz-fs-bubble span { overflow: hidden; text-overflow: ellipsis; opacity: .85; }
   .mz-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .mz-card { padding: 8px; }
   .mz-log-bar { flex-direction: column; align-items: flex-start; gap: 8px; }
@@ -956,6 +992,8 @@ body.is-ios.ios-lockscreen .mz-rtab-mix { display: none; }
     transition: transform .28s cubic-bezier(.2, .8, .2, 1), opacity .22s ease, visibility .28s ease;
   }
   body.mz-sheet-open .mz-right { transform: translateY(0); opacity: 1; visibility: visible; pointer-events: auto; }
+  /* 手指往下拖時面板與背景即時跟著，放開才用動畫滑走或彈回 */
+  .mz-right.mz-dragging, body.mz-sheet-dragging .mz-sheet-veil { transition: none; }
   .mz-right > * { flex-shrink: 0; }
   .mz-sheet-head {
     display: flex; align-items: center; justify-content: center; position: relative;

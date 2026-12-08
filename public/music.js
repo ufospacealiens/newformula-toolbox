@@ -1904,6 +1904,60 @@ mobileMq.addEventListener('change', () => {
   if (!mobileMq.matches && mobileSheetOpen) setMobileSheet(false);
 });
 
+// 往下拖收合：拖超過面板四分之一、或往下快速一撥就收合，否則彈回去。
+// 拖進度條、混音長度這類滑桿不算；左右滑不算；面板內容已往下捲時先讓它捲動。
+const SHEET_CLOSE_RATIO = 0.25;
+const SHEET_FLICK_SPEED = 0.6; // 每毫秒幾像素
+function bindSheetSwipe(sheet, veil) {
+  let drag = null;
+  const reset = () => {
+    sheet.classList.remove('mz-dragging');
+    document.body.classList.remove('mz-sheet-dragging');
+    sheet.style.removeProperty('transform');
+    veil.style.removeProperty('opacity');
+  };
+  sheet.addEventListener('touchstart', (e) => {
+    drag = null;
+    if (!mobileSheetOpen || e.touches.length !== 1) return;
+    if (e.target instanceof Element && e.target.closest('input[type="range"], .mz-prog')) return;
+    const t = e.touches[0];
+    drag = { x0: t.clientX, y0: t.clientY, active: false, d: 0, lastY: t.clientY, lastT: e.timeStamp, speed: 0 };
+  }, { passive: true });
+  sheet.addEventListener('touchmove', (e) => {
+    if (!drag) return;
+    const t = e.touches[0];
+    const dx = t.clientX - drag.x0;
+    const dy = t.clientY - drag.y0;
+    if (!drag.active) {
+      if (Math.abs(dx) > Math.abs(dy) || dy < 0 || sheet.scrollTop > 0) { drag = null; return; }
+      if (dy < 2) return;
+      drag.active = true;
+      drag.y0 = t.clientY;
+      sheet.classList.add('mz-dragging');
+      document.body.classList.add('mz-sheet-dragging');
+    }
+    e.preventDefault();
+    drag.d = Math.max(0, t.clientY - drag.y0);
+    const dt = e.timeStamp - drag.lastT;
+    if (dt > 0) drag.speed = (t.clientY - drag.lastY) / dt;
+    drag.lastY = t.clientY;
+    drag.lastT = e.timeStamp;
+    sheet.style.transform = `translateY(${drag.d}px)`;
+    veil.style.opacity = String(Math.max(0, 1 - drag.d / (sheet.offsetHeight || 1)));
+  }, { passive: false });
+  const finish = () => {
+    const done = drag;
+    drag = null;
+    if (!done?.active) return;
+    const close = done.d > sheet.offsetHeight * SHEET_CLOSE_RATIO || (done.speed > SHEET_FLICK_SPEED && done.d > 30);
+    // 先拿掉拖曳狀態，動畫才會從手指放開的位置接著滑走或彈回
+    reset();
+    if (close) setMobileSheet(false);
+  };
+  sheet.addEventListener('touchend', finish);
+  sheet.addEventListener('touchcancel', () => { drag = null; reset(); });
+}
+
 function fmtNowTw(now = Date.now()) {
   const d = new Date(now + 8 * 3600e3);
   const p = (n) => String(n).padStart(2, '0');
@@ -2568,7 +2622,36 @@ function mountUI() {
   filterBar.append(searchInput, sortSelect);
 
   const trackWrap = el('div', 'mz-list-wrap');
-  main.append(toolbar, filterBar, trackWrap);
+  trackWrap.addEventListener('scroll', () => scheduleListAids(true), { passive: true });
+
+  // 長清單輔助：浮動「回到最上面」「正在播放」＋手機右邊快速捲動把手
+  const listAids = el('div', 'mz-list-aids');
+  listAids.hidden = true;
+  const aidTop = el('button', 'mz-aid-btn');
+  aidTop.type = 'button';
+  aidTop.append(el('span', 'mz-aid-arrow', '↑'), el('span', '', '回到最上面'));
+  aidTop.onclick = () => {
+    if (mobileMq.matches) {
+      window.scrollTo({ top: Math.max(0, root.getBoundingClientRect().top + window.scrollY - 10), behavior: 'smooth' });
+    } else {
+      trackWrap.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+  const aidNow = el('button', 'mz-aid-btn mz-aid-now');
+  aidNow.type = 'button';
+  aidNow.append(icon('m-music'), el('span', '', '正在播放'));
+  aidNow.onclick = () => {
+    const curId = engine.currentTrack?.id;
+    const index = listCtl && curId ? listCtl.tracks.findIndex((t) => t.id === curId) : -1;
+    if (index >= 0) jumpToIndex(index, { smooth: true, center: true });
+  };
+  listAids.append(aidTop, aidNow);
+  const fs = el('div', 'mz-fs');
+  const fsThumb = el('div', 'mz-fs-thumb');
+  const fsBubble = el('div', 'mz-fs-bubble');
+  fs.append(fsThumb, fsBubble);
+  bindFastScroll(fs);
+  main.append(toolbar, filterBar, trackWrap, listAids, fs);
 
   // 支援直接拖放電腦音樂檔進中欄試聽
   main.addEventListener('dragover', (e) => { e.preventDefault(); main.classList.add('drag-over'); });
@@ -2594,16 +2677,8 @@ function mountUI() {
   sheetClose.onclick = () => setMobileSheet(false);
   sheetHead.append(sheetClose);
 
-  // 支援手機在頂部把手往下滑收合「正在播放」大面板
-  let sheetTouchY = 0;
-  sheetHead.addEventListener('touchstart', (e) => {
-    sheetTouchY = e.touches?.[0]?.clientY || 0;
-  }, { passive: true });
-  sheetHead.addEventListener('touchend', (e) => {
-    const endY = e.changedTouches?.[0]?.clientY || 0;
-    if (sheetTouchY > 0 && endY - sheetTouchY > 45) setMobileSheet(false);
-    sheetTouchY = 0;
-  }, { passive: true });
+  // 手機「正在播放」：面板任何地方往下滑都能收合，面板跟著手指走（內容要先捲回最上面）
+  bindSheetSwipe(right, sheetVeil);
 
   const nowCard = el('div', 'mz-now');
   const coverBox = el('div', 'mz-cover-box');
@@ -2906,6 +2981,7 @@ function mountUI() {
 
   ui = {
     root, mini, right, navList, folderList, statusCard, fileInput, grid, dock, sheetTitle, tbActions, filterBar,
+    listAids, aidTop, aidNow, fs, fsThumb, fsBubble,
     listTitle, listMeta, mobileSyncBtn, trackWrap, iosModeBars,
     coverBox, coverImg, vinyl, lcdDeck, lcdMix, canvas,
     nowTitle, nowArtist, nowBadges, rTabBtns, rBody,
@@ -3048,7 +3124,7 @@ function renderStatusCard() {
     ui.statusCard.append(el('p', 'mz-st-msg mz-st-err', cloudState.error));
   } else if (cloudState.configured) {
     const sizeSum = cloudTracks.reduce((s, t) => s + (t.size || 0), 0);
-    ui.statusCard.append(el('p', 'mz-st-msg', `資料夾：${cloudState.folderName} · ${cloudTracks.length} 首${sizeSum ? ' · ' + fmtSize(sizeSum) : ''}`));
+    ui.statusCard.append(el('p', 'mz-st-msg', `資料夾：${cloudState.folderName} · ${cloudTracks.length} 首${sizeSum && !mobileMq.matches ? ' · ' + fmtSize(sizeSum) : ''}`));
   } else {
     ui.statusCard.append(el('p', 'mz-st-msg', '等音樂傳到 pCloud 並設定憑證後，按「重新同步」建立歌單。'));
   }
@@ -3073,6 +3149,8 @@ function renderStatusCard() {
 function renderTrackList() {
   if (!mounted) return;
   clearListObserver();
+  listCtl = null;
+  requestAnimationFrame(updateListAids);
   const tracks = visibleTracks();
   const totalSize = tracks.reduce((s, t) => s + (t.size || 0), 0);
   // 更新紀錄頁用不到播放、搜尋與排序
@@ -3198,7 +3276,8 @@ function renderTrackList() {
       : ext && ext !== 'MP3'
         ? el('span', 'mz-ext', t.ext)
         : el('span', 'mz-ext-none');
-    const metaCell = el('span', 'mz-col-meta', t.duration ? fmtTime(t.duration) : fmtSize(t.size));
+    // 沒有長度時電腦版改顯示檔案大小；手機只看長度，大小不顯示
+    const metaCell = el('span', 'mz-col-meta' + (t.duration ? '' : ' mz-meta-size'), t.duration ? fmtTime(t.duration) : fmtSize(t.size));
 
     row.append(numCell, thumb, mainInfo, albumCell, badgeCell, metaCell);
     row.onclick = () => playFromList(tracks, idx);
@@ -3241,6 +3320,135 @@ function renderTrackList() {
       listObserver.observe(moreBtn);
     }
   }
+
+  // 給快速捲動把手、「正在播放」按鈕用：需要時先把那一首之前的歌都放進清單
+  listCtl = {
+    tracks,
+    ensure(index) { if (index >= rendered) appendNext(index - rendered + 30); },
+    rowAt(index) { return table.children[index] || null; },
+  };
+}
+
+// ---------- 長清單輔助：手機右邊快速捲動把手；「回到最上面」「正在播放」浮動按鈕 ----------
+let listCtl = null;
+let aidFrame = 0;
+let fsShowUntil = 0;
+let fsDragging = false;
+const FS_MIN_TRACKS = 40;
+
+function scheduleListAids(fromScroll = false) {
+  if (fromScroll) fsShowUntil = performance.now() + 1500;
+  if (aidFrame) return;
+  aidFrame = requestAnimationFrame(() => { aidFrame = 0; updateListAids(); });
+}
+
+function listRowHeight() {
+  return listCtl?.rowAt(0)?.offsetHeight || 58;
+}
+
+// 畫面最上方是第幾首（手機用整頁捲動，電腦用中欄自己的捲動）
+function topVisibleIndex() {
+  if (!listCtl) return 0;
+  const phone = mobileMq.matches;
+  const table = listCtl.rowAt(0)?.parentElement;
+  if (!table) return 0;
+  const offset = phone ? -table.getBoundingClientRect().top + 90 : ui.trackWrap.scrollTop;
+  return Math.max(0, Math.min(listCtl.tracks.length - 1, Math.floor(offset / listRowHeight())));
+}
+
+function updateListAids() {
+  if (!mounted || !ui.listAids) return;
+  const phone = mobileMq.matches;
+  const ctl = listCtl;
+  const wrapRect = ui.trackWrap.getBoundingClientRect();
+  const deep = Boolean(ctl) && (phone ? wrapRect.top < -400 : ui.trackWrap.scrollTop > 400);
+  ui.aidTop.hidden = !deep;
+
+  const curId = engine.currentTrack?.id || '';
+  const curIdx = ctl && curId ? ctl.tracks.findIndex((t) => t.id === curId) : -1;
+  let curOnScreen = false;
+  const row = curIdx >= 0 ? ctl.rowAt(curIdx) : null;
+  if (row) {
+    const r = row.getBoundingClientRect();
+    const top = phone ? 0 : wrapRect.top;
+    const bottom = phone ? window.innerHeight - 90 : wrapRect.bottom;
+    curOnScreen = r.bottom > top && r.top < bottom;
+  }
+  ui.aidNow.hidden = curIdx < 0 || curOnScreen;
+  ui.listAids.hidden = ui.aidTop.hidden && ui.aidNow.hidden;
+
+  const long = phone && ctl && ctl.tracks.length > FS_MIN_TRACKS
+    && wrapRect.top < window.innerHeight * 0.5 && wrapRect.bottom > window.innerHeight * 0.5;
+  const show = Boolean(long) && (fsDragging || performance.now() < fsShowUntil);
+  ui.fs.classList.toggle('show', show);
+  if (long && !fsDragging) {
+    const n = ctl.tracks.length;
+    placeFsThumb(n > 1 ? topVisibleIndex() / (n - 1) : 0);
+  }
+  if (show && !fsDragging) {
+    clearTimeout(updateListAids.hideTimer);
+    updateListAids.hideTimer = setTimeout(() => scheduleListAids(), Math.max(50, fsShowUntil - performance.now() + 30));
+  }
+}
+
+function placeFsThumb(fraction) {
+  const trackH = ui.fs.clientHeight;
+  const thumbH = ui.fsThumb.offsetHeight || 46;
+  const y = Math.max(0, Math.min(1, fraction)) * Math.max(0, trackH - thumbH);
+  ui.fsThumb.style.transform = `translateY(${y}px)`;
+  ui.fsBubble.style.transform = `translateY(${y + thumbH / 2}px) translateY(-50%)`;
+}
+
+function jumpToIndex(index, { smooth = false, center = false } = {}) {
+  if (!listCtl) return;
+  listCtl.ensure(index);
+  const row = listCtl.rowAt(index);
+  if (!row) return;
+  // 距離超過兩個畫面就直接跳過去，不慢慢捲
+  const viewH = mobileMq.matches ? window.innerHeight : ui.trackWrap.clientHeight;
+  const rowTop = row.getBoundingClientRect().top;
+  const viewTop = mobileMq.matches ? 0 : ui.trackWrap.getBoundingClientRect().top;
+  if (Math.abs(rowTop - viewTop) > viewH * 2) smooth = false;
+  if (center) {
+    row.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' });
+  } else if (mobileMq.matches) {
+    window.scrollTo({ top: row.getBoundingClientRect().top + window.scrollY - 90, behavior: smooth ? 'smooth' : 'auto' });
+  } else {
+    const delta = row.getBoundingClientRect().top - ui.trackWrap.getBoundingClientRect().top;
+    ui.trackWrap.scrollTo({ top: ui.trackWrap.scrollTop + delta, behavior: smooth ? 'smooth' : 'auto' });
+  }
+}
+
+function bindFastScroll(fs) {
+  const pick = (clientY) => {
+    if (!listCtl) return;
+    const rect = fs.getBoundingClientRect();
+    const thumbH = ui.fsThumb.offsetHeight || 46;
+    const f = Math.max(0, Math.min(1, (clientY - rect.top - thumbH / 2) / Math.max(1, rect.height - thumbH)));
+    const n = listCtl.tracks.length;
+    const index = Math.round(f * (n - 1));
+    placeFsThumb(f);
+    const t = listCtl.tracks[index];
+    ui.fsBubble.replaceChildren(el('b', '', `第 ${index + 1} 首`), el('span', '', `${t.title}${t.artist ? ' · ' + t.artist : ''}`));
+    jumpToIndex(index);
+  };
+  fs.addEventListener('pointerdown', (e) => {
+    if (!fs.classList.contains('show') || !listCtl) return;
+    e.preventDefault();
+    fsDragging = true;
+    fs.classList.add('dragging');
+    fs.setPointerCapture?.(e.pointerId);
+    pick(e.clientY);
+  });
+  fs.addEventListener('pointermove', (e) => { if (fsDragging) pick(e.clientY); });
+  const end = () => {
+    if (!fsDragging) return;
+    fsDragging = false;
+    fs.classList.remove('dragging');
+    scheduleListAids(true);
+  };
+  fs.addEventListener('pointerup', end);
+  fs.addEventListener('pointercancel', end);
 }
 
 function renderChangelogView() {
@@ -3248,7 +3456,9 @@ function renderChangelogView() {
   const totalAll = allTracks().length;
   const sizeAll = allTracks().reduce((s, t) => s + (t.size || 0), 0);
   ui.listTitle.textContent = '更新紀錄';
-  ui.listMeta.textContent = `目前共 ${totalAll} 首${sizeAll ? ' · ' + fmtSize(sizeAll) : ''}${cloudState.lastSyncAt ? ' · 上次檢查 ' + cloudState.lastSyncAt : ''}`;
+  // 手機只看首數，不顯示容量
+  const sizeText = sizeAll && !mobileMq.matches ? ' · ' + fmtSize(sizeAll) : '';
+  ui.listMeta.textContent = `目前共 ${totalAll} 首${sizeText}${cloudState.lastSyncAt ? ' · 上次檢查 ' + cloudState.lastSyncAt : ''}`;
   ui.trackWrap.replaceChildren();
 
   const bar = el('div', 'mz-log-bar');
@@ -3828,6 +4038,7 @@ export function initMusic(opts = {}) {
       updateMediaSession(track);
       loadLyricsFor(track);
       syncPlayingRowHighlight();
+      scheduleListAids();
       renderRightPanel();
       updateNowPlayingUI();
       // 換歌當下立刻背景預載下一首（iPhone 亮屏混音模式等本首解碼起播後再抓下一首，讓本首獨享頻寬且絕不錯過排程）
@@ -3930,7 +4141,12 @@ export function initMusic(opts = {}) {
   window.addEventListener('resize', () => {
     clearTimeout(fitTimer);
     fitTimer = setTimeout(fitDesktopLayout, 120);
+    scheduleListAids();
   });
+  // 手機歌單跟著整頁捲動：捲動時更新快速捲動把手與浮動按鈕
+  window.addEventListener('scroll', () => {
+    if (mounted && activeTab && mobileMq.matches) scheduleListAids(true);
+  }, { passive: true });
   mobileMq.addEventListener('change', () => {
     if (mounted && engine && !engine.isPlaying) drawSpectrum(null, false);
   });

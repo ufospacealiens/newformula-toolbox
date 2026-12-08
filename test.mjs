@@ -35,7 +35,7 @@ for (const t of tools) assert.ok(fs.existsSync(new URL('./public/icons/' + t.ico
 // 遊戲區清單檢查
 const gamesText = fs.readFileSync(new URL('./public/games.txt', import.meta.url), 'utf8');
 const games = parseTools(gamesText);
-assert.deepEqual(games.map((g) => g.id), ['liar-dice', 'werewolf', 'chinese-chess']);
+assert.deepEqual(games.map((g) => g.id), ['liar-dice', 'werewolf', 'chinese-chess', 'texas-holdem']);
 for (const g of games) assert.ok(fs.existsSync(new URL('./public/icons/' + g.icon, import.meta.url)), g.icon);
 assert.equal(games[0].type, '遊戲');
 assert.equal(games[0].url.startsWith('https://'), true);

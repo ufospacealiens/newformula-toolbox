@@ -1,6 +1,6 @@
 import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=48ab43b2';
 import { ALL, HEAVY } from './font-chars.js?v=5789390d';
-import { initAccount, accountMode, passUrl } from './account.js?v=832a777f';
+import { initAccount, accountMode, passUrl } from './account.js?v=54db547d';
 import { initMusic, setMusicUnlocked, setMusicActive } from './music.js?v=b10f6cb2';
 
 const $ = (id) => document.getElementById(id);

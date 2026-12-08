@@ -329,6 +329,42 @@ const cases = [
     assert.equal(await p.locator(".mz-search").inputValue(),"");
     assert.equal(await p.locator(".mz-row").count(),tracks.length);
   }],
+  ["「剩 N 天」只在最近新歌，MP3 不標格式，沒專輯留空，更新紀錄頁不顯示播放與搜尋", {
+    songs:[
+      { ...tracks[0], id:"new1", ext:"MP3", addedAt:Date.now() - 2 * 864e5 },
+      { ...tracks[1], id:"old1", ext:"MP3", addedAt:0, album:"" },
+      { ...tracks[2], id:"flac", ext:"FLAC", addedAt:0 },
+    ],
+  }, async ({p}) => {
+    assert.equal(await p.locator(".mz-new-days").count(), 0);
+    assert.equal(await row(p,"old1").locator(".mz-ext").count(), 0);
+    assert.equal(await row(p,"old1").locator(".mz-col-album").textContent(), "");
+    assert.equal(await row(p,"flac").locator(".mz-ext").textContent(), "FLAC");
+    await p.locator(".mz-nav-btn").filter({hasText:"最近新歌"}).click();
+    assert.equal(await p.locator(".mz-row").count(), 1);
+    assert.equal(await row(p,"new1").locator(".mz-new-days").textContent(), "剩28天");
+    await p.locator(".mz-folder-btn").filter({hasText:tracks[0].folder}).click();
+    await row(p,"new1").waitFor();
+    assert.equal(await p.locator(".mz-new-days").count(), 0);
+    await p.locator(".mz-nav-btn").filter({hasText:"更新紀錄"}).click();
+    assert.equal(await p.locator(".mz-tb-actions").isVisible(), false);
+    assert.equal(await p.locator(".mz-filter").isVisible(), false);
+    await p.locator(".mz-nav-btn").filter({hasText:"全部歌曲"}).click();
+    assert.equal(await p.locator(".mz-tb-actions").isVisible(), true);
+    assert.equal(await p.locator(".mz-filter").isVisible(), true);
+    assert.equal(await p.locator(".mz-st-head .mz-st-actions button").count(), 1);
+  }],
+  ["手機正在播放顯示資料夾與剩餘時間", {options:{viewport:{width:390,height:844}, isMobile:true, hasTouch:true}}, async ({p}) => {
+    await row(p,"a").click();
+    await waitForPlaying(p,"a");
+    await p.locator(".mz-dock-info").click();
+    await p.waitForFunction(() => document.body.classList.contains("mz-sheet-open"));
+    assert.equal(await p.locator(".mz-sheet-title").textContent(), "正在播放 · " + tracks[0].folder);
+    await p.waitForFunction(() => /^-0:\d\d$/.test(document.querySelector(".mz-mctrl .mz-time:last-child")?.textContent || ""));
+    // 面板滑出的動畫有 0.28 秒，等它出來再看
+    await p.locator(".mz-rtab-row .mz-mix-chip").waitFor({ state:"visible", timeout:3000 });
+    assert.equal(await p.locator(".mz-tb-actions .mz-btn-primary").getAttribute("aria-label"), "全部播放");
+  }],
 ];
 
 module.exports = async function testMusicBrowser() {

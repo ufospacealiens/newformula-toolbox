@@ -2520,6 +2520,8 @@ function mountUI() {
   const tbActions = el('div', 'mz-tb-actions');
   const playAllBtn = el('button', 'mz-btn mz-btn-primary');
   playAllBtn.type = 'button';
+  playAllBtn.title = '全部播放';
+  playAllBtn.setAttribute('aria-label', '全部播放');
   playAllBtn.append(icon('ic-play'), el('span', '', '全部播放'));
   playAllBtn.onclick = () => {
     const list = visibleTracks();
@@ -2530,6 +2532,8 @@ function mountUI() {
   };
   const shufAllBtn = el('button', 'mz-btn');
   shufAllBtn.type = 'button';
+  shufAllBtn.title = '隨機播放';
+  shufAllBtn.setAttribute('aria-label', '隨機播放');
   shufAllBtn.append(icon('ic-shuffle'), el('span', '', '隨機播放'));
   shufAllBtn.onclick = () => {
     const list = visibleTracks();
@@ -2582,7 +2586,8 @@ function mountUI() {
   const right = el('aside', 'mz-right');
 
   const sheetHead = el('div', 'mz-sheet-head');
-  sheetHead.append(el('span', 'mz-sheet-grab'), el('span', 'mz-sheet-title', '正在播放'));
+  const sheetTitle = el('span', 'mz-sheet-title', '正在播放');
+  sheetHead.append(el('span', 'mz-sheet-grab'), sheetTitle);
   const sheetClose = el('button', 'mz-sheet-close', '×');
   sheetClose.type = 'button';
   sheetClose.setAttribute('aria-label', '收合播放畫面');
@@ -2680,7 +2685,7 @@ function mountUI() {
   mBtnMix.append(icon('ic-mix'), el('span', '', '混音切歌'));
   mBtnMix.onclick = () => playNext({ auto: false, manualMix: true });
   mSubRow.append(mBtnMix);
-  mCtrl.append(mProgRow, mBtnRow, mSubRow);
+  mCtrl.append(mProgRow, mBtnRow);
 
   const rTabs = el('div', 'mz-rtabs');
   const rTabBtns = {};
@@ -2697,9 +2702,12 @@ function mountUI() {
     sheetIosBar = makeIosModeSwitch({ withHint: true });
     iosModeBars.push(sheetIosBar);
   }
+  // 分頁列：手機版「混音切歌」縮成分頁右邊的小膠囊；電腦版這一列不佔位置（混音切歌在下方播放列）
+  const rTabRow = el('div', 'mz-rtab-row');
+  rTabRow.append(rTabs, mSubRow);
   right.append(sheetHead, nowCard, mCtrl);
   if (sheetIosBar) right.append(sheetIosBar.wrap);
-  right.append(rTabs, rBody);
+  right.append(rTabRow, rBody);
 
   grid.append(side, main, right);
 
@@ -2897,7 +2905,7 @@ function mountUI() {
   mini.append(miniInfo, miniPrev, miniPlay, miniNext);
 
   ui = {
-    root, mini, right, navList, folderList, statusCard, fileInput,
+    root, mini, right, navList, folderList, statusCard, fileInput, grid, dock, sheetTitle, tbActions, filterBar,
     listTitle, listMeta, mobileSyncBtn, trackWrap, iosModeBars,
     coverBox, coverImg, vinyl, lcdDeck, lcdMix, canvas,
     nowTitle, nowArtist, nowBadges, rTabBtns, rBody,
@@ -2958,18 +2966,23 @@ function renderSidebar() {
   const artistCount = new Set(allTracks().map((t) => t.artist)).size;
   const albumCount = new Set(allTracks().map((t) => t.album || '單曲 / 未分專輯')).size;
 
+  // 第四欄是手機版膠囊用的短名稱；第五欄決定手機版要不要顯示數字（歌手數、專輯數、紀錄筆數在手機上省略）
   const items = [
-    ['all', '全部歌曲', total],
-    ['recent', '最近新歌', recentCount],
-    ['artists', '依歌手', artistCount],
-    ['albums', '依專輯', albumCount],
-    ['changelog', '更新紀錄', allChangelog().length],
+    ['all', '全部歌曲', total, '全部', true],
+    ['recent', '最近新歌', recentCount, '最近新歌', true],
+    ['artists', '依歌手', artistCount, '歌手', false],
+    ['albums', '依專輯', albumCount, '專輯', false],
+    ['changelog', '更新紀錄', allChangelog().length, '紀錄', false],
   ];
   ui.navList.replaceChildren();
-  for (const [key, label, cnt] of items) {
+  for (const [key, label, cnt, short, cntOnPhone] of items) {
     const b = el('button', 'mz-nav-btn' + (navView === key ? ' active' : ''));
     b.type = 'button';
-    b.append(el('span', '', label), el('span', 'mz-cnt', String(cnt)));
+    b.append(
+      el('span', 'mz-nav-long', label),
+      el('span', 'mz-nav-short', short),
+      el('span', 'mz-cnt' + (cntOnPhone ? '' : ' mz-cnt-desk'), String(cnt)),
+    );
     b.onclick = () => {
       navView = key;
       selectedFolder = '';
@@ -3044,6 +3057,7 @@ function renderStatusCard() {
     ui.statusCard.append(el('p', 'mz-st-msg mz-st-err', cloudState.playError));
   }
 
+  // 「重新同步」放在狀態第一行右邊，狀態整體只佔兩行，不會被下方播放列蓋住
   if (canSync) {
     const actions = el('div', 'mz-st-actions');
     const syncBtn = el('button', 'mz-mini-btn');
@@ -3052,7 +3066,7 @@ function renderStatusCard() {
     syncBtn.append(icon('ic-sync'), el('span', '', '重新同步'));
     syncBtn.onclick = () => fetchCloudLibrary(true);
     actions.append(syncBtn);
-    ui.statusCard.append(actions);
+    head.append(actions);
   }
 }
 
@@ -3061,6 +3075,9 @@ function renderTrackList() {
   clearListObserver();
   const tracks = visibleTracks();
   const totalSize = tracks.reduce((s, t) => s + (t.size || 0), 0);
+  // 更新紀錄頁用不到播放、搜尋與排序
+  ui.tbActions.hidden = navView === 'changelog';
+  ui.filterBar.hidden = navView === 'changelog';
 
   if (navView === 'changelog') {
     renderChangelogView();
@@ -3171,11 +3188,16 @@ function renderTrackList() {
     const mainInfo = el('div', 'mz-col-main');
     mainInfo.append(el('div', 'mz-row-title', t.title), el('div', 'mz-row-sub', t.artist));
 
-    const albumCell = el('div', 'mz-col-album', t.album || t.folder || '');
-    const daysLeft = newDaysLeftOf(t);
+    // 沒有專輯就留空（不拿資料夾名稱頂替，免得看起來像專輯名）
+    const albumCell = el('div', 'mz-col-album', t.album || '');
+    // 「剩 N 天」只在「最近新歌」顯示；格式標籤只標不是 MP3 的歌
+    const daysLeft = navView === 'recent' ? newDaysLeftOf(t) : 0;
+    const ext = String(t.ext || '').toUpperCase();
     const badgeCell = daysLeft > 0
       ? el('span', 'mz-ext mz-new-days', `剩${daysLeft}天`)
-      : el('span', 'mz-ext', t.ext);
+      : ext && ext !== 'MP3'
+        ? el('span', 'mz-ext', t.ext)
+        : el('span', 'mz-ext-none');
     const metaCell = el('span', 'mz-col-meta', t.duration ? fmtTime(t.duration) : fmtSize(t.size));
 
     row.append(numCell, thumb, mainInfo, albumCell, badgeCell, metaCell);
@@ -3571,11 +3593,12 @@ function updateNowPlayingUI() {
     ? '緩衝解碼中…'
     : (t ? t.artist : '私人雲端音樂播放器');
 
+  ui.sheetTitle.textContent = t?.folder ? `正在播放 · ${t.folder}` : '正在播放';
+  updateSheetTint(t);
+
   ui.nowBadges.replaceChildren();
   if (t) {
-    ui.nowBadges.append(el('span', 'mz-pill mz-pill-desk', t.ext));
     if (t.isLocal) ui.nowBadges.append(el('span', 'mz-pill mz-pill-desk', '本機試聽'));
-    else ui.nowBadges.append(el('span', 'mz-pill ok mz-pill-desk', 'pCloud 串流'));
     const next = peekNextTrack();
     if (engine.isDecoding) {
       ui.nowBadges.append(el('span', 'mz-pill', '⏳ 緩衝解碼中…'));
@@ -3639,7 +3662,8 @@ function updateTimeUI() {
     ui.timeCur.textContent = curStr;
     ui.timeDur.textContent = durStr;
     ui.mTimeCur.textContent = curStr;
-    ui.mTimeDur.textContent = durStr;
+    // 手機「正在播放」右邊顯示剩餘時間
+    ui.mTimeDur.textContent = Number.isFinite(dur) && dur > 0 ? '-' + fmtTime(Math.max(0, dur - cur)) : durStr;
     const pct = dur > 0 ? Math.min(1, cur / dur) : 0;
     const w = (pct * 100) + '%';
     ui.progFill.style.width = w;
@@ -3677,18 +3701,90 @@ function drawSpectrum(freqData, playing) {
   const bars = 26;
   const gap = 3;
   const barW = Math.floor((c.width - gap * (bars - 1)) / bars);
-  const step = Math.max(1, Math.floor((freqData.length * 0.72) / bars));
-  ctx.fillStyle = '#2B3A1C';
+  const step = Math.max(1, Math.floor((freqData?.length || 0) * 0.72 / bars));
+  // 手機深色「正在播放」：白色細長條；電腦版：復古掌機像素格狀音柱
+  const phone = mobileMq.matches;
+  ctx.fillStyle = phone ? 'rgba(255, 255, 255, .5)' : '#2B3A1C';
   for (let i = 0; i < bars; i++) {
-    const raw = playing ? freqData[i * step] : 0;
-    const h = Math.max(3, Math.round((raw / 255) * (c.height - 6)));
+    const raw = playing && freqData ? freqData[i * step] : 0;
+    // 沒在播放時留一排低低的靜止長條，不是一塊空框
+    const idle = 6 + ((i * 5) % 4) * 4;
+    const h = playing ? Math.max(4, Math.round((raw / 255) * (c.height - 6))) : idle;
     const x = i * (barW + gap);
-    // 復古掌機像素格狀音柱
+    if (phone) {
+      ctx.fillRect(x, c.height - h, barW, h);
+      continue;
+    }
     const blocks = Math.max(1, Math.floor(h / 5));
     for (let b = 0; b < blocks; b++) {
       ctx.fillRect(x, c.height - (b + 1) * 5, barW, 3);
     }
   }
+}
+
+// 手機「正在播放」背景跟著封面顏色：取封面平均色，壓暗到白字看得清楚的亮度
+let tintCoverUrl = '';
+function updateSheetTint(t) {
+  const url = t?.coverUrl || '';
+  if (url === tintCoverUrl) return;
+  tintCoverUrl = url;
+  const reset = () => {
+    ui.right.style.removeProperty('--mz-tint');
+    ui.right.style.removeProperty('--mz-tint-hi');
+  };
+  if (!url) { reset(); return; }
+  const img = new Image();
+  img.decoding = 'async';
+  img.onload = () => {
+    if (tintCoverUrl !== url || !mounted) return;
+    try {
+      const c = document.createElement('canvas');
+      c.width = 12;
+      c.height = 12;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0, 12, 12);
+      const d = ctx.getImageData(0, 0, 12, 12).data;
+      let r = 0, g = 0, b = 0, n = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        // 鮮豔的像素權重高一點，避免整片灰
+        const w = 1 + (Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2])) / 48;
+        r += d[i] * w; g += d[i + 1] * w; b += d[i + 2] * w; n += w;
+      }
+      const [h, s] = rgbToHsl(r / n, g / n, b / n);
+      const sat = Math.min(0.55, s);
+      ui.right.style.setProperty('--mz-tint', hslCss(h, sat, 0.26));
+      ui.right.style.setProperty('--mz-tint-hi', hslCss(h, sat, 0.4));
+    } catch { reset(); }
+  };
+  img.onerror = () => { if (tintCoverUrl === url) reset(); };
+  img.src = url;
+}
+function rgbToHsl(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  const h = max === r ? ((g - b) / d + (g < b ? 6 : 0)) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, s, l];
+}
+function hslCss(h, s, l) {
+  return `hsl(${Math.round(h)} ${Math.round(s * 100)}% ${Math.round(l * 100)}%)`;
+}
+
+// 電腦版三欄高度配合螢幕：打開音樂區時，三欄＋下方播放列剛好放進一個畫面，播放列不壓住任何東西
+function fitDesktopLayout() {
+  if (!mounted || !activeTab || !ui.grid) return;
+  if (window.innerWidth <= 1040) {
+    ui.grid.style.removeProperty('--mz-fit-h');
+    return;
+  }
+  const top = ui.grid.getBoundingClientRect().top + window.scrollY;
+  const dockH = ui.dock.offsetHeight || 96;
+  // 16 = 三欄和播放列的間距；18 = 播放列下緣留白與陰影
+  const h = Math.round(window.innerHeight - top - 16 - dockH - 18);
+  ui.grid.style.setProperty('--mz-fit-h', Math.max(540, h) + 'px');
 }
 
 function updateMiniPlayer() {
@@ -3708,6 +3804,7 @@ function renderAll() {
   renderRightPanel();
   updateNowPlayingUI();
   updateTimeUI();
+  if (!engine.isPlaying) drawSpectrum(null, false);
 }
 
 // ---------- 對外介面（由 app.js 呼叫） ----------
@@ -3828,6 +3925,17 @@ export function initMusic(opts = {}) {
     }
   });
 
+  // 視窗大小改變時重新配合螢幕高度；手機／電腦切換時重畫靜止頻譜的樣式
+  let fitTimer = 0;
+  window.addEventListener('resize', () => {
+    clearTimeout(fitTimer);
+    fitTimer = setTimeout(fitDesktopLayout, 120);
+  });
+  mobileMq.addEventListener('change', () => {
+    if (mounted && engine && !engine.isPlaying) drawSpectrum(null, false);
+  });
+  document.fonts?.ready.then(() => fitDesktopLayout());
+
   // 電腦鍵盤快捷鍵僅在初始化時綁定一次，鎖上再重新解鎖絕不會重複疊加觸發
   document.addEventListener('keydown', (e) => {
     if (!unlocked || !activeTab || !mounted) return;
@@ -3915,6 +4023,7 @@ export function setMusicActive(isActive) {
   if (activeTab && unlocked) {
     mountUI();
     renderAll();
+    requestAnimationFrame(fitDesktopLayout);
   }
   updateMiniPlayer();
 }

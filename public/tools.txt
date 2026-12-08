@@ -55,7 +55,7 @@
 系統：PC（Windows 電腦）
 顏色：青
 圖示：typeless-2.webp
-版本：2.5.1（附一代 1.0.1）
+版本：2.5.1
 大小：113152
 更新日期：2026-12-08
 網址：https://github.com/ufospacealiens/newformula-toolbox/releases/download/typeless-2.5.1/TypelessHelper-v2.5.1.exe

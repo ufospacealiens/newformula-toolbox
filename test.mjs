@@ -71,7 +71,8 @@ assert.deepEqual([mergeTool(tools[0], r.tool).url, mergeTool(tools[0], { version
 assert.equal(formatSize(152374808), '145 MB');
 assert.equal(formatSize(89600), '88 KB');
 const typelessTool = tools.find((t) => t.id === 'typeless');
-assert.equal(typelessTool.goLabel, '下載二代進階版（v2.4.1）');
+// 主下載按鈕的版號要跟「版本」欄一致（不把版號寫死在測試裡，換版不用改測試）
+assert.equal(typelessTool.goLabel, '下載二代進階版（v' + typelessTool.version.split('（')[0] + '）');
 assert.equal(typelessTool.extraLabel, '下載一代原版（v1.0.1）');
 assert.equal(typelessTool.extraUrl.startsWith('https://'), true);
 assert.equal(typelessTool.desc.includes('\n'), true);

@@ -898,7 +898,9 @@ body.is-ios.ios-lockscreen .mz-rtab-mix { display: none; }
   .mz-row:last-child { border-bottom: 0; }
   .mz-row:hover { border-color: #EFEADF; }
   .mz-row:active { background: var(--plate); }
-  .mz-row.playing { border-color: #EFEADF; background: var(--music-soft); box-shadow: inset 3px 0 0 var(--music); }
+  /* 正在播放：深一點的綠底＋粗左線，歌名歌手變綠，滑過去一眼看得到 */
+  .mz-row.playing { border-color: #EFEADF; background: #CDE8DB; box-shadow: inset 5px 0 0 var(--music); }
+  .mz-row.playing .mz-row-sub { color: var(--music-deep); }
   .mz-col-no, .mz-col-album, .mz-ext, .mz-ext-none { display: none; }
   .mz-ext.mz-new-days { display: block; }
   /* 正在播放的那首：跳動的音柱疊在封面上 */

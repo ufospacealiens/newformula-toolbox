@@ -420,6 +420,26 @@ const cases = [
     await p.locator(".mz-nav-btn").filter({hasText:"更新紀錄"}).click();
     assert.doesNotMatch(await p.locator(".mz-meta").textContent(), /MB|GB|KB/);
   }],
+  ["長清單：換到還沒載入的歌，按「正在播放」那一列也要變綠", {
+    options:phone,
+    songs:Array.from({length:150}, (_, i) => ({ ...tracks[i % tracks.length], id:"s"+i, name:"s"+i+".wav", title:"長清單 "+(i+1), trackNo:i+1, folder:"A 第一輯" })),
+  }, async ({p}) => {
+    await row(p,"s0").click();
+    await waitForPlaying(p,"s0");
+    // 清單只先載入前 100 首：一直按隨機播放，直到換到還沒載入的那段（每次約三分之一機會）
+    let title = "長清單 1", id = "s0";
+    for (let k = 0; k < 40 && await row(p,id).count() > 0; k++) {
+      await p.locator('button[aria-label="隨機播放"]').first().click();
+      await p.waitForFunction(prev => navigator.mediaSession.metadata?.title && navigator.mediaSession.metadata.title !== prev, title);
+      title = await p.evaluate(() => navigator.mediaSession.metadata.title);
+      id = "s" + (Number(title.replace("長清單 ", "")) - 1);
+    }
+    assert.equal(await row(p,id).count(), 0, "前提：正在播放的歌還沒載入（" + title + "）");
+    await p.locator(".mz-aid-now").click();
+    await p.waitForFunction(id => { const r = document.querySelector(`.mz-row[data-track-id="${id}"]`)?.getBoundingClientRect(); return r && r.top >= 0 && r.bottom <= innerHeight; }, id);
+    assert.equal(await row(p,id).evaluate(el => el.classList.contains("playing")), true, "跳過去的那首要變綠");
+    assert.equal(await p.locator(".mz-row.playing").count(), 1, "只有一列是綠的");
+  }],
 ];
 
 module.exports = async function testMusicBrowser() {

@@ -3225,15 +3225,15 @@ function renderTrackList() {
   }
 
   const table = el('div', 'mz-list');
-  const curId = engine.currentTrack?.id || '';
-  const playing = engine.isPlaying;
   const BATCH = 100;
-  const curIdx = curId ? tracks.findIndex((t) => t.id === curId) : -1;
+  const startId = engine.currentTrack?.id || '';
+  const curIdx = startId ? tracks.findIndex((t) => t.id === startId) : -1;
   // 若目前播放曲在前 350 筆內，首屏先展開到它方便電腦版自動捲入視線；超大清單則分批渲染維持 60fps
   let rendered = 0;
   const firstLimit = Math.min(tracks.length, curIdx >= BATCH && curIdx < 350 ? curIdx + 30 : BATCH);
 
-  const buildRow = (t, idx) => {
+  // 每批補載入時重新看現在播哪首：清單打開後才換的歌，補進來的那列也要變綠
+  const buildRow = (t, idx, curId, playing) => {
     const rowNum = String(idx + 1).padStart(2, '0');
     const row = el('div', 'mz-row' + (t.id === curId ? ' playing' : ''));
     row.dataset.trackId = t.id;
@@ -3290,7 +3290,9 @@ function renderTrackList() {
     const end = Math.min(tracks.length, rendered + count);
     if (end <= rendered) return;
     const frag = document.createDocumentFragment();
-    for (let i = rendered; i < end; i++) frag.append(buildRow(tracks[i], i));
+    const curId = engine.currentTrack?.id || '';
+    const playing = engine.isPlaying;
+    for (let i = rendered; i < end; i++) frag.append(buildRow(tracks[i], i, curId, playing));
     rendered = end;
     table.append(frag);
     if (moreBtn) {

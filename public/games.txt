@@ -51,7 +51,7 @@
 系統：手機、電腦都能玩
 人數：2～9 人連線
 顏色：紫
-圖示：texas-holdem.webp
+圖示：texas-holdem-chip.webp
 版本：0.1.2
-更新日期：2026-12-08
+更新日期：2026-12-09
 網址：https://texas-holdem.gametime-library-f5948618.workers.dev/

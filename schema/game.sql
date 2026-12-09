@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS players (
   gift_count INTEGER NOT NULL DEFAULT 0,
   gift_day TEXT,                       -- 最後一次領禮包的日期（台灣時間 YYYY-MM-DD）
   relief_day TEXT,                     -- 最後一次領救濟金的日期
+  name_changed_at INTEGER,             -- 最後一次修改共用名稱的時間（毫秒，7 天冷卻）
   created_at INTEGER NOT NULL
 );
 

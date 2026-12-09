@@ -93,11 +93,19 @@ function toast(text) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
 }
-async function api(path, post) {
+async function api(path, post, payload) {
   try {
-    const r = await fetch('/api/game/' + path, post ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' } : { cache: 'no-store' });
+    const r = await fetch('/api/game/' + path, post ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload || {}) } : { cache: 'no-store' });
     return { status: r.status, data: await r.json().catch(() => ({})) };
   } catch { return { status: 0, data: {} }; }
+}
+function fmtCooldown(nextAt) {
+  const left = Math.max(0, nextAt - Date.now());
+  const d = Math.floor(left / 86400e3);
+  const h = Math.ceil((left % 86400e3) / 3600e3);
+  const dt = new Date(nextAt + 8 * 3600e3).toISOString().slice(0, 10);
+  if (d > 0) return `每 7 天只能改一次，還需等待約 ${d} 天 ${h} 小時（${dt} 可再改名）`;
+  return `每 7 天只能改一次，還需等待約 ${Math.max(1, h)} 小時（${dt} 可再改名）`;
 }
 
 // ---------- 上方的帳號列 ----------
@@ -121,7 +129,20 @@ function render() {
   $('p-avatar').textContent = [...me.name][0] || '玩';
   $('acct-name').textContent = me.name;
   $('sound-btn').textContent = snd.on ? '音效：開' : '音效：關';
+  renderRenameBox();
   drawDays();
+}
+function renderRenameBox() {
+  const inp = $('rename-inp'), btn = $('rename-btn'), msg = $('rename-msg');
+  if (!inp || !btn || !msg || !me?.logged) return;
+  const r = me.rename || { canChange: true };
+  if (document.activeElement !== inp) inp.value = me.name || '';
+  inp.disabled = !r.canChange;
+  btn.disabled = !r.canChange;
+  msg.classList.remove('err');
+  msg.textContent = r.canChange
+    ? '更改後四款遊戲會立刻同步，需滿 7 天才能再次修改。'
+    : fmtCooldown(r.nextAt);
 }
 function drawDays() {
   const g = me.gift, full = g.claimed && g.pos === 0 && g.count > 0;
@@ -414,7 +435,33 @@ function wire() {
   $('gift-x').onclick = () => $('gift-dlg').close();
   $('acct-x').onclick = () => $('acct-dlg').close();
   $('p-gift').onclick = () => { ac(); if (me?.logged) { drawDays(); $('gift-dlg').showModal(); } };
-  $('p-avatar').onclick = () => $('acct-dlg').showModal();
+  $('p-avatar').onclick = () => { renderRenameBox(); $('acct-dlg').showModal(); };
+  $('rename-btn').onclick = async () => {
+    const inp = $('rename-inp'), btn = $('rename-btn'), msg = $('rename-msg');
+    if (!me?.logged || !inp || btn.disabled) return;
+    const nextName = inp.value.trim();
+    if (!nextName) { msg.classList.add('err'); msg.textContent = '請輸入新名稱'; return; }
+    if (nextName === me.name) { msg.classList.add('err'); msg.textContent = '新名稱跟現在一樣喔'; return; }
+    btn.disabled = true;
+    btn.textContent = '儲存中…';
+    const { status, data } = await api('rename', true, { name: nextName });
+    btn.textContent = '改名';
+    if (status === 200 && data.name) {
+      me = { ...me, ...data };
+      if (snd.on) { ac(); sfx.ding(); }
+      render();
+      toast(`共用名稱已改成「${me.name}」`);
+      return;
+    }
+    if (data.name) me = { ...me, ...data };
+    render();
+    msg.classList.add('err');
+    msg.textContent = status === 409 && me.rename?.nextAt
+      ? fmtCooldown(me.rename.nextAt)
+      : data.error === 'empty' ? '請輸入有效名稱（最多 12 字）'
+      : data.error === 'same' ? '新名稱跟現在一樣喔'
+      : '改名失敗，請稍後再試';
+  };
   $('claim').onclick = claimGift;
   $('stage-btn').onclick = () => stageAction?.();
   $('zone').onclick = () => { if ($('stage-btn').dataset.role === 'open') stageAction?.(); };

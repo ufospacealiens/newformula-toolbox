@@ -248,6 +248,28 @@ assert.deepEqual([me.amount, me.coins], [500, 500]);
 // 金幣進出紀錄對得起來
 const sum = sql.prepare("SELECT SUM(delta) s FROM coin_log WHERE player_id = 'g:1234567890'").get().s;
 assert.equal(sum, me.coins);
+// 5b. 修改共用名稱：不可空白、不可同名、每 7 天只能改一次
+{
+  assert.equal((await gpost('rename', { cookie: who, body: { name: '   ' } })).status, 400);
+  assert.equal((await gpost('rename', { cookie: who, body: { name: me.name } })).status, 400);
+  const r1 = await gpost('rename', { cookie: who, body: { name: '新配方賭神' } });
+  assert.equal(r1.status, 200);
+  const d1 = await r1.json();
+  assert.equal(d1.name, '新配方賭神');
+  assert.equal(d1.rename.canChange, false);
+  // 立即再改 → 409 冷卻中
+  assert.equal((await gpost('rename', { cookie: who, body: { name: '又想改名' } })).status, 409);
+  // 過 6 天半仍不能改
+  clock += 6.5 * 86400e3;
+  assert.equal((await gpost('rename', { cookie: who, body: { name: '快滿七天' } })).status, 409);
+  // 滿 7 天後可再改
+  clock += 0.6 * 86400e3;
+  const r2 = await gpost('rename', { cookie: who, body: { name: '七天後新名' } });
+  assert.equal(r2.status, 200);
+  const d2 = await r2.json();
+  assert.equal(d2.name, '七天後新名');
+  assert.equal(d2.rename.canChange, false);
+}
 // 6. 帳號只登一次：官網發通行證帶進遊戲；通行證 1 分鐘、只能用一次；登入狀態有回來就延長
 {
   const LIAR = 'https://liar-dice.gametime-library-f5948618.workers.dev';

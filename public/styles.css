@@ -311,6 +311,15 @@ body:not(.is-games) .player { display: none; }
 .gdlg-head h2 { padding-right: 0; }
 .gdlg-x { position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 8px; background: none; font-size: 28px; line-height: 1; cursor: pointer; }
 .gdlg-note { color: var(--dim); font-size: 14px; }
+.u-rename { display: grid; gap: 8px; padding: 12px; border: 2px solid var(--seam); border-radius: 10px; background: var(--slot); }
+.u-rename-lbl { font-size: 13px; font-weight: 700; color: var(--ink); }
+.u-rename-row { display: flex; gap: 8px; }
+.u-rename-row input { flex: 1; min-width: 0; min-height: 42px; padding: 0 12px; border: 2px solid var(--ink); border-radius: 8px; background: #FFFDF6; color: var(--ink); font-size: 15px; font-weight: 700; }
+.u-rename-row input:disabled { opacity: .6; background: var(--plate); }
+.u-rename-row button { flex: none; min-height: 42px; padding: 0 16px; border: 2px solid var(--ink); border-radius: 8px; background: var(--ink); color: #FFFDF6; font-weight: 700; cursor: pointer; }
+.u-rename-row button:disabled { opacity: .5; cursor: default; }
+.u-rename-msg { margin: 0; font-size: 12.5px; color: var(--dim); line-height: 1.45; }
+.u-rename-msg.err { color: #B82914; font-weight: 700; }
 .round { color: var(--dim); font: 400 13px/1 var(--pixel); }
 .days { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 6px 0 0; padding: 0; list-style: none; }
 .day { position: relative; display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 96px; padding: 12px 4px 8px; border: 2px solid var(--seam); border-radius: 8px; background: var(--slot); }

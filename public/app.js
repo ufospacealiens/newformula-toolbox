@@ -1,4 +1,4 @@
-import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=5546a682';
+import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=769f3080';
 import { ALL, HEAVY } from './font-chars.js?v=5789390d';
 import { initAccount, accountMode, passUrl } from './account.js?v=54db547d';
 import { initMusic, setMusicUnlocked, setMusicActive } from './music.js?v=b10f6cb2';
@@ -194,7 +194,7 @@ function fillPanel(t) {
       extra.rel = 'noopener';
       const web = t.extraType === '網頁';
       if (web) extra.target = '_blank'; else extra.removeAttribute('target');
-      extra.replaceChildren(ballSvg(web ? 'k-web' : 'k-download'), el('span', '', t.extraLabel || (web ? '打開網頁' : '下載檔案')));
+      extra.replaceChildren(ballSvg(t.extraIcon === '搖桿' ? 'k-gamepad' : web ? 'k-web' : 'k-download'), el('span', '', t.extraLabel || (web ? '打開網頁' : '下載檔案')));
     } else {
       extra.hidden = true;
       extra.removeAttribute('href');

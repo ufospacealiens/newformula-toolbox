@@ -3,14 +3,14 @@
 const $ = (id) => document.getElementById(id);
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 const fmt = (n) => Math.max(0, Math.round(n)).toLocaleString('en-US');
-const NEW_FLAG = 'nf-game-new', SOUND_FLAG = 'nf-game-sound';
+const NEW_FLAG = 'nf-game-new';
 let me = null, inGames = false, busy = false, reliefTried = false, welcomePending = false, lastCheck = 0, flowRunning = false, lastLogged = null;
 // 官網登入後，點這些遊戲會帶著登入進去（伺服器 lib/game-server.js 的 GAMES 也要有）
 const PASS_GAMES = new Set(['liar-dice', 'werewolf', 'chinese-chess', 'texas-holdem']);
 
 // ---------- 音效：全部用程式即時合成，沒有音檔 ----------
 const snd = { ctx: null, out: null, noise: null, on: true };
-try { snd.on = localStorage.getItem(SOUND_FLAG) !== 'off'; } catch { /* 無痕模式 */ }
+// 領獎音效一定要有，沒有開關（使用者 2026-12-10 決定）
 function ac() {
   if (!snd.ctx) {
     const C = window.AudioContext || window.webkitAudioContext;
@@ -130,7 +130,6 @@ function render() {
   $('p-av-name').textContent = me.name;
   $('p-avatar').setAttribute('aria-label', `我的帳號：${me.name}`);
   $('acct-name').textContent = me.name;
-  $('sound-btn').textContent = snd.on ? '領獎音效：開' : '領獎音效：關';
   renderRenameBox();
   drawDays();
 }
@@ -478,12 +477,6 @@ function wire() {
   $('stage-btn').onclick = () => stageAction?.();
   $('zone').onclick = () => { if ($('stage-btn').dataset.role === 'open') stageAction?.(); };
   $('stage').addEventListener('cancel', (e) => e.preventDefault()); // 動畫中按 Esc 不關
-  $('sound-btn').onclick = () => {
-    snd.on = !snd.on;
-    try { localStorage.setItem(SOUND_FLAG, snd.on ? 'on' : 'off'); } catch { /* 無痕模式 */ }
-    if (snd.on) { ac(); sfx.tap(); }
-    render();
-  };
   $('logout-btn').onclick = async () => {
     $('logout-btn').disabled = true;
     await api('logout', true);

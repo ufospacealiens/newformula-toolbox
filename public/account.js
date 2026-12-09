@@ -126,9 +126,11 @@ function render() {
   const can = !me.gift.claimed;
   $('p-gift').classList.toggle('ready', can);
   $('p-dot').hidden = !can;
-  $('p-avatar').textContent = [...me.name][0] || '玩';
+  $('p-av-ch').textContent = [...me.name][0] || '玩';
+  $('p-av-name').textContent = me.name;
+  $('p-avatar').setAttribute('aria-label', `我的帳號：${me.name}`);
   $('acct-name').textContent = me.name;
-  $('sound-btn').textContent = snd.on ? '音效：開' : '音效：關';
+  $('sound-btn').textContent = snd.on ? '領獎音效：開' : '領獎音效：關';
   renderRenameBox();
   drawDays();
 }
@@ -141,8 +143,14 @@ function renderRenameBox() {
   btn.disabled = !r.canChange;
   msg.classList.remove('err');
   msg.textContent = r.canChange
-    ? '更改後四款遊戲會立刻同步，需滿 7 天才能再次修改。'
+    ? '最多 12 字，改完要等 7 天才能再改'
     : fmtCooldown(r.nextAt);
+}
+// 帳號視窗：平常只看名字，按「改名」才換成輸入框
+function setRenaming(on) {
+  $('acct-head').hidden = on;
+  $('rename-box').hidden = !on;
+  if (on) { renderRenameBox(); if (!$('rename-inp').disabled) { $('rename-inp').focus(); $('rename-inp').select(); } }
 }
 function drawDays() {
   const g = me.gift, full = g.claimed && g.pos === 0 && g.count > 0;
@@ -435,7 +443,10 @@ function wire() {
   $('gift-x').onclick = () => $('gift-dlg').close();
   $('acct-x').onclick = () => $('acct-dlg').close();
   $('p-gift').onclick = () => { ac(); if (me?.logged) { drawDays(); $('gift-dlg').showModal(); } };
-  $('p-avatar').onclick = () => { renderRenameBox(); $('acct-dlg').showModal(); };
+  $('p-avatar').onclick = () => { setRenaming(false); $('acct-dlg').showModal(); };
+  $('rename-open').onclick = () => setRenaming(true);
+  $('acct-dlg').addEventListener('close', () => setRenaming(false));
+  $('rename-inp').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('rename-btn').click(); });
   $('rename-btn').onclick = async () => {
     const inp = $('rename-inp'), btn = $('rename-btn'), msg = $('rename-msg');
     if (!me?.logged || !inp || btn.disabled) return;
@@ -445,11 +456,12 @@ function wire() {
     btn.disabled = true;
     btn.textContent = '儲存中…';
     const { status, data } = await api('rename', true, { name: nextName });
-    btn.textContent = '改名';
+    btn.textContent = '儲存';
     if (status === 200 && data.name) {
       me = { ...me, ...data };
       if (snd.on) { ac(); sfx.ding(); }
       render();
+      setRenaming(false);
       toast(`共用名稱已改成「${me.name}」`);
       return;
     }

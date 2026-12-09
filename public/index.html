@@ -12,17 +12,17 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="site.webmanifest">
-<link rel="stylesheet" href="styles.css?v=0b881139">
+<link rel="stylesheet" href="styles.css?v=725c39ec">
 <!-- 要用的東西一起下載，不用一個等一個 -->
 <!--FONTS-->
 <link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-400.2e409192.woff2">
 <link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-500.e3f214c9.woff2">
 <link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-900.16a9618b.woff2">
 <!--/FONTS-->
-<link rel="modulepreload" href="app.js?v=ec35e3ad">
+<link rel="modulepreload" href="app.js?v=777dd0ff">
 <link rel="modulepreload" href="tools-core.js?v=769f3080">
 <link rel="modulepreload" href="font-chars.js?v=5789390d">
-<link rel="modulepreload" href="account.js?v=39f9d6ff">
+<link rel="modulepreload" href="account.js?v=3895851a">
 <link rel="modulepreload" href="music.js?v=b10f6cb2">
 <link rel="modulepreload" href="music-engine.js?v=7c706196">
 <link rel="preload" as="fetch" crossorigin href="tools.txt">
@@ -112,7 +112,7 @@
   <div class="p-me" id="p-me" hidden>
     <span class="wallet" id="wallet" role="img" aria-label="我的金幣"><svg class="coin" aria-hidden="true"><use href="#coin"/></svg><span id="wallet-num">0</span></span>
     <button class="p-gift" id="p-gift" type="button" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#k-gift"/></svg><span>每日禮包</span><span class="p-dot" id="p-dot" hidden>可領</span></button>
-    <button class="p-avatar" id="p-avatar" type="button" aria-haspopup="dialog" aria-label="我的帳號">玩</button>
+    <button class="p-avatar" id="p-avatar" type="button" aria-haspopup="dialog" aria-label="我的帳號"><span class="p-av-ch" id="p-av-ch">玩</span><span class="p-av-name" id="p-av-name"></span><span class="p-av-car" aria-hidden="true"></span></button>
   </div>
 </section>
 </div>
@@ -176,17 +176,17 @@
 </dialog>
 <dialog class="gdlg" id="acct-dlg" aria-labelledby="acct-name">
   <button class="gdlg-x" id="acct-x" type="button" aria-label="關閉">×</button>
-  <h2 id="acct-name">玩家</h2>
-  <div class="u-rename" id="rename-box">
-    <label class="u-rename-lbl" for="rename-inp">四款遊戲共用名稱（最多 12 字，每 7 天可改一次）</label>
+  <div class="acct-head" id="acct-head"><h2 id="acct-name">玩家</h2><button type="button" class="acct-edit" id="rename-open">改名</button></div>
+  <!-- 平常收起來，按「改名」才出現（使用者 2026-12-10 選 B） -->
+  <div class="u-rename" id="rename-box" hidden>
     <div class="u-rename-row">
-      <input id="rename-inp" type="text" maxlength="12" autocomplete="off" placeholder="輸入新名稱" />
-      <button type="button" id="rename-btn">改名</button>
+      <input id="rename-inp" type="text" maxlength="12" autocomplete="off" placeholder="輸入新名稱" aria-label="新的共用名稱" />
+      <button type="button" id="rename-btn">儲存</button>
     </div>
     <p class="u-rename-msg" id="rename-msg"></p>
   </div>
-  <p class="gdlg-note">用 Google 帳號登入，只記名字，不記 email。名稱與金幣所有遊戲共用，金幣不能儲值、不能換錢，也不能送給別人。<a href="/privacy">隱私權說明</a></p>
-  <div class="u-btns"><button type="button" id="sound-btn">音效：開</button><button type="button" id="logout-btn">登出</button></div>
+  <p class="gdlg-note">名稱和金幣所有遊戲共用。<a href="/privacy">隱私權說明</a></p>
+  <div class="u-btns"><button type="button" id="sound-btn">領獎音效：開</button><button type="button" id="logout-btn">登出</button></div>
 </dialog>
 <dialog class="stage" id="stage" aria-labelledby="stage-title">
   <div class="stage-in" id="stage-in">
@@ -202,6 +202,6 @@
 <footer class="foot"><a class="author" href="https://www.youtube.com/@%E6%96%B0%E9%85%8D%E6%96%B9" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="4" width="22" height="16" rx="4.500" fill="#C93A10"/><path d="M10 8.500v7l6-3.500z" fill="#fff"/></svg><span>作者：<b>新配方</b></span><span class="sr">，開啟 YouTube 頻道</span></a><button class="lock" id="lock" type="button" aria-haspopup="dialog" title="私人下載"><svg aria-hidden="true"><use href="#k-lock"/></svg><span class="sr">私人下載</span></button><span class="grille" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span></footer>
 <noscript><p class="foot">這個網站需要開啟 JavaScript 才能顯示工具。</p></noscript>
 <!--/PAGE-->
-<script type="module" src="app.js?v=ec35e3ad"></script>
+<script type="module" src="app.js?v=777dd0ff"></script>
 </body>
 </html>

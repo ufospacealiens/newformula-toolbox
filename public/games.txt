@@ -52,6 +52,6 @@
 人數：2～9 人連線
 顏色：紫
 圖示：texas-holdem-chip.webp
-版本：0.1.4
+版本：0.1.5
 更新日期：2026-12-09
 網址：https://texas-holdem.gametime-library-f5948618.workers.dev/

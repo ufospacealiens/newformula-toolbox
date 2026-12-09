@@ -1,4 +1,4 @@
-import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=48ab43b2';
+import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=769f3080';
 import { ALL, HEAVY } from './font-chars.js?v=5789390d';
 import { initAccount, accountMode, passUrl } from './account.js?v=39f9d6ff';
 import { initMusic, setMusicUnlocked, setMusicActive } from './music.js?v=b10f6cb2';
@@ -192,10 +192,13 @@ function fillPanel(t) {
       extra.hidden = false;
       extra.href = t.extraUrl;
       extra.rel = 'noopener';
-      extra.replaceChildren(ballSvg('k-download'), el('span', '', t.extraLabel || '下載檔案'));
+      const web = t.extraType === '網頁';
+      if (web) extra.target = '_blank'; else extra.removeAttribute('target');
+      extra.replaceChildren(ballSvg(t.extraIcon === '搖桿' ? 'k-gamepad' : web ? 'k-web' : 'k-download'), el('span', '', t.extraLabel || (web ? '打開網頁' : '下載檔案')));
     } else {
       extra.hidden = true;
       extra.removeAttribute('href');
+      extra.removeAttribute('target');
     }
   }
   // 用手機或平板看 PC 軟體時，提醒不能安裝

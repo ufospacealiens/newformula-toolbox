@@ -2,7 +2,7 @@
 const FIELDS = {
   '代號': 'id', '名稱': 'name', '說明': 'desc', '類型': 'type', '系統': 'platform', '人數': 'players', '顏色': 'color',
   '圖示': 'icon', '版本': 'version', '大小': 'size', '更新日期': 'date', '網址': 'url',
-  '版本來源': 'source', '下載區': 'release', '檔案': 'file', '主下載': 'goLabel', '附加檔案': 'extraFile', '附加網址': 'extraUrl', '附加下載': 'extraLabel',
+  '版本來源': 'source', '下載區': 'release', '檔案': 'file', '主下載': 'goLabel', '附加檔案': 'extraFile', '附加網址': 'extraUrl', '附加下載': 'extraLabel', '附加類型': 'extraType', '附加圖示': 'extraIcon',
 };
 export const COLORS = {
   '橘紅': '#C93A10', '藍': '#2F5D8C', '黃': '#F2B632', '綠': '#7E9A4C',
@@ -48,6 +48,10 @@ export function parseTools(text) {
     extraFile: /^\w[\w.-]*(\/\w[\w.-]*)*$/.test(t.extraFile || '') && !t.extraFile.includes('..') ? t.extraFile : '',
     extraUrl: safeUrl(t.extraUrl),
     extraLabel: t.extraLabel || '',
+    // 第二顆按鈕是下載檔案還是打開網頁（網頁：地球圖示、另開分頁）
+    extraType: t.extraType === '網頁' ? '網頁' : '下載',
+    // 第二顆按鈕左邊的圖示：目前只有「搖桿」，沒寫就照類型（地球或下載）
+    extraIcon: t.extraIcon === '搖桿' ? '搖桿' : '',
   }));
 }
 

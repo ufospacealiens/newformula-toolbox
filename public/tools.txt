@@ -8,6 +8,7 @@
 # 圖示：放在 icons 資料夾的檔名
 # 版本來源：軟體自己的線上更新清單（有填的話，版本、大小、下載網址會自動更新）
 # 下載區：GitHub 發布用的代號，例如 app 會讀 app-1.0.0 這種標籤（有新版會自動更新）
+# 第二顆按鈕：附加網址、附加下載（按鈕上的字）；附加類型寫「網頁」會用地球圖示、另開分頁，不寫就是下載檔案；附加圖示寫「搖桿」會換成搖桿圖示
 #
 # 私人軟體不寫在這裡（這份清單誰都看得到），寫在 Cloudflare R2 私人空間的 tools.txt，見 README。
 
@@ -23,6 +24,10 @@
 更新日期：2026-12-01
 網址：https://pub-fc46c1fb6f2342efb11591e76d4cf7c2.r2.dev/releases/6.2.5/GameTimeSaveManager.exe
 版本來源：https://pub-fc46c1fb6f2342efb11591e76d4cf7c2.r2.dev/updates/latest.json
+附加網址：https://gametime-share-428d23c99c.pages.dev/?u=9am1O5myobgwKuBBRN1uwXy5faj1
+附加下載：看作者的遊戲收藏
+附加類型：網頁
+附加圖示：搖桿
 
 代號：stock
 名稱：股票買賣費用計算機 - 國泰證券 2.8 折

@@ -76,6 +76,15 @@ assert.equal(typelessTool.goLabel, '下載二代進階版（v' + typelessTool.ve
 assert.equal(typelessTool.extraLabel, '下載一代原版（v1.0.1）');
 assert.equal(typelessTool.extraUrl.startsWith('https://'), true);
 assert.equal(typelessTool.desc.includes('\n'), true);
+// 第二顆按鈕：沒寫類型是下載；寫「網頁」才當網頁開
+assert.equal(typelessTool.extraType, '下載');
+const [webExtra] = parseTools('代號：a\n名稱：A\n附加網址：https://share.test/u/1\n附加下載：看作者的遊戲收藏\n附加類型：網頁');
+assert.deepEqual([webExtra.extraUrl, webExtra.extraLabel, webExtra.extraType], ['https://share.test/u/1', '看作者的遊戲收藏', '網頁']);
+assert.equal(parseTools('代號：a\n名稱：A\n附加類型：亂寫')[0].extraType, '下載');
+const gameTimeTool = tools.find((t) => t.id === 'game-time');
+assert.deepEqual([gameTimeTool.extraLabel, gameTimeTool.extraType, gameTimeTool.extraIcon, gameTimeTool.extraUrl.startsWith('https://gametime-share-')], ['看作者的遊戲收藏', '網頁', '搖桿', true]);
+assert.equal(typelessTool.extraIcon, '');
+assert.ok(fs.readFileSync(new URL('./public/index.html', import.meta.url), 'utf8').includes('<symbol id="k-gamepad"'));
 
 // Cloudflare Function：來源正常、壞掉、逾時都不能讓網站壞掉
 const run = async (impl) => {

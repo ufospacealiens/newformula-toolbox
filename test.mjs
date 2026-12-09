@@ -81,6 +81,8 @@ assert.equal(typelessTool.extraType, '下載');
 const [webExtra] = parseTools('代號：a\n名稱：A\n附加網址：https://share.test/u/1\n附加下載：看作者的遊戲收藏\n附加類型：網頁');
 assert.deepEqual([webExtra.extraUrl, webExtra.extraLabel, webExtra.extraType], ['https://share.test/u/1', '看作者的遊戲收藏', '網頁']);
 assert.equal(parseTools('代號：a\n名稱：A\n附加類型：亂寫')[0].extraType, '下載');
+const gameTimeTool = tools.find((t) => t.id === 'game-time');
+assert.deepEqual([gameTimeTool.extraLabel, gameTimeTool.extraType, gameTimeTool.extraUrl.startsWith('https://gametime-share-')], ['看作者的遊戲收藏', '網頁', true]);
 
 // Cloudflare Function：來源正常、壞掉、逾時都不能讓網站壞掉
 const run = async (impl) => {

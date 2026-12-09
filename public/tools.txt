@@ -24,6 +24,9 @@
 更新日期：2026-12-01
 網址：https://pub-fc46c1fb6f2342efb11591e76d4cf7c2.r2.dev/releases/6.2.5/GameTimeSaveManager.exe
 版本來源：https://pub-fc46c1fb6f2342efb11591e76d4cf7c2.r2.dev/updates/latest.json
+附加網址：https://gametime-share-428d23c99c.pages.dev/?u=9am1O5myobgwKuBBRN1uwXy5faj1
+附加下載：看作者的遊戲收藏
+附加類型：網頁
 
 代號：stock
 名稱：股票買賣費用計算機 - 國泰證券 2.8 折

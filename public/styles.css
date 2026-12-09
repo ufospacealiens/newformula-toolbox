@@ -299,7 +299,11 @@ body:not(.is-games) .player { display: none; }
 .p-gift.ready svg { animation: wiggle 1.8s ease-in-out infinite; }
 @keyframes wiggle { 0%, 70%, 100% { transform: rotate(0); } 76% { transform: rotate(-14deg); } 84% { transform: rotate(12deg); } 92% { transform: rotate(-6deg); } }
 .p-dot { position: absolute; top: -10px; right: -8px; padding: 1px 7px; border-radius: 10px; background: var(--red); color: #FFFDF6; font-size: 12px; font-weight: 500; line-height: 1.5; }
-.p-avatar { display: grid; place-items: center; flex: none; width: 46px; height: 46px; padding: 0; border: 2px solid var(--ink); border-radius: 50%; background: var(--slot); color: var(--game); font-size: 18px; font-weight: 500; cursor: pointer; }
+/* 右上角帳號：圓圈＋名字＋小箭頭（使用者 2026-12-10 選 C）；名字太長顯示「…」，手機只留圓圈 */
+.p-avatar { display: inline-flex; align-items: center; gap: 8px; flex: none; height: 46px; padding: 0 14px 0 4px; border: 2px solid var(--ink); border-radius: 23px; background: var(--slot); color: var(--ink); font-size: 16px; font-weight: 700; cursor: pointer; }
+.p-av-ch { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--game); color: #FFFDF6; font-size: 16px; font-weight: 500; }
+.p-av-name { max-width: 6.2em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-av-car { flex: none; width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 6px solid var(--dim); }
 @media (hover: hover) { .p-avatar:hover, .p-login:hover { background: #FFFFFF; } .p-gift:hover { background: #7B5DB6; } }
 
 /* 每日禮包、帳號的小視窗 */
@@ -311,10 +315,14 @@ body:not(.is-games) .player { display: none; }
 .gdlg-head h2 { padding-right: 0; }
 .gdlg-x { position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 8px; background: none; font-size: 28px; line-height: 1; cursor: pointer; }
 .gdlg-note { color: var(--dim); font-size: 14px; }
-.u-rename { display: grid; gap: 8px; padding: 12px; border: 2px solid var(--seam); border-radius: 10px; background: var(--slot); }
-.u-rename-lbl { font-size: 13px; font-weight: 700; color: var(--ink); }
+.acct-head { display: flex; align-items: center; gap: 10px; padding-right: 44px; }
+.acct-head[hidden], .u-rename[hidden] { display: none; }
+.gdlg .acct-head h2 { padding-right: 0; overflow-wrap: anywhere; }
+.acct-edit { flex: none; min-height: 32px; padding: 0 10px; border: 2px solid var(--ink); border-radius: 8px; background: var(--slot); color: var(--ink); font-size: 14px; font-weight: 700; cursor: pointer; }
+@media (hover: hover) { .acct-edit:hover { background: #FFFFFF; } }
+.u-rename { display: grid; gap: 6px; padding-right: 44px; }
 .u-rename-row { display: flex; gap: 8px; }
-.u-rename-row input { flex: 1; min-width: 0; min-height: 42px; padding: 0 12px; border: 2px solid var(--ink); border-radius: 8px; background: #FFFDF6; color: var(--ink); font-size: 15px; font-weight: 700; }
+.u-rename-row input { flex: 1; min-width: 0; min-height: 42px; padding: 0 12px; border: 2px solid var(--ink); border-radius: 8px; background: #FFFDF6; color: var(--ink); font-size: 18px; font-weight: 700; }
 .u-rename-row input:disabled { opacity: .6; background: var(--plate); }
 .u-rename-row button { flex: none; min-height: 42px; padding: 0 16px; border: 2px solid var(--ink); border-radius: 8px; background: var(--ink); color: #FFFDF6; font-weight: 700; cursor: pointer; }
 .u-rename-row button:disabled { opacity: .5; cursor: default; }
@@ -396,6 +404,9 @@ body:not(.is-games) .player { display: none; }
   .p-login { justify-content: center; }
   .p-gift { flex: 1; padding: 0 10px; }
   .wallet { min-width: 0; }
+  .p-avatar { width: 46px; padding: 0; justify-content: center; border-radius: 50%; }
+  .p-av-ch { width: auto; height: auto; background: none; color: var(--game); font-size: 18px; }
+  .p-av-name, .p-av-car { display: none; }
 }
 @media (max-width: 380px) {
   .d-label { font-size: 12px; }

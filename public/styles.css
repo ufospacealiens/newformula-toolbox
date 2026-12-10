@@ -285,8 +285,11 @@ body:not(.is-games) #intro-games, body.is-games #intro { display: none !importan
 body:not(.is-games) .player { display: none; }
 .player { display: flex; align-items: center; }
 .coin { display: inline-block; flex: none; width: 22px; height: 22px; overflow: visible; }
-.p-login { display: inline-flex; align-items: center; gap: 9px; min-height: 48px; padding: 0 18px; border: 2px solid var(--ink); border-radius: 10px; background: var(--slot); box-shadow: 0 3px 0 var(--ink); color: var(--ink); font-weight: 500; text-decoration: none; white-space: nowrap; transition: transform .1s, box-shadow .1s; }
-.p-login .coin { width: 26px; height: 26px; }
+.p-login { display: inline-flex; align-items: center; gap: 11px; min-height: 54px; padding: 4px 18px; border: 2px solid var(--ink); border-radius: 10px; background: var(--slot); box-shadow: 0 3px 0 var(--ink); color: var(--ink); font-weight: 500; text-decoration: none; white-space: nowrap; transition: transform .1s, box-shadow .1s; }
+.p-login .coin { width: 30px; height: 30px; }
+.p-login-txt { display: grid; line-height: 1.35; text-align: left; font-weight: 500; }
+.p-login-txt small { color: var(--dim); font-size: 12.5px; font-weight: 500; }
+@media (max-width: 350px) { .p-login { white-space: normal; padding: 6px 12px; } }
 .p-login:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
 .p-me { display: flex; align-items: center; gap: 10px; }
 .wallet { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 118px; height: 46px; padding: 0 12px 0 9px; border: 3px solid var(--ink); border-radius: 7px; background: var(--lcd); color: var(--lcd-ink); font: 400 19px/1 var(--pixel); font-variant-numeric: tabular-nums; white-space: nowrap; }

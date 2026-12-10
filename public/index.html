@@ -12,7 +12,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="site.webmanifest">
-<link rel="stylesheet" href="styles.css?v=725c39ec">
+<link rel="stylesheet" href="styles.css?v=9651599c">
 <!-- 要用的東西一起下載，不用一個等一個 -->
 <!--FONTS-->
 <link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-400.2e409192.woff2">
@@ -108,7 +108,7 @@
 </nav>
 <!-- 遊戲區帳號：登入、金幣、每日禮包（account.js）。登入功能還沒設定好時整條不顯示 -->
 <section class="player" id="player" aria-label="我的遊戲帳號" hidden>
-  <a class="p-login" id="p-login" href="/api/game/auth/start"><svg class="coin" aria-hidden="true"><use href="#coin"/></svg><span>用 Google 登入，送 1,000 金幣</span></a>
+  <a class="p-login" id="p-login" href="/api/game/auth/start"><svg class="coin" aria-hidden="true"><use href="#coin"/></svg><span class="p-login-txt">用 Google 登入<small>名字所有遊戲通用・首次登入領 1,000 金幣</small></span></a>
   <div class="p-me" id="p-me" hidden>
     <span class="wallet" id="wallet" role="img" aria-label="我的金幣"><svg class="coin" aria-hidden="true"><use href="#coin"/></svg><span id="wallet-num">0</span></span>
     <button class="p-gift" id="p-gift" type="button" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#k-gift"/></svg><span>每日禮包</span><span class="p-dot" id="p-dot" hidden>可領</span></button>

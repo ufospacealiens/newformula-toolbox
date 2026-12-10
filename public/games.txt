@@ -16,7 +16,7 @@
 人數：2～8 人連線
 顏色：紫
 圖示：liar-dice-cup.webp
-版本：0.7.12
+版本：0.8.0
 更新日期：2026-12-10
 網址：https://liar-dice.gametime-library-f5948618.workers.dev/
 
@@ -40,7 +40,7 @@
 人數：2 人連線
 顏色：紫
 圖示：chinese-chess.webp
-版本：0.1.15
+版本：0.2.0
 更新日期：2026-12-10
 網址：https://chinese-chess.gametime-library-f5948618.workers.dev/
 
@@ -52,6 +52,6 @@
 人數：2～9 人連線
 顏色：紫
 圖示：texas-holdem-chip.webp
-版本：0.1.8
+版本：0.2.0
 更新日期：2026-12-10
 網址：https://texas-holdem.gametime-library-f5948618.workers.dev/

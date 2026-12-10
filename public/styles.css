@@ -783,6 +783,9 @@ body.is-music .bench, body.is-music .count { display: none; }
 .mp-play { background: var(--music); color: #FFFDF6; border-radius: 50%; }
 .mp-play:hover { background: var(--music-deep); }
 
+/* 手機：平常縮成小圈（.mp-fab），點一下展開成播放列（.open） */
+.mp-fab { display: none; }
+
 /* 手機版專屬元件於電腦寬度隱藏，電腦版版面維持原樣 */
 .mz-sheet-veil, .mz-sheet-head, .mz-mctrl, .mz-dock-mprog, .mz-msync-btn { display: none; }
 .mz-tb-trow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -810,6 +813,8 @@ body.is-music .bench, body.is-music .count { display: none; }
 body.is-ios.ios-lockscreen .mz-lcd,
 body.is-ios.ios-lockscreen .mz-msub,
 body.is-ios.ios-lockscreen .mz-rtab-mix { display: none; }
+@keyframes mpBeat { 50% { transform: scale(1.18); } }
+@media (prefers-reduced-motion: reduce) { .mp-fab svg { animation: none !important; } }
 @keyframes mzSpin { to { transform: rotate(360deg); } }
 .mz-msync-btn.spinning svg { animation: mzSpin .8s linear infinite; }
 
@@ -1111,4 +1116,22 @@ body.is-ios.ios-lockscreen .mz-rtab-mix { display: none; }
     bottom: calc(10px + env(safe-area-inset-bottom, 0px));
     width: calc(100vw - 24px); max-width: 380px;
   }
+  .mini-player:not(.open) {
+    /* scroll-margin 只是借來放上下安全距離，給 music.js 讀 */
+    scroll-margin: calc(12px + env(safe-area-inset-top, 0px)) 0 calc(14px + env(safe-area-inset-bottom, 0px));
+    --fab-top: calc(12px + env(safe-area-inset-top, 0px));
+    --fab-span: calc(100dvh - 56px - 26px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    left: auto; right: 10px; bottom: auto; transform: none;
+    top: calc(var(--fab-top) + var(--fab-span) * var(--fab-y, .7));
+    width: 56px; height: 56px; padding: 0; border-radius: 50%;
+  }
+  .mini-player.fab-left:not(.open) { left: 10px; right: auto; }
+  .mini-player.dragging:not(.open) { right: auto; opacity: .9; }
+  .mini-player:not(.open) > :not(.mp-fab) { display: none; }
+  .mini-player:not(.open) .mp-fab {
+    display: grid; place-items: center; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 50%;
+    background: var(--music); color: #FFFDF6; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  }
+  .mp-fab svg { width: 24px; height: 24px; pointer-events: none; }
+  .mini-player.playing:not(.open) .mp-fab svg { animation: mpBeat 1.2s ease-in-out infinite; }
 }

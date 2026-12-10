@@ -2515,6 +2515,93 @@ function ensureMusicFont() {
   document.head.append(link);
 }
 
+// ---------- 手機迷你播放列：平常是小圈，點一下展開、拖得動 ----------
+const MINI_POS_KEY = 'nf-mini-pos-v1';
+
+function placeMiniFab(mini) {
+  const pos = loadMiniPos();
+  mini.style.setProperty('--fab-y', String(pos.y));
+  mini.classList.toggle('fab-left', pos.side === 'left');
+}
+
+function loadMiniPos() {
+  try {
+    const p = JSON.parse(localStorage.getItem(MINI_POS_KEY) || 'null');
+    if (p && Number.isFinite(p.y)) return { side: p.side === 'left' ? 'left' : 'right', y: Math.min(1, Math.max(0, p.y)) };
+  } catch { /* 壞掉就用預設 */ }
+  return { side: 'right', y: 0.7 };
+}
+
+function buildMiniFab(mini) {
+  const fab = el('button', 'mp-fab');
+  fab.type = 'button';
+  fab.setAttribute('aria-label', '展開播放列，按住可以拖動');
+  fab.append(icon('m-music'));
+  placeMiniFab(mini);
+
+  let drag = null; // { dx, dy, x0, y0, moved }
+  let openedAt = 0;
+  const open = () => { openedAt = Date.now(); mini.classList.add('open'); };
+  fab.addEventListener('pointerdown', (e) => {
+    if (e.button) return;
+    const r = mini.getBoundingClientRect();
+    drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, x0: e.clientX, y0: e.clientY, moved: false };
+    fab.setPointerCapture(e.pointerId);
+  });
+  fab.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 8) return;
+    drag.moved = true;
+    mini.classList.add('dragging');
+    const maxX = document.documentElement.clientWidth - mini.offsetWidth - 4;
+    const maxY = window.innerHeight - mini.offsetHeight - 4;
+    mini.style.left = `${Math.min(maxX, Math.max(4, e.clientX - drag.dx))}px`;
+    mini.style.top = `${Math.min(maxY, Math.max(4, e.clientY - drag.dy))}px`;
+  });
+  const drop = () => {
+    if (!drag) return;
+    const moved = drag.moved;
+    drag = null;
+    if (!moved) return;
+    openedAt = Date.now(); // 剛拖完的那一下不算點
+    const r = mini.getBoundingClientRect();
+    // 跟 CSS 的算法一致：上下各留安全距離，中間用比例記
+    const cs = getComputedStyle(mini);
+    const top = parseFloat(cs.getPropertyValue('scroll-margin-top')) || 12;
+    const bottom = parseFloat(cs.getPropertyValue('scroll-margin-bottom')) || 12;
+    const span = window.innerHeight - top - bottom - r.height;
+    const y = span > 0 ? Math.min(1, Math.max(0, (r.top - top) / span)) : 0.7;
+    const side = r.left + r.width / 2 < document.documentElement.clientWidth / 2 ? 'left' : 'right';
+    try { localStorage.setItem(MINI_POS_KEY, JSON.stringify({ side, y: Math.round(y * 1000) / 1000 })); } catch { /* 無痕模式 */ }
+    mini.classList.remove('dragging');
+    mini.style.left = '';
+    mini.style.top = '';
+    mini.style.setProperty('--fab-y', String(y));
+    mini.classList.toggle('fab-left', side === 'left');
+  };
+  fab.addEventListener('pointerup', () => {
+    const tapped = drag && !drag.moved;
+    drop();
+    if (tapped) open(); // 有些手機手指放開後不會再送 click，所以在這裡就展開
+  });
+  fab.addEventListener('pointercancel', drop);
+  fab.addEventListener('contextmenu', (e) => e.preventDefault());
+  // 剛展開時，同一下點擊不可以再按到播放列上的按鈕
+  mini._fabGuard?.abort();
+  mini._fabGuard = new AbortController();
+  mini.addEventListener('click', (e) => {
+    if (Date.now() - openedAt < 400) { e.preventDefault(); e.stopPropagation(); }
+  }, { capture: true, signal: mini._fabGuard.signal });
+  fab.addEventListener('click', () => { if (Date.now() - openedAt > 400) open(); }); // 鍵盤操作
+  return fab;
+}
+
+// 展開後點旁邊就縮回小圈
+document.addEventListener('pointerdown', (e) => {
+  const mini = document.getElementById('mini-player');
+  if (mini?.classList.contains('open') && !mini.contains(e.target)) mini.classList.remove('open');
+});
+
 // ---------- 建立 DOM 骨架 ----------
 function mountUI() {
   if (mounted) return;
@@ -2977,7 +3064,8 @@ function mountUI() {
   miniNext.append(icon('ic-next'));
   miniNext.onclick = () => playNext({ auto: false });
 
-  mini.append(miniInfo, miniPrev, miniPlay, miniNext);
+  const miniFab = buildMiniFab(mini);
+  mini.append(miniFab, miniInfo, miniPrev, miniPlay, miniNext);
 
   ui = {
     root, mini, right, navList, folderList, statusCard, fileInput, grid, dock, sheetTitle, tbActions, filterBar,
@@ -3851,6 +3939,7 @@ function updateControlButtons() {
   ui.btnPlay.replaceChildren(icon(playing ? 'ic-pause' : 'ic-play'));
   ui.mBtnPlay.replaceChildren(icon(playing ? 'ic-pause' : 'ic-play'));
   ui.miniPlay.replaceChildren(icon(playing ? 'ic-pause' : 'ic-play'));
+  ui.mini.classList.toggle('playing', playing);
   ui.btnShuffle.classList.toggle('active', engine.prefs.shuffle);
   ui.mBtnShuffle.classList.toggle('active', engine.prefs.shuffle);
   ui.btnRepeat.classList.toggle('active', engine.prefs.repeat !== 'off');
@@ -4003,7 +4092,7 @@ function updateMiniPlayer() {
   if (!mounted) return;
   const show = unlocked && !activeTab && Boolean(engine.currentTrack);
   ui.mini.hidden = !show;
-  if (!show) return;
+  if (!show) { ui.mini.classList.remove('open'); return; }
   ui.miniTitle.textContent = engine.currentTrack.title;
   ui.miniSub.textContent = engine.currentTrack.artist;
 }

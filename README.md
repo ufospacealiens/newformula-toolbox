@@ -74,7 +74,12 @@
 - 手機順暢：動畫只動位置和透明度；說明牌先準備內容再滑出，可往下拉關閉；不要加一直重畫的動畫，高度用 `svh` 不用 `dvh`。
 - 說明牌不顯示「這一版更新了什麼」（使用者 2026-11-25 決定），不要加回。
 - 遊戲區帳號（使用者 2026-12-10 決定）：右上角是「圓圈＋名字＋小箭頭」，名字太長顯示「…」，手機只留圓圈；帳號視窗平常只看名字，按「改名」才出現輸入框；說明寫「所有遊戲共用」，不寫幾款；領獎音效（領禮包、救濟金動畫的聲音）一定要有，不放開關。
-- 修改前先抓 main 最新的檔案再改，不要用舊檔案整份上傳，會蓋掉別人的修改。
+- **2026-12-11｜等級、大頭貼與商店入口（整修中）（`feat/level-avatar` 分支，尚未發布）**：
+  - 新增全區共用 1～10 級籌碼框（LV.9 桂葉、LV.10 皇冠＋桂葉）、帳號視窗經驗進度條與今日上限顯示（每日上限 150 分，四款遊戲共用，台灣時間半夜 12 點換日）、升級慶祝畫面（四款遊戲新局開始前自動收起不擋操作）。
+  - 新增自訂大頭貼上傳（圓形裁切縮放、去除 EXIF／GPS，存於 D1 並以隨機網址提供，不暴露帳號編號；沒上傳時顯示首字固定色塊）。
+  - 官網遊戲區與四款遊戲大廳新增「商店」霓虹按鈕（目前點開顯示「整修中」彈窗）。
+  - 資料庫新增 `player_levels`、`xp_log`、`player_avatars` 三張表（定義見 `schema/level-avatar.sql`，程式啟動時自動建立，目前尚未部署正式站／預覽站，正式資料庫尚未異動）。
+  - 修改前先抓 main 最新的檔案再改，不要用舊檔案整份上傳，會蓋掉別人的修改。
 - 不使用寶貝球或其他遊戲的圖案。
 - 大型檔案放 Releases，不放進儲存庫（Cloudflare Pages 單檔上限 25 MB）。
 
@@ -88,7 +93,8 @@
 | `functions/api/private/[[path]].js` | 私人下載：檢查密碼、給清單和檔案 |
 | `lib/game-server.js`、`functions/api/game/[[path]].js` | 遊戲區帳號：Google 登入、金幣、每日禮包、救濟金 |
 | `public/account.js`、`public/login.html`、`public/login.js` | 遊戲區帳號的畫面和動畫、Google 登入完回來的那一頁 |
-| `schema/game.sql` | 遊戲帳號資料庫的表格 |
+| `public/levels.js`、`public/nf-ui.js`、`public/level-frame.css`、`public/shop-button.css`、`public/shop-closed.css` | 等級籌碼框、升級慶祝、大頭貼顯示與商店入口（整修中）共用元件 |
+| `schema/game.sql`、`schema/level-avatar.sql` | 遊戲帳號、金幣、等級與大頭貼資料庫表格 |
 | `.github/workflows/releases.yml` | Releases 有變動時更新 `releases.json` |
 
 作者：新配方

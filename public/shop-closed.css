@@ -1,0 +1,20 @@
+/* 商店「整修中」視窗。
+<dialog class="nf-closed" aria-labelledby="nf-closed-t">
+  <button class="nf-closed-x" type="button" aria-label="關閉">✕</button>
+  <div class="nf-closed-room"><h2 class="nf-closed-sign" id="nf-closed-t">整修中</h2><p>商店正在裝潢，很快開門</p></div>
+  <button class="nf-closed-ok" type="button">知道了</button>
+</dialog> 用 showModal() 打開 */
+.nf-closed,.nf-closed *{box-sizing:border-box}
+.nf-closed{width:min(350px,calc(100vw - 32px));margin:auto;padding:0;border:3px solid #25221E;border-radius:18px;background:#2a1208;color:#fff;overflow:hidden;box-shadow:0 18px 50px #000a;font-family:inherit}
+.nf-closed::backdrop{background:#14110ec0}
+.nf-closed-room{position:relative;padding:92px 20px 26px;text-align:center;background:repeating-linear-gradient(90deg,#0000 0 46px,#0003 46px 48px,#ffffff08 48px 49px),radial-gradient(ellipse 85% 75% at 50% 48%,#c9702c,#6b2f13 55%,#2a1208)}
+.nf-closed-room::before{content:'';position:absolute;left:-6px;right:-6px;top:0;height:44px;background:url(awning.svg) center/100% 100% no-repeat;filter:drop-shadow(0 4px 4px #0008)}
+/* 招牌的兩條吊鍊 */
+.nf-closed-room::after{content:'';position:absolute;left:50%;top:38px;width:130px;height:58px;transform:translateX(-50%);border:solid #E9B02E;border-width:0 3px;opacity:.8}
+.nf-closed-sign{position:relative;z-index:1;display:inline-block;margin:0;padding:16px 30px 18px;border:3px solid #ff5fb0;border-radius:14px;background:#1b0f24;box-shadow:0 0 0 3px #25221E,inset 0 0 18px #ff3f9faa,0 0 26px #ff4fa588;color:#fff3c8;font:900 38px/1.1 'Noto Sans TC',sans-serif;font-family:inherit;letter-spacing:.14em;text-indent:.14em;text-shadow:0 0 6px #ffb300,0 0 18px #ff8a00;animation:nf-neon 4s infinite}
+@keyframes nf-neon{0%,91%,94%,97%,100%{opacity:1}92%,95%{opacity:.55}}
+.nf-closed-room p{position:relative;margin:20px 0 0;font-size:17px;font-weight:700;color:#FFE9C0;text-shadow:0 1px 3px #000}
+.nf-closed-ok{display:block;width:calc(100% - 32px);min-height:52px;margin:16px;border:0;border-radius:11px;background:linear-gradient(#FFD667,#E0A010);box-shadow:0 4px 0 #8f6206;color:#25221E;font-family:inherit;font-weight:900;font-size:18px;cursor:pointer}
+.nf-closed-ok:active{transform:translateY(3px);box-shadow:0 1px 0 #8f6206}
+.nf-closed-x{position:absolute;right:10px;top:50px;z-index:2;width:44px;height:44px;border:0;border-radius:50%;background:#0007;color:#fff;font-size:20px;cursor:pointer}
+@media(prefers-reduced-motion:reduce){.nf-closed-sign{animation:none}}

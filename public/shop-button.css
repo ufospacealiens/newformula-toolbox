@@ -1,0 +1,9 @@
+/* 商店按鈕（霓虹招牌）。<button class="nf-shop" type="button">商店</button>
+ 大小：遊戲大廳 74×42、字 15；手機官網 80×46、字 16；電腦官網 112×46、字 18 */
+.nf-shop{box-sizing:border-box;flex:none;width:80px;height:46px;margin:0;padding:0;border:2px solid #25221E;border-radius:9px;background:#1b0f24;box-shadow:inset 0 0 0 2px #ff5fb0,inset 0 0 12px #ff3f9faa,0 0 10px #ff4fa577;color:#fff3c8;font-family:inherit;font-weight:900;font-size:16px;line-height:1;letter-spacing:.08em;text-indent:.08em;white-space:nowrap;text-shadow:0 0 4px #ffb300,0 0 10px #ff8a00;cursor:pointer;transition:transform .1s,box-shadow .15s;-webkit-tap-highlight-color:transparent}
+@media(hover:hover){.nf-shop:hover{box-shadow:inset 0 0 0 2px #ff8fc8,inset 0 0 16px #ff3f9f,0 0 18px #ff4fa5cc}}
+.nf-shop:active{transform:scale(.96)}
+.nf-shop:focus-visible{outline:3px solid #6A4BA3;outline-offset:3px}
+.nf-shop--hall{width:74px;height:42px;font-size:15px}
+.nf-shop--desk{width:112px;height:46px;font-size:18px}
+@media(max-width:720px){.nf-shop--desk{width:80px;height:46px;font-size:16px}}

@@ -7,7 +7,7 @@ const path = require("node:path");
 const site = path.join(__dirname,"..","public");
 const originalCsp = fs.readFileSync(path.join(site,"_headers"),"utf8")
   .split(/\r?\n/).find(line => line.trimStart().toLowerCase().startsWith("content-security-policy:")).split(": ").slice(1).join(": ");
-const contentTypes = { ".html":"text/html; charset=utf-8", ".js":"application/javascript", ".css":"text/css", ".txt":"text/plain; charset=utf-8", ".json":"application/json", ".woff2":"font/woff2" };
+const contentTypes = { ".html":"text/html; charset=utf-8", ".js":"application/javascript", ".css":"text/css", ".svg":"image/svg+xml", ".txt":"text/plain; charset=utf-8", ".json":"application/json", ".woff2":"font/woff2" };
 const server = createServer((req,res)=>{
   const name = new URL(req.url,"http://localhost").pathname.slice(1) || "index.html";
   const type = contentTypes[path.extname(name)];

@@ -1,9 +1,13 @@
-// 遊戲區帳號（網頁端）：Google 登入、金幣、每日禮包、救濟金。伺服器在 lib/game-server.js
-// 金幣一律以伺服器為準；這裡只負責顯示和動畫。
+// 遊戲區帳號（網頁端）：Google 登入、金幣、每日禮包、救濟金、等級、大頭貼與商店入口。伺服器在 lib/game-server.js
+// 金幣與等級一律以伺服器為準；這裡只負責顯示、裁切上傳和動畫。
+import { DAILY_CAP, levelOf } from './levels.js?v=db0fb1ab';
+import { syncChipFrameEl, openShopClosedModal, createLevelUpTracker } from './nf-ui.js?v=5373a277';
+
 const $ = (id) => document.getElementById(id);
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 const fmt = (n) => Math.max(0, Math.round(n)).toLocaleString('en-US');
 const NEW_FLAG = 'nf-game-new';
+const AVATAR_UPLOAD_LIMIT = 60 * 1024;
 let me = null, inGames = false, busy = false, reliefTried = false, welcomePending = false, lastCheck = 0, flowRunning = false, lastLogged = null;
 // 官網登入後，點這些遊戲會帶著登入進去（伺服器 lib/game-server.js 的 GAMES 也要有）
 const PASS_GAMES = new Set(['liar-dice', 'werewolf', 'chinese-chess', 'texas-holdem']);
@@ -113,25 +117,75 @@ function setWallet(n) {
   $('wallet-num').textContent = fmt(n);
   $('wallet').setAttribute('aria-label', '我的金幣 ' + fmt(n));
 }
+const levelUpTracker = createLevelUpTracker({
+  isSafe: () => inGames && !busy && !$('stage')?.open && !$('avatar-crop-dlg')?.open,
+  isMuted: () => !snd.on,
+  playSound: () => { ac(); sfx.fanfare(); },
+});
+
+function levelInfoOfMe(data) {
+  const lv = data?.level;
+  if (lv && lv.lv) return lv;
+  const pts = Math.max(0, Number(lv?.points) || 0);
+  const base = levelOf(pts);
+  return { ...base, points: pts, dailyPoints: 0, dailyCap: DAILY_CAP };
+}
+
+function renderLevelCard() {
+  if (!me?.logged) return;
+  const lv = levelInfoOfMe(me);
+  const lvEl = $('acct-lv-name'), ptsEl = $('acct-lv-pts'), progEl = $('acct-prog'), nextEl = $('acct-lv-next'), dayEl = $('acct-lv-day');
+  if (lvEl) lvEl.textContent = `LV.${lv.lv} ${lv.name}`;
+  const isMax = lv.next === null || lv.next === undefined;
+  if (ptsEl) ptsEl.textContent = isMax ? `${fmt(lv.points)} 分` : `${fmt(lv.points)} / ${fmt(lv.next)} 分`;
+  if (progEl) {
+    const span = isMax ? 1 : Math.max(1, lv.next - lv.at);
+    const pct = isMax ? 100 : Math.max(0, Math.min(100, ((lv.points - lv.at) / span) * 100));
+    progEl.value = Math.round(pct * 10) / 10;
+  }
+  if (nextEl) {
+    nextEl.hidden = isMax;
+    if (!isMax) nextEl.textContent = '下一級：？？？';
+  }
+  if (dayEl) {
+    const dp = Math.max(0, Number(lv.dailyPoints) || 0);
+    const cap = Number(lv.dailyCap) || DAILY_CAP;
+    const full = dp >= cap;
+    dayEl.classList.toggle('is-full', full);
+    dayEl.textContent = full ? '今天滿了，明天再來' : `今天 ${fmt(dp)} / ${fmt(cap)} 分`;
+  }
+}
+
 function render() {
   const ready = Boolean(me?.ready);
   const logged = Boolean(ready && me.logged);
   if (logged !== lastLogged) { lastLogged = logged; document.dispatchEvent(new Event('nf-account')); }
   $('player').hidden = !ready; // 還沒設定好登入，就整條不顯示
   if (!ready) return;
-  $('p-login').hidden = me.logged;
+  $('p-guest').hidden = me.logged;
   $('p-me').hidden = !me.logged;
   if (!me.logged) return;
   if (!busy) setWallet(me.coins);
   const can = !me.gift.claimed;
   $('p-gift').classList.toggle('ready', can);
   $('p-dot').hidden = !can;
-  $('p-av-ch').textContent = [...me.name][0] || '玩';
+  const lv = levelInfoOfMe(me);
+  const slug = me.avatar?.slug || '';
+  const avV = me.avatar?.v || 0;
+  syncChipFrameEl($('p-av-frame'), {
+    lv: lv.lv, name: me.name, avatarSlug: slug, avatarV: avV, sizeClass: 'p-av-chip', small: true,
+  });
   $('p-av-name').textContent = me.name;
-  $('p-avatar').setAttribute('aria-label', `我的帳號：${me.name}`);
+  $('p-av-lv').textContent = `LV.${lv.lv} ${lv.name}`;
+  $('p-avatar').setAttribute('aria-label', `我的帳號：${me.name}，LV.${lv.lv} ${lv.name}`);
+  syncChipFrameEl($('acct-av-frame'), {
+    lv: lv.lv, name: me.name, avatarSlug: slug, avatarV: avV, sizeClass: 'nf-s136', small: false,
+  });
   $('acct-name').textContent = me.name;
+  renderLevelCard();
   renderRenameBox();
   drawDays();
+  levelUpTracker.initFromAccount(me);
 }
 function renderRenameBox() {
   const inp = $('rename-inp'), btn = $('rename-btn'), msg = $('rename-msg');
@@ -442,7 +496,10 @@ function wire() {
   $('gift-x').onclick = () => $('gift-dlg').close();
   $('acct-x').onclick = () => $('acct-dlg').close();
   $('p-gift').onclick = () => { ac(); if (me?.logged) { drawDays(); $('gift-dlg').showModal(); } };
-  $('p-avatar').onclick = () => { setRenaming(false); $('acct-dlg').showModal(); };
+  $('p-shop')?.addEventListener('click', () => { ac(); sfx.tap(); openShopClosedModal(); });
+  $('p-shop-guest')?.addEventListener('click', () => { ac(); sfx.tap(); openShopClosedModal(); });
+  $('p-avatar').onclick = () => { setRenaming(false); renderLevelCard(); $('acct-dlg').showModal(); };
+  wireAvatarCropper();
   $('rename-open').onclick = () => setRenaming(true);
   $('acct-dlg').addEventListener('close', () => setRenaming(false));
   $('rename-inp').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('rename-btn').click(); });
@@ -494,10 +551,250 @@ function wire() {
   });
 }
 
+// ---------- 大頭貼選擇、裁切、洗掉 EXIF 後上傳（256×256 WebP/JPEG） ----------
+const CROP_STAGE = 600, CROP_RADIUS = 230;
+let cropState = null;
+
+async function decodeImageFile(file) {
+  if (!file || !file.size) throw new Error('empty');
+  // 拒絕 SVG（就算瀏覽器能解也不收）
+  if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name || '')) throw new Error('svg');
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      if (bmp.width > 0 && bmp.height > 0) {
+        return { img: bmp, w: bmp.width, h: bmp.height, free: () => bmp.close?.() };
+      }
+      bmp.close?.();
+    } catch { /* 換用 Image 嘗試 */ }
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(new Error('decode'));
+      i.src = url;
+    });
+    const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+    if (!(w > 0 && h > 0)) throw new Error('size');
+    return { img, w, h, free: () => URL.revokeObjectURL(url) };
+  } catch (e) {
+    URL.revokeObjectURL(url);
+    throw e;
+  }
+}
+
+function clampCrop(st) {
+  const dw = st.w * st.baseScale * st.zoom;
+  const dh = st.h * st.baseScale * st.zoom;
+  const maxX = Math.max(0, dw / 2 - CROP_RADIUS);
+  const maxY = Math.max(0, dh / 2 - CROP_RADIUS);
+  st.ox = Math.max(-maxX, Math.min(maxX, st.ox));
+  st.oy = Math.max(-maxY, Math.min(maxY, st.oy));
+}
+
+function drawCropPreview() {
+  const canvas = $('crop-canvas');
+  if (!canvas || !cropState) return;
+  if (canvas.width !== CROP_STAGE || canvas.height !== CROP_STAGE) {
+    canvas.width = CROP_STAGE;
+    canvas.height = CROP_STAGE;
+  }
+  const ctx = canvas.getContext('2d');
+  const st = cropState;
+  clampCrop(st);
+  const dw = st.w * st.baseScale * st.zoom;
+  const dh = st.h * st.baseScale * st.zoom;
+  ctx.clearRect(0, 0, CROP_STAGE, CROP_STAGE);
+  ctx.fillStyle = '#0D0E0E';
+  ctx.fillRect(0, 0, CROP_STAGE, CROP_STAGE);
+  ctx.drawImage(st.img, CROP_STAGE / 2 + st.ox - dw / 2, CROP_STAGE / 2 + st.oy - dh / 2, dw, dh);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, CROP_STAGE, CROP_STAGE);
+  ctx.arc(CROP_STAGE / 2, CROP_STAGE / 2, CROP_RADIUS, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.56)';
+  ctx.fill('evenodd');
+  ctx.beginPath();
+  ctx.arc(CROP_STAGE / 2, CROP_STAGE / 2, CROP_RADIUS, 0, Math.PI * 2);
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function encodeCanvas(canvas, type, quality) {
+  return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob), type, quality));
+}
+
+async function renderCroppedBlob(st) {
+  const out = document.createElement('canvas');
+  out.width = 256;
+  out.height = 256;
+  const ctx = out.getContext('2d');
+  const dw = st.w * st.baseScale * st.zoom;
+  const dh = st.h * st.baseScale * st.zoom;
+  const ratio = 256 / (2 * CROP_RADIUS);
+  ctx.fillStyle = '#181818';
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.drawImage(st.img, (st.ox + CROP_RADIUS - dw / 2) * ratio, (st.oy + CROP_RADIUS - dh / 2) * ratio, dw * ratio, dh * ratio);
+
+  for (const [mime, quals] of [['image/webp', [0.82, 0.7, 0.58, 0.45]], ['image/jpeg', [0.82, 0.7, 0.58, 0.45]]]) {
+    let best = null;
+    for (const q of quals) {
+      const b = await encodeCanvas(out, mime, q);
+      if (!b || b.type !== mime) break;
+      best = b;
+      if (b.size <= 26 * 1024) return b;
+    }
+    if (best && best.size <= AVATAR_UPLOAD_LIMIT) return best;
+  }
+  return null;
+}
+
+function closeCropper() {
+  const dlg = $('avatar-crop-dlg');
+  if (dlg?.open) dlg.close();
+  if (cropState) { cropState.free(); cropState = null; }
+}
+
+function wireAvatarCropper() {
+  const inp = $('avatar-file-inp');
+  const pickBtn = $('avatar-pick-btn');
+  const avFrame = $('acct-av-frame');
+  const dlg = $('avatar-crop-dlg');
+  const canvas = $('crop-canvas');
+  const zoomInp = $('crop-zoom');
+  const okBtn = $('crop-ok');
+  if (!inp || !pickBtn || !dlg || !canvas || !zoomInp || !okBtn) return;
+
+  const openPicker = () => { if (me?.logged) { inp.value = ''; inp.click(); } };
+  pickBtn.onclick = openPicker;
+  avFrame?.addEventListener('click', openPicker);
+
+  inp.addEventListener('change', async () => {
+    const file = inp.files?.[0];
+    inp.value = '';
+    if (!file) return;
+    let decoded;
+    try {
+      decoded = await decodeImageFile(file);
+    } catch {
+      toast('這張照片讀不到，換一張試試');
+      return;
+    }
+    if (cropState) cropState.free();
+    cropState = {
+      ...decoded,
+      baseScale: (2 * CROP_RADIUS) / Math.min(decoded.w, decoded.h),
+      zoom: 1,
+      ox: 0,
+      oy: 0,
+    };
+    zoomInp.value = '100';
+    okBtn.disabled = false;
+    okBtn.textContent = '用這張';
+    drawCropPreview();
+    dlg.showModal();
+  });
+
+  const setZoomVal = (val) => {
+    if (!cropState) return;
+    const clamped = Math.max(100, Math.min(300, Math.round(val)));
+    zoomInp.value = String(clamped);
+    cropState.zoom = clamped / 100;
+    drawCropPreview();
+  };
+  zoomInp.addEventListener('input', () => setZoomVal(Number(zoomInp.value)));
+  $('crop-zoom-out')?.addEventListener('click', () => setZoomVal(Number(zoomInp.value) - 15));
+  $('crop-zoom-in')?.addEventListener('click', () => setZoomVal(Number(zoomInp.value) + 15));
+
+  // 滑鼠與單指拖動、雙指縮放
+  const pointers = new Map();
+  let pinchStart = null;
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!cropState) return;
+    canvas.setPointerCapture?.(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      pinchStart = { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, zoom: cropState.zoom };
+    }
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!cropState || !pointers.has(e.pointerId)) return;
+    const prev = pointers.get(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 2 && pinchStart) {
+      const [a, b] = [...pointers.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      setZoomVal(pinchStart.zoom * (dist / pinchStart.dist) * 100);
+      return;
+    }
+    const rect = canvas.getBoundingClientRect();
+    const scale = rect.width > 0 ? CROP_STAGE / rect.width : 1;
+    cropState.ox += (e.clientX - prev.x) * scale;
+    cropState.oy += (e.clientY - prev.y) * scale;
+    drawCropPreview();
+  });
+  const endPtr = (e) => {
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinchStart = null;
+  };
+  canvas.addEventListener('pointerup', endPtr);
+  canvas.addEventListener('pointercancel', endPtr);
+  canvas.addEventListener('wheel', (e) => {
+    if (!cropState) return;
+    e.preventDefault();
+    setZoomVal(Number(zoomInp.value) + (e.deltaY < 0 ? 12 : -12));
+  }, { passive: false });
+
+  $('crop-cancel').onclick = closeCropper;
+  dlg.addEventListener('close', () => {
+    if (cropState) { cropState.free(); cropState = null; }
+  });
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) closeCropper(); });
+
+  okBtn.onclick = async () => {
+    if (!cropState || okBtn.disabled) return;
+    okBtn.disabled = true;
+    okBtn.textContent = '上傳中…';
+    try {
+      const blob = await renderCroppedBlob(cropState);
+      if (!blob) {
+        toast('這張照片讀不到，換一張試試');
+        okBtn.disabled = false;
+        okBtn.textContent = '用這張';
+        return;
+      }
+      const res = await fetch('/api/game/avatar', {
+        method: 'POST',
+        headers: { 'Content-Type': blob.type },
+        body: blob,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 200 && data.ok) {
+        me = { ...me, ...data };
+        if (snd.on) { ac(); sfx.ding(); }
+        closeCropper();
+        render();
+        toast('大頭貼已更新');
+        return;
+      }
+      toast(res.status === 413 ? '照片檔案太大，請換一張試試' : res.status === 400 ? '這張照片讀不到，換一張試試' : '上傳失敗，請稍後再試');
+    } catch {
+      toast('連不上網站，請稍後再試');
+    }
+    okBtn.disabled = false;
+    okBtn.textContent = '用這張';
+  };
+}
+
 // 切到遊戲區時呼叫
 export function accountMode(on) {
   inGames = on;
-  if (on) enterFlow();
+  if (on) enterFlow().then(() => levelUpTracker.flush());
 }
 
 export async function initAccount() {

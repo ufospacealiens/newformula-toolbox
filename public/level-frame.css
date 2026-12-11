@@ -1,0 +1,78 @@
+/* 等級籌碼框。大小只改 --s（例：.nf-av{--s:46px}）。不用任何行內樣式，官網的安全設定才不會擋。
+ <span class="nf-av lv6">
+   <span class="nf-ph"><img src="大頭貼" alt=""></span>   沒照片：<span class="nf-ph">A</span>
+   <span class="nf-ring"></span><span class="nf-gem"><i></i>×8</span>   （lv6、8、9、10 才放 nf-gem，而且 --s 小於 60px 不放）
+   <span class="nf-no">6</span>   （大尺寸寫 LV.6；--s 小於 60px 只寫數字並加 class nf-sm）
+ </span> */
+.nf-av,.nf-av *,.nf-av::before,.nf-av::after{box-sizing:border-box}
+.nf-av{--s:46px;position:relative;z-index:0;display:inline-block;flex:none;width:var(--s);height:var(--s);border-radius:50%;background:var(--m);box-shadow:0 calc(var(--s)*.035) calc(var(--s)*.08) #0007,inset 0 0 0 calc(var(--s)*.016) var(--e),inset 0 calc(var(--s)*.02) calc(var(--s)*.03) #fff8,inset 0 calc(var(--s)*-.03) calc(var(--s)*.04) #0006}
+.nf-ring{position:absolute;inset:1.6%;border-radius:50%;background:var(--sp,none);-webkit-mask:radial-gradient(circle,#0000 58%,#000 59%);mask:radial-gradient(circle,#0000 58%,#000 59%);pointer-events:none}
+.nf-ring::after{content:'';position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 300deg,#fff0,#ffffff88 25deg,#fff0 60deg,#0003 150deg,#fff0 200deg,#ffffff55 235deg,#fff0 270deg,#0003 330deg,#fff0)}
+.lv1 .nf-ring::after,.lv2 .nf-ring::after{display:none}
+.nf-ph{position:absolute;inset:13.5%;border-radius:50%;overflow:hidden;border:calc(var(--s)*.028) solid var(--i);box-shadow:0 0 0 calc(var(--s)*.01) #0008;display:grid;place-items:center;font-weight:900;font-size:calc(var(--s)*.34);line-height:1;color:#fff;background:#2C5782}
+.nf-ph img{width:100%;height:100%;object-fit:cover;display:block}
+.nf-no{position:absolute;left:50%;bottom:-7%;transform:translateX(-50%);min-width:37%;padding:0 .4em;border-radius:99px;font:900 calc(var(--s)*.15)/1.5 Arial,sans-serif;text-align:center;white-space:nowrap;background:var(--nb);color:var(--nc);border:calc(var(--s)*.018) solid var(--e);box-shadow:0 1px 3px #0008}
+.nf-sm .nf-no{font-size:calc(var(--s)*.22);bottom:-9%;min-width:34%;line-height:1.3}
+.nf-gem i{position:absolute;left:50%;top:50%;width:8.5%;height:8.5%;margin:-4.25%;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,var(--g) 45%,#0008);box-shadow:0 0 0 calc(var(--s)*.008) #fff3c8}
+.nf-gem i:nth-child(1){transform:translate(195.8%,-472.8%)}
+.nf-gem i:nth-child(2){transform:translate(472.8%,-195.8%)}
+.nf-gem i:nth-child(3){transform:translate(472.8%,195.8%)}
+.nf-gem i:nth-child(4){transform:translate(195.8%,472.8%)}
+.nf-gem i:nth-child(5){transform:translate(-195.8%,472.8%)}
+.nf-gem i:nth-child(6){transform:translate(-472.8%,195.8%)}
+.nf-gem i:nth-child(7){transform:translate(-472.8%,-195.8%)}
+.nf-gem i:nth-child(8){transform:translate(-195.8%,-472.8%)}
+.lv1{--m:repeating-linear-gradient(96deg,#7a552522 0 2px,#0000 2px 5px,#8a632f2e 5px 6px,#0000 6px 11px),linear-gradient(#e2c591,#c9a266);--e:#6b4a22;--i:#8a6532;--nb:#8a6532;--nc:#fff6e0}
+.lv2{--m:repeating-linear-gradient(96deg,#7a552522 0 2px,#0000 2px 5px,#8a632f2e 5px 6px,#0000 6px 11px),linear-gradient(#e2c591,#c9a266);--e:#6b4a22;--i:#8a6532;--nb:#8a6532;--nc:#fff6e0;--sp:repeating-conic-gradient(from -10deg,#6b4a22 0 20deg,#0000 20deg 45deg)}
+.lv3{--m:conic-gradient(#b4431c,#f08a58 50deg,#8a2c0e 120deg,#c9562a 190deg,#f59a6c 240deg,#8a2c0e 310deg,#b4431c);--e:#4d1705;--i:#ffc2a0;--nb:#7a260b;--nc:#FFE9D8}
+.lv4{--m:conic-gradient(#b4431c,#f08a58 50deg,#8a2c0e 120deg,#c9562a 190deg,#f59a6c 240deg,#8a2c0e 310deg,#b4431c);--e:#4d1705;--i:#ffc2a0;--nb:#7a260b;--nc:#FFE9D8;--sp:repeating-conic-gradient(from -10deg,#ffd9bf 0 20deg,#0000 20deg 45deg)}
+.lv5{--m:conic-gradient(#aeb6bf,#f5f8fb 50deg,#7f8994 120deg,#d4dae0 190deg,#fff 235deg,#8a939d 310deg,#aeb6bf);--e:#4b535c;--i:#fff;--nb:#4b5866;--nc:#fff;--sp:repeating-conic-gradient(from -10deg,#2f5f97 0 20deg,#0000 20deg 45deg)}
+.lv6{--m:conic-gradient(#aeb6bf,#f5f8fb 50deg,#7f8994 120deg,#d4dae0 190deg,#fff 235deg,#8a939d 310deg,#aeb6bf);--e:#4b535c;--i:#fff;--nb:#4b5866;--nc:#fff;--sp:repeating-conic-gradient(from -10deg,#2f5f97 0 20deg,#0000 20deg 45deg);--g:#3f8fe0}
+.lv7{--m:conic-gradient(#d99a1e,#fff0a8 50deg,#a86c08 120deg,#efbd42 190deg,#fff6c9 235deg,#b27610 310deg,#d99a1e);--e:#6b4204;--i:#fff3c0;--nb:#7a4b04;--nc:#FFF0B8;--sp:repeating-conic-gradient(from -10deg,#8f1c12 0 20deg,#0000 20deg 45deg)}
+.lv8{--m:conic-gradient(#d99a1e,#fff0a8 50deg,#a86c08 120deg,#efbd42 190deg,#fff6c9 235deg,#b27610 310deg,#d99a1e);--e:#6b4204;--i:#fff3c0;--nb:#7a4b04;--nc:#FFF0B8;--sp:repeating-conic-gradient(from -10deg,#8f1c12 0 20deg,#0000 20deg 45deg);--g:#e0281c}
+.lv9{--m:conic-gradient(#d99a1e,#fff0a8 50deg,#a86c08 120deg,#efbd42 190deg,#fff6c9 235deg,#b27610 310deg,#d99a1e);--e:#6b4204;--i:#fff3c0;--nb:#7a4b04;--nc:#FFF0B8;--sp:repeating-conic-gradient(from -10deg,#12603f 0 20deg,#0000 20deg 45deg);--g:#1fb877}
+.lv10{--m:conic-gradient(#1a1718,#4b4548 50deg,#0c0a0b 120deg,#35302f 190deg,#5b5450 235deg,#0f0d0d 310deg,#1a1718);--e:#FFD05A;--i:#FFD05A;--nb:linear-gradient(#FFE9A0,#E09A12);--nc:#25180a;--sp:repeating-conic-gradient(from -10deg,#E9B02E 0 20deg,#0000 20deg 45deg);--g:#ff4d3d}
+.lv9::before,.lv10::before{content:'';position:absolute;inset:-17%;pointer-events:none;background:url(laurel.svg) center/100% 100% no-repeat}
+.lv10::after{content:'';position:absolute;left:24%;top:-23%;width:52%;aspect-ratio:60/36;background:url(crown.svg) center/100% 100% no-repeat;pointer-events:none}
+.nf-av.lv10{box-shadow:0 0 calc(var(--s)*.2) #FFC63Fdd,0 0 0 calc(var(--s)*.02) #FFD86B,inset 0 2px 3px #fff6}
+
+/* 沒上傳照片的固定底色（照玩家公開代號決定，每次打開一致） */
+.nf-ph.nf-c0{background:#2C5782}
+.nf-ph.nf-c1{background:#1F5C3F}
+.nf-ph.nf-c2{background:#8F5614}
+.nf-ph.nf-c3{background:#8B2D65}
+.nf-ph.nf-c4{background:#1E6B72}
+.nf-ph.nf-c5{background:#8B1F24}
+.nf-ph.nf-c6{background:#5A3E85}
+.nf-ph.nf-c7{background:#3B4D5E}
+
+/* 常用尺寸 class（避免行內 style） */
+.nf-s34{--s:34px}
+.nf-s38{--s:38px}
+.nf-s40{--s:40px}
+.nf-s42{--s:42px}
+.nf-s44{--s:44px}
+.nf-s46{--s:46px}
+.nf-s48{--s:48px}
+.nf-s50{--s:50px}
+.nf-s52{--s:52px}
+.nf-s54{--s:54px}
+.nf-s136{--s:136px}
+.nf-s144{--s:144px}
+
+/* ---------- 升級的瞬間（全螢幕深色放射光，2_帳號視窗與升級.png） ---------- */
+.nf-lvlup,.nf-lvlup *{box-sizing:border-box}
+.nf-lvlup{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:24px 20px;border:0;background:radial-gradient(circle at 50% 42%,#4f310d,#1c1005 56%,#0c0703 100%);color:#FFF8E6;overflow:hidden;font-family:inherit}
+.nf-lvlup[open]{display:grid;place-items:center}
+.nf-lvlup::backdrop{background:#090502e6}
+.nf-lvlup-rays{position:fixed;left:50%;top:44%;width:150vmax;height:150vmax;margin:-75vmax 0 0 -75vmax;background:repeating-conic-gradient(rgba(235,175,58,.2) 0 8deg,transparent 8deg 18deg);-webkit-mask:radial-gradient(circle,#000 10%,transparent 68%);mask:radial-gradient(circle,#000 10%,transparent 68%);pointer-events:none;animation:nf-lvlup-spin 26s linear infinite}
+@keyframes nf-lvlup-spin{to{transform:rotate(1turn)}}
+@keyframes nf-lvlup-pop{0%{opacity:0;transform:scale(.62) translateY(16px)}65%{opacity:1;transform:scale(1.06) translateY(-2px)}100%{opacity:1;transform:scale(1) translateY(0)}}
+.nf-lvlup-in{position:relative;z-index:1;display:grid;justify-items:center;gap:16px;width:min(360px,100%);text-align:center;animation:nf-lvlup-pop .46s cubic-bezier(.2,.85,.3,1.15) both}
+.nf-lvlup-kicker{margin:0;font-size:24px;font-weight:900;letter-spacing:.1em;color:#FFE7AD;text-shadow:0 2px 10px rgba(0,0,0,.7)}
+.nf-lvlup-frame{padding:26px 24px 16px}
+.nf-lvlup-title{margin:0;font-size:clamp(32px,8vw,40px);font-weight:900;line-height:1.2;letter-spacing:.08em;color:#F8D154;text-shadow:0 3px 16px rgba(248,209,84,.4),0 2px 4px rgba(0,0,0,.85)}
+.nf-lvlup-sub{margin:-4px 0 6px;font-size:16px;font-weight:700;color:#DDD0B6;letter-spacing:.04em}
+.nf-lvlup-ok{width:min(256px,100%);min-height:54px;margin-top:4px;border:0;border-radius:12px;background:linear-gradient(#FFD86B,#E0A010);box-shadow:0 4px 0 #8f6206,0 8px 24px rgba(0,0,0,.45);color:#25221E;font-family:inherit;font-weight:900;font-size:19px;cursor:pointer;transition:transform .08s,box-shadow .08s}
+.nf-lvlup-ok:active{transform:translateY(3px);box-shadow:0 1px 0 #8f6206}
+@media(prefers-reduced-motion:reduce){.nf-lvlup-rays,.nf-lvlup-in{animation:none !important}}

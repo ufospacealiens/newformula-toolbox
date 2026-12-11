@@ -12,17 +12,22 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="site.webmanifest">
-<link rel="stylesheet" href="styles.css?v=d54d4fd6">
+<link rel="stylesheet" href="styles.css?v=a5fe5e13">
+<link rel="stylesheet" href="level-frame.css?v=ebedc2e3">
+<link rel="stylesheet" href="shop-button.css?v=0d86f94b">
+<link rel="stylesheet" href="shop-closed.css?v=d3a74218">
 <!-- 要用的東西一起下載，不用一個等一個 -->
 <!--FONTS-->
-<link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-400.2e409192.woff2">
-<link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-500.e3f214c9.woff2">
-<link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-900.16a9618b.woff2">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-400.409dbb5d.woff2">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-500.0ae487e5.woff2">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-900.f284e921.woff2">
 <!--/FONTS-->
-<link rel="modulepreload" href="app.js?v=063a71ae">
+<link rel="modulepreload" href="app.js?v=b6efaec6">
 <link rel="modulepreload" href="tools-core.js?v=769f3080">
-<link rel="modulepreload" href="font-chars.js?v=5789390d">
-<link rel="modulepreload" href="account.js?v=a4c388dc">
+<link rel="modulepreload" href="font-chars.js?v=1f08fa4d">
+<link rel="modulepreload" href="levels.js?v=db0fb1ab">
+<link rel="modulepreload" href="nf-ui.js?v=5373a277">
+<link rel="modulepreload" href="account.js?v=e717cbea">
 <link rel="modulepreload" href="music.js?v=6fce46f3">
 <link rel="modulepreload" href="music-engine.js?v=7c706196">
 <link rel="preload" as="fetch" crossorigin href="tools.txt">
@@ -106,13 +111,17 @@
     </button>
   </div>
 </nav>
-<!-- 遊戲區帳號：登入、金幣、每日禮包（account.js）。登入功能還沒設定好時整條不顯示 -->
+<!-- 遊戲區帳號：登入、金幣、每日禮包、商店入口、等級籌碼框（account.js）。登入功能還沒設定好時整條不顯示 -->
 <section class="player" id="player" aria-label="我的遊戲帳號" hidden>
-  <a class="p-login" id="p-login" href="/api/game/auth/start"><svg class="coin" aria-hidden="true"><use href="#coin"/></svg><span class="p-login-txt">用 Google 登入<small>名字所有遊戲通用・首次登入領 1,000 金幣</small></span></a>
+  <div class="p-guest" id="p-guest">
+    <a class="p-login" id="p-login" href="/api/game/auth/start"><svg class="coin" aria-hidden="true"><use href="#coin"/></svg><span class="p-login-txt">用 Google 登入<small>名字所有遊戲通用・首次登入領 1,000 金幣</small></span></a>
+    <button class="nf-shop nf-shop--desk nf-shop--guest" id="p-shop-guest" type="button">商店</button>
+  </div>
   <div class="p-me" id="p-me" hidden>
     <span class="wallet" id="wallet" role="img" aria-label="我的金幣"><svg class="coin" aria-hidden="true"><use href="#coin"/></svg><span id="wallet-num">0</span></span>
-    <button class="p-gift" id="p-gift" type="button" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#k-gift"/></svg><span>每日禮包</span><span class="p-dot" id="p-dot" hidden>可領</span></button>
-    <button class="p-avatar" id="p-avatar" type="button" aria-haspopup="dialog" aria-label="我的帳號"><span class="p-av-ch" id="p-av-ch">玩</span><span class="p-av-name" id="p-av-name"></span><span class="p-av-car" aria-hidden="true"></span></button>
+    <button class="p-gift" id="p-gift" type="button" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#k-gift"/></svg><span class="p-gift-full">每日禮包</span><span class="p-gift-short">禮包</span><span class="p-dot" id="p-dot" hidden>可領</span></button>
+    <button class="nf-shop nf-shop--desk" id="p-shop" type="button">商店</button>
+    <button class="p-avatar" id="p-avatar" type="button" aria-haspopup="dialog" aria-label="我的帳號"><span class="p-av-frame" id="p-av-frame"></span><span class="p-av-meta"><span class="p-av-name" id="p-av-name"></span><span class="p-av-lv" id="p-av-lv">LV.1 路過看看</span></span><span class="p-av-car" aria-hidden="true"></span></button>
   </div>
 </section>
 </div>
@@ -174,8 +183,17 @@
   <button class="claim" id="claim" type="button">領取</button>
   <p class="gdlg-note">漏掉幾天也沒關係，回來會接著領下一天。每天台灣時間半夜 12 點換日。</p>
 </dialog>
-<dialog class="gdlg" id="acct-dlg" aria-labelledby="acct-name">
+<dialog class="gdlg acct-dlg" id="acct-dlg" aria-labelledby="acct-name">
   <button class="gdlg-x" id="acct-x" type="button" aria-label="關閉">×</button>
+  <div class="acct-av-wrap">
+    <div class="acct-av-stage" id="acct-av-stage">
+      <span class="acct-av-frame" id="acct-av-frame"></span>
+      <button type="button" class="acct-cam" id="avatar-pick-btn" aria-label="更換大頭貼" title="更換大頭貼">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h2.1l1.2-1.8A1.5 1.5 0 0 1 11 3.5h2a1.5 1.5 0 0 1 1.2.7L15.4 6h2.1A2.5 2.5 0 0 1 20 8.5v9A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.6" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+      </button>
+    </div>
+    <input id="avatar-file-inp" type="file" accept="image/*" hidden>
+  </div>
   <div class="acct-head" id="acct-head"><h2 id="acct-name">玩家</h2><button type="button" class="acct-edit" id="rename-open">改名</button></div>
   <!-- 平常收起來，按「改名」才出現（使用者 2026-12-10 選 B） -->
   <div class="u-rename" id="rename-box" hidden>
@@ -185,8 +203,35 @@
     </div>
     <p class="u-rename-msg" id="rename-msg"></p>
   </div>
-  <p class="gdlg-note">名稱和金幣所有遊戲共用。<a href="/privacy">隱私權說明</a></p>
-  <div class="u-btns"><button type="button" id="logout-btn">登出</button></div>
+  <div class="acct-lv-card" id="acct-lv-card">
+    <div class="acct-lv-top">
+      <strong class="acct-lv-name" id="acct-lv-name">LV.1 路過看看</strong>
+      <span class="acct-lv-pts" id="acct-lv-pts">0 / 60 分</span>
+    </div>
+    <progress class="acct-prog" id="acct-prog" max="100" value="0" aria-label="等級進度"></progress>
+    <div class="acct-lv-foot">
+      <span class="acct-lv-next" id="acct-lv-next">下一級：？？？</span>
+      <span class="acct-lv-day" id="acct-lv-day">今天 0 / 150 分</span>
+    </div>
+  </div>
+  <p class="gdlg-note">名稱、大頭貼、等級和金幣所有遊戲共用。<a href="/privacy">隱私權說明</a></p>
+  <button type="button" class="acct-logout" id="logout-btn">登出</button>
+</dialog>
+<dialog class="gdlg crop-dlg" id="avatar-crop-dlg" aria-labelledby="crop-title">
+  <h2 id="crop-title">調整大頭貼</h2>
+  <div class="crop-stage" id="crop-stage">
+    <canvas id="crop-canvas" width="300" height="300"></canvas>
+  </div>
+  <div class="crop-zoom">
+    <button type="button" class="crop-step" id="crop-zoom-out" aria-label="縮小">−</button>
+    <input type="range" id="crop-zoom" min="100" max="300" step="1" value="100" aria-label="縮放照片">
+    <button type="button" class="crop-step" id="crop-zoom-in" aria-label="放大">＋</button>
+  </div>
+  <p class="crop-hint">用手指拖動照片</p>
+  <div class="crop-btns">
+    <button type="button" class="crop-cancel" id="crop-cancel">取消</button>
+    <button type="button" class="crop-ok" id="crop-ok">用這張</button>
+  </div>
 </dialog>
 <dialog class="stage" id="stage" aria-labelledby="stage-title">
   <div class="stage-in" id="stage-in">
@@ -202,6 +247,6 @@
 <footer class="foot"><a class="author" href="https://www.youtube.com/@%E6%96%B0%E9%85%8D%E6%96%B9" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="4" width="22" height="16" rx="4.500" fill="#C93A10"/><path d="M10 8.500v7l6-3.500z" fill="#fff"/></svg><span>作者：<b>新配方</b></span><span class="sr">，開啟 YouTube 頻道</span></a><button class="lock" id="lock" type="button" aria-haspopup="dialog" title="私人下載"><svg aria-hidden="true"><use href="#k-lock"/></svg><span class="sr">私人下載</span></button><span class="grille" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span></footer>
 <noscript><p class="foot">這個網站需要開啟 JavaScript 才能顯示工具。</p></noscript>
 <!--/PAGE-->
-<script type="module" src="app.js?v=063a71ae"></script>
+<script type="module" src="app.js?v=b6efaec6"></script>
 </body>
 </html>

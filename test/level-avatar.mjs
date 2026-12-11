@@ -37,7 +37,9 @@ function createMockD1({ runMigration = false } = {}) {
         try {
           const out = [];
           for (const s of list) {
-            out.push({ meta: { changes: sql.prepare(s.q).run(...s.args).changes } });
+            const statement = sql.prepare(s.q);
+            if (/\bRETURNING\b/i.test(s.q)) out.push({ results: statement.all(...s.args) });
+            else out.push({ meta: { changes: statement.run(...s.args).changes } });
           }
           sql.exec('COMMIT');
           return out;
@@ -64,29 +66,12 @@ function seedSession(db, playerId, token = 'a'.repeat(64), expiresAt = Date.now(
 }
 
 /** 產生合法最小 WebP / JPEG 位元組供測試用 */
-function makeWebp(extraBytes = 32, tag = 0x41) {
-  const size = Math.max(16, 16 + extraBytes);
-  const out = new Uint8Array(size);
-  // RIFF <size-8> WEBP VP8X
-  out.set([0x52, 0x49, 0x46, 0x46], 0);
-  const riffSize = size - 8;
-  out[4] = riffSize & 0xff;
-  out[5] = (riffSize >> 8) & 0xff;
-  out[6] = (riffSize >> 16) & 0xff;
-  out[7] = (riffSize >> 24) & 0xff;
-  out.set([0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x58], 8);
-  out.fill(tag, 16);
-  return out;
+function makeWebp() {
+  return Buffer.from('UklGRjgAAABXRUJQVlA4ICwAAACQAQCdASoQABAAAgA0JaACdLoAA5gA/vmTb/+QH/+QH/+QH/8gP+IXeyAwAA==', 'base64');
 }
 
-function makeJpeg(extraBytes = 32, tag = 0x42) {
-  const size = Math.max(16, 6 + extraBytes);
-  const out = new Uint8Array(size);
-  out.set([0xff, 0xd8, 0xff, 0xe0], 0);
-  out.fill(tag, 4, size - 2);
-  out[size - 2] = 0xff;
-  out[size - 1] = 0xd9;
-  return out;
+function makeJpeg() {
+  return Buffer.from('/9j/4AAQSkZJRgABAgAAAQABAAD//gAPTGF2YzYzLjEuMTAwAP/bAEMACAQEBAQEBQUFBQUFBgYGBgYGBgYGBgYGBgcHBwgICAcHBwYGBwcICAgICQkJCAgICAkJCgoKDAwLCw4ODhERFP/EAEwAAQEAAAAAAAAAAAAAAAAAAAAGAQEBAAAAAAAAAAAAAAAAAAAGBxABAAAAAAAAAAAAAAAAAAAAABEBAAAAAAAAAAAAAAAAAAAAAP/AABEIABAAEAMBIgACEQADEQD/2gAMAwEAAhEDEQA/AIsATX9//9k=', 'base64');
 }
 
 /** 可重用的核心檢驗函式（正常版應全過；突變版應失敗） */
@@ -171,7 +156,31 @@ async function checkDailyCap(awardFn) {
   assert.equal(r3.results['g:cap1'].dailyPoints, 25);
 }
 
+async function checkOutOfOrderDays(award) {
+  const db = createMockD1({ runMigration: true });
+  seedPlayer(db, 'g:day-test');
+  seedPlayer(db, 'g:day-other');
+  const day1 = Date.parse('2026-12-10T15:59:00Z');
+  const day2 = day1 + 120000;
+  const grant = async (matchKey, now) => {
+    const res = await award(db, {
+      matchKey, game: 'werewolf', now,
+      participantAccountIds: ['g:day-test', 'g:day-other'],
+      recipientAccountIds: ['g:day-test'],
+    });
+    assert.equal(res.ok, true);
+    return res.results['g:day-test'].awarded;
+  };
+  for (let n = 0; n < 6; n++) assert.equal(await grant('yesterday-' + n, day1), 25);
+  for (let n = 0; n < 6; n++) assert.equal(await grant('today-' + n, day2), 25);
+  assert.equal(await grant('late-old-round', day1), 0, 'a late retry still uses its original daily cap');
+  assert.equal(await grant('next-today-round', day2), 0, 'a late retry cannot reset the next day');
+  const row = db.sql.prepare('SELECT points, daily_day, daily_points FROM player_levels WHERE player_id = ?').get('g:day-test');
+  assert.deepEqual([row.points, row.daily_day, row.daily_points], [300, twDay(day2), 150]);
+}
+
 export async function runLevelAvatarTests() {
+  await checkOutOfOrderDays(awardMatchXp);
   // 1. 十個等級門檻：剛好到、少 1 分各測一次
   const expectedThresholds = [
     [1, 0, '路過看看'],
@@ -268,7 +277,7 @@ export async function runLevelAvatarTests() {
   // 6. 突變測試：故意把「同一局只給一次」和「每日上限」改壞，測試必須會失敗
   {
     const rawSrc = fs.readFileSync(new URL('../lib/game-server.js', import.meta.url), 'utf8');
-    const levelsHref = pathToFileURL(path.resolve(new URL('../public/levels.js', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))).href;
+    const levelsHref = new URL('../public/levels.js', import.meta.url).href;
     const baseSrc = rawSrc.replace("'../public/levels.js'", JSON.stringify(levelsHref));
 
     const importMutant = async (mutatedSource, label) => {
@@ -283,10 +292,10 @@ export async function runLevelAvatarTests() {
 
     // 6a. 改壞「同一局只給一次」：把 match_key 變成每次隨機（繞過主鍵防重）
     const brokenIdemSrc = baseSrc.replace(
-      '.bind(String(matchKey), game, rawPoints, DAILY_CAP, today, now, accountId)',
-      '.bind(String(matchKey) + "-" + Math.random(), game, rawPoints, DAILY_CAP, today, now, accountId)'
+      '.bind(String(matchKey), game, rawPoints, DAILY_CAP, today, now, accountId, dayStart, dayStart + 864e5)',
+      '.bind(String(matchKey) + "-" + Math.random(), game, rawPoints, DAILY_CAP, today, now, accountId, dayStart, dayStart + 864e5)'
     );
-    assert.notEqual(brokenIdemSrc, baseSrc, '突變模板（防重）必須確實改到程式碼');
+    assert.ok(brokenIdemSrc !== baseSrc, '突變模板（防重）必須確實改到程式碼');
     const mutIdem = await importMutant(brokenIdemSrc, 'idem');
     let idemFailed = false;
     try {
@@ -296,12 +305,17 @@ export async function runLevelAvatarTests() {
     }
     assert.equal(idemFailed, true, '把「同一局只給一次」改壞時，測試必須失敗');
 
+    const brokenDaySrc = baseSrc.replace('SELECT SUM(awarded) FROM xp_log', 'SELECT SUM(awarded) * 0 FROM xp_log');
+    assert.ok(brokenDaySrc !== baseSrc);
+    const mutDay = await importMutant(brokenDaySrc, 'late-midnight');
+    await assert.rejects(() => checkOutOfOrderDays(mutDay.awardMatchXp), /late retry/);
+
     // 6b. 改壞「每日上限」：把 MIN(?3, MAX(0, ?4 - ...)) 改成直接給滿 ?3
     const brokenCapSrc = baseSrc.replace(
-      'MIN(?3, MAX(0, ?4 - CASE WHEN daily_day = ?5 THEN daily_points ELSE 0 END))',
-      '?3'
+      'rawPoints, DAILY_CAP, today',
+      'rawPoints, DAILY_CAP + 1000, today'
     );
-    assert.notEqual(brokenCapSrc, baseSrc, '突變模板（每日上限）必須確實改到程式碼');
+    assert.ok(brokenCapSrc !== baseSrc, '突變模板（每日上限）必須確實改到程式碼');
     const mutCap = await importMutant(brokenCapSrc, 'cap');
     let capFailed = false;
     try {
@@ -330,11 +344,11 @@ export async function runLevelAvatarTests() {
     const me0 = JSON.parse(me0Text);
     assert.equal(me0.level.lv, 1);
     assert.equal(me0.avatar.v, 0);
-    assert.match(me0.avatar.slug, /^[0-9a-f]{16}$/);
-    assert.equal(me0.avatar.slug.includes('9876'), false);
+    assert.equal(me0.avatar.slug, '');
+    assert.equal(db.sql.prepare('SELECT COUNT(*) n FROM player_levels').get().n, 0);
 
     // 上傳第 1 張合法 WebP
-    const webp1 = makeWebp(120, 0x31);
+    const webp1 = new Uint8Array(makeWebp());
     const up1 = await call('avatar', {
       method: 'POST',
       headers: { Cookie: cookie, Origin: SITE, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'image/webp' },
@@ -343,10 +357,12 @@ export async function runLevelAvatarTests() {
     assert.equal(up1.status, 200);
     const d1 = await up1.json();
     assert.equal(d1.avatar.v, 1);
-    assert.equal(d1.avatar.url, `/api/game/avatar/${me0.avatar.slug}?v=1`);
+    assert.match(d1.avatar.slug, /^[0-9a-f]{16}$/);
+    assert.ok(!JSON.stringify(d1).includes(secretPlayerId));
+    assert.equal(d1.avatar.url, `/api/game/avatar/${d1.avatar.slug}?v=1`);
 
     // 讀取圖片與安全標頭
-    const img1 = await call(`avatar/${me0.avatar.slug}?v=1`);
+    const img1 = await call(`avatar/${d1.avatar.slug}?v=1`);
     assert.equal(img1.status, 200);
     assert.equal(img1.headers.get('Content-Type'), 'image/webp');
     assert.equal(img1.headers.get('X-Content-Type-Options'), 'nosniff');
@@ -356,7 +372,10 @@ export async function runLevelAvatarTests() {
     assert.deepEqual(new Uint8Array(await img1.arrayBuffer()), webp1);
 
     // 換第 2 張合法 JPEG：覆蓋舊檔，資料庫裡那個人只有 1 筆
-    const jpg2 = makeJpeg(200, 0x77);
+    const location = Buffer.from('Exif\0\0synthetic-GPS-location');
+    const metadata = Buffer.from([0xff, 0xe1, 0, location.length + 2]);
+    const jpg = makeJpeg();
+    const jpg2 = Buffer.concat([jpg.subarray(0, 2), metadata, location, jpg.subarray(2)]);
     const up2 = await call('avatar', {
       method: 'POST',
       headers: { Cookie: cookie, Origin: SITE, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'image/jpeg' },
@@ -366,16 +385,19 @@ export async function runLevelAvatarTests() {
     const d2 = await up2.json();
     assert.equal(d2.avatar.v, 2);
     assert.equal(db.sql.prepare('SELECT COUNT(*) n FROM player_avatars WHERE player_id = ?').get(secretPlayerId).n, 1, '換兩次照片，資料庫裡那個人只有一張');
-    const img2 = await call(`avatar/${me0.avatar.slug}?v=2`);
+    const img2 = await call(`avatar/${d1.avatar.slug}?v=2`);
     assert.equal(img2.headers.get('Content-Type'), 'image/jpeg');
-    assert.deepEqual(new Uint8Array(await img2.arrayBuffer()), jpg2);
+    const savedPhoto = new Uint8Array(await img2.arrayBuffer());
+    assert.equal(Buffer.from(savedPhoto).includes(location), false);
+    assert.equal(sniffAvatarMime(savedPhoto), 'image/jpeg');
+    assert.equal((await call('avatar/' + d1.avatar.slug + '?v=1')).headers.get('Cache-Control'), 'no-store');
 
     // 攻擊／壞檔：假圖片、SVG、PNG、超過 60KB、跨站、未登入 -> 全數擋下，舊照片還在
     const badUploads = [
       ['fake text', new TextEncoder().encode('not an image at all'), 400],
       ['svg', new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'), 400],
       ['png', new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0, 0, 0, 0]), 400],
-      ['too large', makeWebp(AVATAR_MAX_BYTES + 100), 413],
+      ['too large', new Uint8Array(AVATAR_MAX_BYTES + 100), 413],
     ];
     for (const [label, payload, expectStatus] of badUploads) {
       const bad = await call('avatar', {
@@ -396,6 +418,25 @@ export async function runLevelAvatarTests() {
       headers: { Cookie: cookie, 'Sec-Fetch-Site': 'cross-site' },
       body: webp1,
     })).status, 403);
+    assert.equal((await call('avatar', {
+      method: 'POST', headers: { Cookie: cookie }, body: webp1,
+    })).status, 403);
+    const preview = new Request('https://v1.newformula.pages.dev/api/game/avatar', {
+      method: 'POST', headers: { Cookie: cookie, Origin: 'https://v1.newformula.pages.dev' }, body: webp1,
+    });
+    assert.equal((await handleGame(preview, env, 'avatar', now)).status, 403);
+    assert.equal((await call('avatar', {
+      method: 'POST', headers: { Cookie: cookie, Origin: SITE }, body: webp1.subarray(0, 20),
+    })).status, 400);
+    let stopped = false;
+    const stream = new ReadableStream({
+      pull(controller) { controller.enqueue(new Uint8Array(32768)); },
+      cancel() { stopped = true; },
+    });
+    assert.equal((await call('avatar', {
+      method: 'POST', headers: { Cookie: cookie, Origin: SITE }, body: stream, duplex: 'half',
+    })).status, 413);
+    assert.equal(stopped, true);
     // 未登入擋下
     assert.equal((await call('avatar', {
       method: 'POST',
@@ -404,10 +445,48 @@ export async function runLevelAvatarTests() {
     })).status, 401);
 
     // 確認舊照片完好無缺且版本號維持 2
-    const stillImg = await call(`avatar/${me0.avatar.slug}?v=2`);
+    const stillImg = await call(`avatar/${d1.avatar.slug}?v=2`);
     assert.equal(stillImg.status, 200);
-    assert.deepEqual(new Uint8Array(await stillImg.arrayBuffer()), jpg2, '被擋下後舊照片必須還在');
+    assert.deepEqual(new Uint8Array(await stillImg.arrayBuffer()), savedPhoto, '被擋下後舊照片必須還在');
     assert.equal(db.sql.prepare('SELECT avatar_v FROM player_levels WHERE player_id = ?').get(secretPlayerId).avatar_v, 2);
+
+    const simultaneous = await Promise.all([webp1, jpg2].map(async (body) => {
+      const response = await call('avatar', { method: 'POST', headers: { Cookie: cookie, Origin: SITE }, body });
+      assert.equal(response.status, 200);
+      return (await response.json()).avatar.v;
+    }));
+    assert.deepEqual(simultaneous.sort(), [3, 4]);
+    assert.equal(db.sql.prepare('SELECT avatar_v FROM player_levels WHERE player_id = ?').get(secretPlayerId).avatar_v, 4);
+
+    // A WebP with optional metadata keeps its pixels and drops the metadata chunk.
+    const extended = Buffer.from([86, 80, 56, 88, 10, 0, 0, 0, 8, 0, 0, 0, 15, 0, 0, 15, 0, 0]);
+    const exifHeader = Buffer.alloc(8);
+    exifHeader.write('EXIF');
+    exifHeader.writeUInt32LE(location.length, 4);
+    const webpWithLocation = Buffer.concat([
+      Buffer.from(webp1.subarray(0, 12)), extended, Buffer.from(webp1.subarray(12)),
+      exifHeader, location, Buffer.alloc(location.length % 2),
+    ]);
+    webpWithLocation.writeUInt32LE(webpWithLocation.length - 8, 4);
+    const webpUpload = await call('avatar', {
+      method: 'POST', headers: { Cookie: cookie, Origin: SITE }, body: webpWithLocation,
+    });
+    assert.equal(webpUpload.status, 200);
+    const cleanedUrl = (await webpUpload.json()).avatar.url;
+    const cleanedResponse = await call(cleanedUrl.slice('/api/game/'.length));
+    assert.equal(cleanedResponse.status, 200);
+    const cleaned = Buffer.from(await cleanedResponse.arrayBuffer());
+    assert.equal(sniffAvatarMime(cleaned), 'image/webp');
+    assert.equal(cleaned.includes(location), false);
+    assert.equal(cleaned[20] & 8, 0);
+
+    // A missing migration must leave an existing session and wallet readable.
+    db.sql.exec('DROP TABLE player_levels');
+    const old = await (await call('me', { headers: { Cookie: cookie } })).json();
+    assert.equal(old.logged, true);
+    assert.equal(old.coins, 1000);
+    assert.equal(old.level.lv, 1);
+    assert.equal(db.sql.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name = 'player_levels'").get().n, 0);
 
     // sniffAvatarMime 邊界檢查
     assert.equal(sniffAvatarMime(makeWebp()), 'image/webp');

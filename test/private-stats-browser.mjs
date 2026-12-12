@@ -101,6 +101,10 @@ try {
         await preview.locator('#stats-toggle').click();
         await preview.locator('#stats-cards dd').first().waitFor();
         const opened = preview.locator('#private-stats');
+        if (!legacy) {
+          await preview.locator('#stats-d1-group > summary').click();
+          await preview.locator('#stats-rooms-group > summary').click();
+        }
         const name = `${label}-${mode}-展開面板`;
         if (mobile) await shot(opened, name);
         else {
@@ -136,9 +140,9 @@ try {
   assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
   assert.equal(await toggle.textContent(), '數據');
   assert.equal(requests.stats, 1);
-  assert.match(await page.locator('#stats-summary').textContent(), /網站後台今天的請求/);
+  assert.match(await page.locator('#stats-summary').textContent(), /網站後台今天被呼叫幾次/);
   assert.match(await panel.textContent(), /1,521 次瀏覽/);
-  assert.match(await panel.textContent(), /D1 存放容量暫時讀不到/);
+  assert.match(await panel.textContent(), /資料庫：存放空間〔D1〕暫時讀不到/);
   assert.equal(await page.locator('#stats-d1-group').getAttribute('open'), null);
   await page.locator('#stats-d1-group > summary').click();
   assert.equal(await page.locator('#stats-d1-quotas > li:visible').count(), 3);
@@ -149,7 +153,16 @@ try {
   assert.equal(await page.locator('#stats-quotas .stats-used').first().evaluate((node) => getComputedStyle(node, '::after').width), '8px');
   assert.match(await panel.textContent(), /11 點歸零/);
   assert.equal(await page.locator('#stats-sites progress.blue').count(), 5);
+  await page.locator('#stats-rooms-group > summary').click();
+  assert.match(await panel.innerText(), /遊戲裡每個動作都會算一次/);
+  assert.equal(await panel.locator('.stats-value').filter({ hasText: /筆/ }).count(), 4);
+  assert.deepEqual(await panel.locator('.stats-tag').allTextContents(), ['〔R2〕', '〔R2 A 類〕', '〔R2 B 類〕', '〔D1〕', '〔D1〕', '〔D1〕']);
   await page.setViewportSize({ width: 320, height: 720 });
+  assert.ok(await panel.locator('.stats-tag').evaluateAll((tags) => tags.every((tag) => {
+    const label = tag.parentElement;
+    return label.offsetHeight < 2 * parseFloat(getComputedStyle(label).fontSize)
+      && tag.getBoundingClientRect().right <= label.parentElement.getBoundingClientRect().right + 1;
+  })));
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await toggle.click();
   assert.equal(await panel.isVisible(), false);

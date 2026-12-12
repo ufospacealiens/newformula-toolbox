@@ -26,10 +26,28 @@ function format(value, unit, showUnit = true) {
   return unit && showUnit ? `${amount} ${unit}` : amount;
 }
 
+const quotaNames = new Map([
+  ['網站後台今天的請求', ['網站後台今天被呼叫幾次']],
+  ['R2 本月標準容量（估算）', ['雲端檔案空間（本月平均）', 'R2']],
+  ['R2 本月寫入（A 類）', ['雲端檔案：上傳、修改次數', 'R2 A 類']],
+  ['R2 本月讀取（B 類）', ['雲端檔案：下載、讀取次數', 'R2 B 類']],
+  ['D1 今天讀取', ['資料庫：今天查資料筆數', 'D1']],
+  ['D1 今天寫入', ['資料庫：今天存資料筆數', 'D1']],
+  ['D1 存放容量', ['資料庫：存放空間', 'D1']],
+  ['遊戲房間今天的呼叫（分析值）', ['遊戲房間：今天的連線訊息數']],
+  ['遊戲房間今天的運算用量', ['遊戲房間：今天的運算量']],
+  ['遊戲房間今天讀取', ['遊戲房間：今天讀資料筆數']],
+  ['遊戲房間今天寫入', ['遊戲房間：今天存資料筆數']],
+]);
+const plainName = (label) => quotaNames.get(label)?.[0] ?? label;
+
 function barRow(label, used, limit, caption, palette) {
   const row = el('li', 'stats-row');
   const line = el('div', 'stats-line');
-  line.append(el('span', 'stats-label', label), el('span', 'stats-value', caption));
+  const name = el('span', 'stats-label', plainName(label));
+  const tag = quotaNames.get(label)?.[1];
+  if (tag) name.append(el('small', 'stats-tag', '〔' + tag + '〕'));
+  line.append(name, el('span', 'stats-value', caption));
   const track = el('div', used > 0 && palette === 'green' ? 'stats-track stats-used' : 'stats-track');
   track.setAttribute('aria-hidden', 'true');
   if (used != null) {
@@ -43,6 +61,7 @@ function barRow(label, used, limit, caption, palette) {
 }
 
 function quotaRow({ label, used, limit, unit }) {
+  if (unit === '列') unit = '筆';
   const palette = used >= limit * 0.95 ? 'red' : used >= limit * 0.8 ? 'yellow' : 'green';
   return barRow(label, used, limit, `${format(used, unit, false)} / ${format(limit, unit)}`, palette);
 }
@@ -60,7 +79,7 @@ function updateAge() {
 
 function render(data) {
   const { level, red, yellow, incomplete } = data.summary;
-  const warnings = [red.length ? `需注意：${red.join('、')}` : '', yellow.length ? `接近上限：${yellow.join('、')}` : '', incomplete ? '部分數據暫時讀不到' : ''].filter(Boolean);
+  const warnings = [red.length ? `需注意：${red.map(plainName).join('、')}` : '', yellow.length ? `接近上限：${yellow.map(plainName).join('、')}` : '', incomplete ? '部分數據暫時讀不到' : ''].filter(Boolean);
   showSummary(warnings.join('。') || '一切正常，免費額度都還很夠', level);
 
   const cards = [

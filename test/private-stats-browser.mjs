@@ -105,7 +105,7 @@ try {
   await toggle.click();
   await page.locator('#stats-cards dd').first().waitFor();
   assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
-  assert.equal(await toggle.locator('span').textContent(), '∧');
+  assert.equal(await toggle.textContent(), '數據');
   assert.equal(calls, 1);
   assert.match(await page.locator('#stats-summary').textContent(), /網站後台今天的請求/);
   assert.match(await panel.textContent(), /1,521 次瀏覽/);

@@ -94,7 +94,6 @@ function render(data) {
 
 function setOpen(open) {
   button.setAttribute('aria-expanded', String(open));
-  button.querySelector('span').textContent = open ? '∧' : '∨';
   panel.hidden = !open;
 }
 

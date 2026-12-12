@@ -207,6 +207,7 @@ body:not(.is-games) #intro-games, body.is-games #intro { display: none !importan
 .stats-toggle[hidden], .stats-panel[hidden] { display: none; }
 .stats-toggle { border: 0; padding: 0 8px; margin-inline-start: 6px; min-height: 44px; background: transparent; color: var(--blue-deep); font: inherit; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .stats-toggle:hover { text-decoration: underline; }
+.stats-toggle[aria-expanded="true"] { text-decoration: underline; text-underline-offset: 4px; }
 .stats-toggle:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; border-radius: 4px; }
 .stats-panel { --stats-green: var(--music-deep); --stats-yellow: #735205; --stats-red: var(--red-deep); margin-top: 10px; padding: clamp(12px, 3vw, 26px); color: var(--ink); background: var(--plate); border: 1px solid var(--seam); border-radius: 10px; }
 .stats-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }

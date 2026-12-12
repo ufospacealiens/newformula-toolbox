@@ -41,7 +41,11 @@ export async function runPrivateStatsTests() {
   const start = Date.parse('2026-12-02T00:02:00Z');
   let now = start, calls = 0;
   const upstream = statsFixture();
-  const load = makeStatsLoader({ clock: () => now, fetcher: (...args) => { calls++; return upstream(...args); } });
+  const load = makeStatsLoader({ clock: () => now, fetcher: (url, options) => {
+    calls++;
+    if (options.redirect !== 'manual') throw new TypeError('Pages does not support redirect: error on this compatibility date');
+    return upstream(url, options);
+  } });
   const handler = makeStatsHandler(load);
   const call = (cookie) => handler({ request: new Request('https://example.test/api/private/stats', { headers: { Cookie: cookie ?? '' } }), env: statsTestEnv });
   const cookie = (await issueAuthCookie(statsTestEnv, 'private')).split(';')[0];
@@ -106,6 +110,15 @@ export async function runPrivateStatsTests() {
   } })(statsTestEnv);
   assert.equal(restricted.quotas[0].used, 81357);
   assert.equal(restricted.traffic, null);
+
+  const redirects = await makeStatsLoader({ clock: () => start, fetcher: async (url, options) => {
+    assert.equal(options.redirect, 'manual');
+    assert.match(url, /^https:\/\/(?:api\.cloudflare\.com|api\.github\.com)\//);
+    if (url.startsWith('https://api.github.com/')) return Response.redirect('https://elsewhere.example/', 302);
+    return upstream(url, options);
+  } })(statsTestEnv);
+  assert.equal(redirects.github.projects[0].check, 'unavailable');
+  assert.equal(redirects.quotas[0].used, 81357);
 
   let rollover = Date.parse('2026-07-31T23:59:00Z');
   const missing = makeStatsLoader({ clock: () => rollover, fetcher: () => assert.fail('No credentials: no network call') });

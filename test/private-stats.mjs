@@ -15,7 +15,9 @@ export function statsFixture({ unavailable = [], errors = 0, failed = false, wor
       const sizes = { max: { databaseSizeBytes: 250000000, storedBytes: 125000000 } };
       const plots = {
         workers: grouped({ requests: workerRequests, errors }), pages: grouped({ requests: 123, errors: 0 }),
-        views: [['newformula.pages.dev', 645], ['werewolf', 329], ['texas-holdem', 257], ['liar-dice', 186], ['chinese-chess', 104]]
+        views: [['newformula.pages.dev', 645], ['werewolf', 329], ['texas-holdem', 257], ['liar-dice', 186], ['chinese-chess', 104],
+          ['private-stats-preview.newformula.pages.dev', 2], ['werewolf-preview', 1], ['texas-holdem-preview', 3],
+          ['liar-dice-preview', 4], ['chinese-chess-preview', 5], ['unrelated.example', 999]]
           .map(([host, count]) => ({ dimensions: { requestHost: host.includes('.') ? host : `${host}.gametime-library-f5948618.workers.dev` }, count })),
         r2Now: [bucket('Standard', { datetimeHour: '2026-12-02T00:00:00Z' }, 4.2e9), bucket('Standard', { datetimeHour: '2026-12-01T23:00:00Z' }, 9e9)],
         r2Daily: [bucket('Standard', { date: '2026-12-01' }, 3.8e9), bucket('Standard', { date: '2026-12-02' }, 4.2e9)],
@@ -32,6 +34,9 @@ export function statsFixture({ unavailable = [], errors = 0, failed = false, wor
     const gh = new URL(url);
     if (gh.hostname !== 'api.github.com') throw new Error('Unexpected fixture host');
     if (unavailable.includes('github')) return Response.json({ privateRawField: 'fixture-raw' }, { status: 403 });
+    if (!failed && gh.pathname.includes('/actions/runs') && !gh.pathname.includes('/newformula-toolbox/')) {
+      return Response.json({ workflow_runs: [] });
+    }
     if (gh.pathname.includes('/actions/runs')) return Response.json({ workflow_runs: [{ conclusion: failed && gh.pathname.includes('/werewolf/') ? 'failure' : 'success', id: 'fixture-run' }] });
     return Response.json({ pushed_at: '2026-12-01T09:15:00Z', default_branch: 'main', node_id: 'fixture-repo' });
   };
@@ -100,6 +105,26 @@ export async function runPrivateStatsTests() {
 
   const healthy = await makeStatsLoader({ clock: () => start, fetcher: statsFixture({ workerRequests: 100 }) })(statsTestEnv);
   assert.deepEqual(healthy.summary, { level: 'green', red: [], yellow: [], incomplete: false });
+  assert.deepEqual(healthy.github.projects.map((p) => p.check), ['passed', 'none', 'none', 'none', 'none']);
+  const envHandler = makeStatsHandler(makeStatsLoader({ clock: () => start, fetcher: statsFixture({ workerRequests: 100 }) }));
+  const atHost = async (host) => (await envHandler({
+    request: new Request('https://' + host + '/api/private/stats', { headers: { Cookie: cookie } }), env: statsTestEnv,
+  })).json();
+  const demo = await atHost('private-stats-preview.newformula.pages.dev');
+  assert.deepEqual(demo.sites.map((site) => site.views), [2, 1, 3, 4, 5]);
+  assert.equal(demo.traffic, 15);
+  const production = await atHost('newformula.pages.dev');
+  assert.deepEqual(production.sites.map((site) => site.views), [645, 329, 257, 186, 104]);
+  assert.equal(production.traffic, 1521);
+  const quiet = await makeStatsLoader({ clock: () => start, fetcher: async (...args) => {
+    const res = await upstream(...args);
+    const data = await res.json();
+    const account = data.data?.viewer?.accounts?.[0];
+    if (account?.views) account.views = account.views.slice(0, 1);
+    return Response.json(data);
+  } })(statsTestEnv);
+  assert.deepEqual(quiet.sites.map((site) => site.views), [645, 0, 0, 0, 0]);
+  assert.equal(quiet.traffic, 645);
   const githubUnavailable = await makeStatsLoader({ clock: () => start, fetcher: statsFixture({ workerRequests: 100, unavailable: ['github'] }) })(statsTestEnv);
   assert.equal(githubUnavailable.summary.level, 'yellow');
   assert.equal(githubUnavailable.summary.incomplete, true);

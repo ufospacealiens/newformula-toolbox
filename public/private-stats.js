@@ -27,6 +27,7 @@ function format(value, unit, showUnit = true) {
 }
 
 const quotaNames = new Map([
+  ['遊戲房間存放容量', ['遊戲房間：存放空間']],
   ['網站後台今天的請求', ['網站後台今天被呼叫幾次']],
   ['R2 本月標準容量（估算）', ['雲端檔案空間（本月平均）', 'R2']],
   ['R2 本月寫入（A 類）', ['雲端檔案：上傳、修改次數', 'R2 A 類']],
@@ -103,10 +104,11 @@ function render(data) {
   const most = Math.max(1, ...data.sites.map((site) => site.views ?? 0));
   $('stats-sites').replaceChildren(...data.sites.map(({ label, views }) => barRow(label, views, most, format(views, '次'), 'blue')));
   $('stats-projects').replaceChildren(...data.github.projects.map(({ label, updated, check }) => {
-    const state = { passed: '✓ 檢查通過', failed: '⚠ 檢查沒過', none: '⚠ 無檢查紀錄', other: '⚠ 檢查未完成或略過', unavailable: `⚠ ${unavailable}` };
+    const state = { passed: '✓ 檢查通過', failed: '⚠ 檢查沒過', other: '⚠ 檢查未完成或略過', unavailable: `⚠ ${unavailable}` };
     const row = el('li', 'stats-project');
-    row.append(el('span', 'stats-label', label), el('span', check === 'passed' ? 'stats-pass' : 'stats-warn', state[check]),
-      el('small', 'stats-note', updated ? `${updateFormat.format(new Date(updated))} 更新（雪梨）` : `最後更新 ${unavailable}`));
+    row.append(el('span', 'stats-label', label));
+    if (check !== 'none') row.append(el('span', check === 'passed' ? 'stats-pass' : 'stats-warn', state[check]));
+    row.append(el('small', 'stats-note', updated ? `${updateFormat.format(new Date(updated))} 更新（雪梨）` : `最後更新 ${unavailable}`));
     return row;
   }));
   content.hidden = false;

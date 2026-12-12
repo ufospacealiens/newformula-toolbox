@@ -143,6 +143,7 @@ try {
   assert.match(await page.locator('#stats-summary').textContent(), /網站後台今天被呼叫幾次/);
   assert.match(await panel.textContent(), /1,521 次瀏覽/);
   assert.match(await panel.textContent(), /資料庫：存放空間〔D1〕暫時讀不到/);
+  assert.deepEqual(await panel.locator('.stats-quota-group > summary').allTextContents(), ['資料庫', '遊戲房間']);
   assert.equal(await page.locator('#stats-d1-group').getAttribute('open'), null);
   await page.locator('#stats-d1-group > summary').click();
   assert.equal(await page.locator('#stats-d1-quotas > li:visible').count(), 3);

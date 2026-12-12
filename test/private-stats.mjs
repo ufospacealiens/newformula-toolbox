@@ -70,9 +70,12 @@ export async function runPrivateStatsTests() {
   assert.equal(info.quotas[3].used, 167400);
   assert.equal(info.quotas[6].used, 0.25);
   assert.equal(info.resetHour, 11);
-  assert.equal(info.github.quota.used, null);
+  assert.equal(Object.hasOwn(info.github, 'quota'), false);
   assert.equal(info.github.projects[0].check, 'passed');
   assert.equal(info.summary.level, 'yellow');
+  assert.equal(info.summary.incomplete, false);
+  assert.deepEqual(info.quotas.filter((item) => item.group === 'd1').map((item) => item.used), [190000, 2150, 0.25]);
+  assert.equal(info.quotas.filter((item) => item.group === 'rooms').length, 5);
   const firstCalls = calls;
   now += 299999;
   assert.equal(await (await call(cookie)).text(), body);
@@ -90,6 +93,12 @@ export async function runPrivateStatsTests() {
   assert.equal(partial.quotas[2].used, null);
   assert.equal(partial.quotas[4].used, 190000);
   assert.equal(partial.github.projects[1].check, 'failed');
+
+  const healthy = await makeStatsLoader({ clock: () => start, fetcher: statsFixture({ workerRequests: 100 }) })(statsTestEnv);
+  assert.deepEqual(healthy.summary, { level: 'green', red: [], yellow: [], incomplete: false });
+  const githubUnavailable = await makeStatsLoader({ clock: () => start, fetcher: statsFixture({ workerRequests: 100, unavailable: ['github'] }) })(statsTestEnv);
+  assert.equal(githubUnavailable.summary.level, 'yellow');
+  assert.equal(githubUnavailable.summary.incomplete, true);
 
   const restricted = await makeStatsLoader({ clock: () => start, fetcher: async (url, options) => {
     if (options.body?.includes('views:')) return Response.json({ errors: [{ message: 'forbidden fixture-raw' }] });

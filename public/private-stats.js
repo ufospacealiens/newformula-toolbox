@@ -30,7 +30,7 @@ function barRow(label, used, limit, caption, palette) {
   const row = el('li', 'stats-row');
   const line = el('div', 'stats-line');
   line.append(el('span', 'stats-label', label), el('span', 'stats-value', caption));
-  const track = el('div', 'stats-track');
+  const track = el('div', used > 0 && palette === 'green' ? 'stats-track stats-used' : 'stats-track');
   track.setAttribute('aria-hidden', 'true');
   if (used != null) {
     const progress = el('progress', `stats-progress ${palette}`);
@@ -74,11 +74,15 @@ function render(data) {
     card.append(el('dt', '', label), metric);
     return card;
   }));
-  $('stats-quotas').replaceChildren(...data.quotas.map(quotaRow));
+  $('stats-quotas').replaceChildren(...data.quotas.filter((item) => !item.group).map(quotaRow));
+  for (const group of ['d1', 'rooms']) {
+    const rows = data.quotas.filter((item) => item.group === group);
+    $(`stats-${group}-group`).hidden = !rows.length;
+    $(`stats-${group}-quotas`).replaceChildren(...rows.map(quotaRow));
+  }
   $('stats-reset').textContent = `每天雪梨時間上午 ${data.resetHour} 點歸零（UTC 00:00，僅每日項目）。`;
   const most = Math.max(1, ...data.sites.map((site) => site.views ?? 0));
   $('stats-sites').replaceChildren(...data.sites.map(({ label, views }) => barRow(label, views, most, format(views, '次'), 'blue')));
-  $('stats-actions').replaceChildren(quotaRow({ ...data.github.quota, label: '本月自動檢查用量', unit: '分鐘' }));
   $('stats-projects').replaceChildren(...data.github.projects.map(({ label, updated, check }) => {
     const state = { passed: '✓ 檢查通過', failed: '⚠ 檢查沒過', none: '⚠ 無檢查紀錄', other: '⚠ 檢查未完成或略過', unavailable: `⚠ ${unavailable}` };
     const row = el('li', 'stats-project');
@@ -105,7 +109,7 @@ function clear() {
   updateAge();
   showSummary('');
   content.hidden = true;
-  for (const id of ['stats-cards', 'stats-quotas', 'stats-reset', 'stats-sites', 'stats-actions', 'stats-projects']) $(id).replaceChildren();
+  for (const id of ['stats-cards', 'stats-quotas', 'stats-d1-quotas', 'stats-rooms-quotas', 'stats-reset', 'stats-sites', 'stats-projects']) $(id).replaceChildren();
 }
 
 export function setStatsUnlocked(unlocked) {

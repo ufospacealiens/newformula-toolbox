@@ -12,7 +12,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="site.webmanifest">
-<link rel="stylesheet" href="styles.css?v=3023d5cd">
+<link rel="stylesheet" href="styles.css?v=e60bf77e">
 <link rel="stylesheet" href="level-frame.css?v=ebedc2e3">
 <link rel="stylesheet" href="shop-button.css?v=0d86f94b">
 <link rel="stylesheet" href="shop-closed.css?v=d3a74218">
@@ -22,7 +22,7 @@
 <link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-500.0ae487e5.woff2">
 <link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-900.f284e921.woff2">
 <!--/FONTS-->
-<link rel="modulepreload" href="app.js?v=8730d458">
+<link rel="modulepreload" href="app.js?v=46118d24">
 <link rel="modulepreload" href="tools-core.js?v=769f3080">
 <link rel="modulepreload" href="font-chars.js?v=1f08fa4d">
 <link rel="modulepreload" href="levels.js?v=db0fb1ab">
@@ -253,8 +253,17 @@
     <section class="stats-section" aria-labelledby="stats-quota-heading">
       <h3 id="stats-quota-heading">Cloudflare 免費額度</h3>
       <ul class="stats-list" id="stats-quotas"></ul>
+      <details class="stats-quota-group" id="stats-d1-group" hidden>
+        <summary>D1 資料庫</summary>
+        <ul class="stats-list" id="stats-d1-quotas"></ul>
+      </details>
+      <details class="stats-quota-group" id="stats-rooms-group" hidden>
+        <summary>遊戲房間（Durable Objects）</summary>
+        <ul class="stats-list" id="stats-rooms-quotas"></ul>
+        <p class="stats-note">房間呼叫包含 WebSocket 訊息，帳單另有換算。</p>
+      </details>
       <p class="stats-note" id="stats-reset"></p>
-      <p class="stats-note">Cloudflare 分析數字可能延遲。遊戲房間的呼叫包含 WebSocket 訊息，帳單另有換算。</p>
+      <p class="stats-note">Cloudflare 分析數字可能延遲。</p>
     </section>
     <section class="stats-section" aria-labelledby="stats-sites-heading">
       <h3 id="stats-sites-heading">各網站今天被開的次數</h3>
@@ -263,14 +272,12 @@
     </section>
     <section class="stats-section" aria-labelledby="stats-github-heading">
       <h3 id="stats-github-heading">GitHub</h3>
-      <ul class="stats-list" id="stats-actions"></ul>
-      <p class="stats-note">GitHub Free 每月提供 US$12，約等於 2,000 分鐘的標準 Linux 自動檢查。實際用量需帳務權限。</p>
       <ul class="stats-list stats-projects" id="stats-projects"></ul>
     </section>
   </div>
 </section>
 <noscript><p class="foot">這個網站需要開啟 JavaScript 才能顯示工具。</p></noscript>
 <!--/PAGE-->
-<script type="module" src="app.js?v=8730d458"></script>
+<script type="module" src="app.js?v=46118d24"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=769f3080';
 import { ALL, HEAVY } from './font-chars.js?v=1f08fa4d';
-import { setStatsUnlocked } from './private-stats.js?v=a586f0b5';
+import { setStatsUnlocked } from './private-stats.js?v=5c136b6b';
 import { initAccount, accountMode, passUrl } from './account.js?v=e717cbea';
 import { initMusic, setMusicUnlocked, setMusicActive } from './music.js?v=6fce46f3';
 
@@ -456,17 +456,13 @@ function setPrivate(list, fromLink, { unlocked = false, music = false } = {}) {
   loadMissingFonts();
 }
 async function loadPrivate() {
+  if (!remembered()) return;
   const revision = privateRevision;
-  if (!remembered()) {
-    const session = await privateApi('session');
-    if (revision !== privateRevision || session.status !== 200 || session.data.unlocked !== true) return;
-    setStatsUnlocked(true);
-  }
   const { status, data } = await privateApi('list');
   if (revision !== privateRevision) return;
   if (status === 200) setPrivate(data.tools, selected < 0, { unlocked: data.unlocked ?? true, music: Boolean(data.music) });
   else if (status === 401) { remember(false); setStatsUnlocked(false); }
-  else if (remembered()) {
+  else {
     const session = await privateApi('session');
     if (revision === privateRevision) setStatsUnlocked(session.status === 200 && session.data.unlocked === true);
   }

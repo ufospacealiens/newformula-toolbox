@@ -1,0 +1,135 @@
+const $ = (id) => document.getElementById(id);
+const button = $('stats-toggle');
+const panel = $('private-stats');
+const content = $('stats-content');
+const summary = $('stats-summary');
+const age = $('stats-age');
+const unavailable = '暫時讀不到';
+const countFormat = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 0 });
+const smallFormat = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 2 });
+const updateFormat = new Intl.DateTimeFormat('zh-TW', { timeZone: 'Australia/Sydney', dateStyle: 'short', timeStyle: 'short' });
+let pending;
+let updatedAt;
+let ageTimer;
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+function format(value, unit, showUnit = true) {
+  if (value == null) return unavailable;
+  const decimal = unit?.startsWith('GB');
+  const amount = decimal && value > 0 && value < 0.01 ? '<0.01' : (decimal ? smallFormat : countFormat).format(value);
+  return unit && showUnit ? `${amount} ${unit}` : amount;
+}
+
+function barRow(label, used, limit, caption, palette) {
+  const row = el('li', 'stats-row');
+  const line = el('div', 'stats-line');
+  line.append(el('span', 'stats-label', label), el('span', 'stats-value', caption));
+  const track = el('div', 'stats-track');
+  track.setAttribute('aria-hidden', 'true');
+  if (used != null) {
+    const progress = el('progress', `stats-progress ${palette}`);
+    progress.max = limit;
+    progress.value = used;
+    track.append(progress);
+  }
+  row.append(line, track);
+  return row;
+}
+
+function quotaRow({ label, used, limit, unit }) {
+  const palette = used >= limit * 0.95 ? 'red' : used >= limit * 0.8 ? 'yellow' : 'green';
+  return barRow(label, used, limit, `${format(used, unit, false)} / ${format(limit, unit)}`, palette);
+}
+
+function showSummary(message, level = '') {
+  summary.dataset.level = level;
+  summary.textContent = message;
+}
+
+function updateAge() {
+  if (!updatedAt) { age.textContent = ''; return; }
+  const minutes = Math.max(0, Math.floor((Date.now() - updatedAt) / 60000));
+  age.textContent = minutes ? `${minutes} 分鐘前更新` : '剛剛更新';
+}
+
+function render(data) {
+  const { level, red, yellow, incomplete } = data.summary;
+  const warnings = [red.length ? `需注意：${red.join('、')}` : '', yellow.length ? `接近上限：${yellow.join('、')}` : '', incomplete ? '部分數據暫時讀不到' : ''].filter(Boolean);
+  showSummary(warnings.join('。') || '一切正常，免費額度都還很夠', level);
+
+  const cards = [
+    ['今天流量', data.traffic, '次瀏覽'], ['R2 容量', data.r2Bytes == null ? null : data.r2Bytes / 1e9, 'GB'],
+    ['今天錯誤次數', data.errors, '次'],
+  ];
+  $('stats-cards').replaceChildren(...cards.map(([label, value, unit]) => {
+    const card = el('div', 'stats-card');
+    const metric = el('dd', value == null ? 'stats-unavailable' : '', format(value, unit, false));
+    if (value != null) metric.append(el('span', 'stats-unit', ` ${unit}`));
+    card.append(el('dt', '', label), metric);
+    return card;
+  }));
+  $('stats-quotas').replaceChildren(...data.quotas.map(quotaRow));
+  $('stats-reset').textContent = `每天雪梨時間上午 ${data.resetHour} 點歸零（UTC 00:00，僅每日項目）。`;
+  const most = Math.max(1, ...data.sites.map((site) => site.views ?? 0));
+  $('stats-sites').replaceChildren(...data.sites.map(({ label, views }) => barRow(label, views, most, format(views, '次'), 'blue')));
+  $('stats-actions').replaceChildren(quotaRow({ ...data.github.quota, label: '本月自動檢查用量', unit: '分鐘' }));
+  $('stats-projects').replaceChildren(...data.github.projects.map(({ label, updated, check }) => {
+    const state = { passed: '✓ 檢查通過', failed: '⚠ 檢查沒過', none: '⚠ 無檢查紀錄', other: '⚠ 檢查未完成或略過', unavailable: `⚠ ${unavailable}` };
+    const row = el('li', 'stats-project');
+    row.append(el('span', 'stats-label', label), el('span', check === 'passed' ? 'stats-pass' : 'stats-warn', state[check]),
+      el('small', 'stats-note', updated ? `${updateFormat.format(new Date(updated))} 更新（雪梨）` : `最後更新 ${unavailable}`));
+    return row;
+  }));
+  content.hidden = false;
+  updatedAt = data.updatedAt;
+  updateAge();
+  ageTimer = setInterval(updateAge, 30000);
+}
+
+function setOpen(open) {
+  button.setAttribute('aria-expanded', String(open));
+  button.querySelector('span').textContent = open ? '∧' : '∨';
+  panel.hidden = !open;
+}
+
+function clear() {
+  pending?.abort();
+  pending = undefined;
+  clearInterval(ageTimer);
+  updatedAt = undefined;
+  updateAge();
+  showSummary('');
+  content.hidden = true;
+  for (const id of ['stats-cards', 'stats-quotas', 'stats-reset', 'stats-sites', 'stats-actions', 'stats-projects']) $(id).replaceChildren();
+}
+
+export function setStatsUnlocked(unlocked) {
+  if (!button) return;
+  button.hidden = !unlocked;
+  if (!unlocked) { setOpen(false); clear(); }
+}
+
+button?.addEventListener('click', async () => {
+  if (button.hidden) return;
+  if (!panel.hidden) { setOpen(false); clear(); return; }
+  setOpen(true);
+  showSummary('正在讀取數據…');
+  const request = new AbortController();
+  pending = request;
+  try {
+    const response = await fetch('/api/private/stats', { cache: 'no-store', signal: request.signal });
+    if (pending !== request) return;
+    if (response.status === 401) { setStatsUnlocked(false); return; }
+    if (!response.ok) throw new Error();
+    const data = await response.json();
+    if (pending === request) render(data);
+  } catch {
+    if (pending === request) showSummary(`數據${unavailable}，請收起後再打開。`, 'red');
+  }
+});

@@ -1,5 +1,6 @@
 import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=769f3080';
 import { ALL, HEAVY } from './font-chars.js?v=1f08fa4d';
+import { setStatsUnlocked } from './private-stats.js?v=9f240153';
 import { initAccount, accountMode, passUrl } from './account.js?v=e717cbea';
 import { initMusic, setMusicUnlocked, setMusicActive } from './music.js?v=6fce46f3';
 
@@ -347,6 +348,7 @@ function loadMissingFonts() {
 // 私人下載：輸入密碼後，私人軟體接在公開工具後面。是否解鎖由伺服器的 Cookie 決定，這裡只記「上次有解鎖」，免得每個人都多問一次
 const FLAG = 'nf-private', dialog = $('unlock');
 let returnToMusic = false;
+let privateRevision = 0;
 function remembered() { try { return localStorage.getItem(FLAG) === '1'; } catch { return false; } }
 function remember(on) { try { if (on) localStorage.setItem(FLAG, '1'); else localStorage.removeItem(FLAG); } catch { /* 無痕模式 */ } }
 async function privateApi(path, body) {
@@ -418,10 +420,12 @@ $('mode-bar')?.addEventListener('keydown', (e) => {
 });
 
 function setPrivate(list, fromLink, { unlocked = false, music = false } = {}) {
+  privateRevision++;
   const ids = new Set(pub.map((t) => t.id));
   const keep = selected >= 0 ? tools[selected]?.id : location.hash.slice(1);
   priv = (Array.isArray(list) ? list : []).filter((t) => t && t.id && t.name && !ids.has(t.id)).map((t) => ({ ...t, type: t.type === '網頁' ? '網頁' : '下載', private: true }));
   privateUnlocked = Boolean(unlocked || priv.length > 0 || music);
+  setStatsUnlocked(privateUnlocked);
   musicUnlocked = Boolean(music);
   $('lock').classList.toggle('open', privateUnlocked);
   $('lock').querySelector('use').setAttribute('href', privateUnlocked ? '#k-unlock' : '#k-lock');
@@ -452,9 +456,20 @@ function setPrivate(list, fromLink, { unlocked = false, music = false } = {}) {
   loadMissingFonts();
 }
 async function loadPrivate() {
+  const revision = privateRevision;
+  if (!remembered()) {
+    const session = await privateApi('session');
+    if (revision !== privateRevision || session.status !== 200 || session.data.unlocked !== true) return;
+    setStatsUnlocked(true);
+  }
   const { status, data } = await privateApi('list');
+  if (revision !== privateRevision) return;
   if (status === 200) setPrivate(data.tools, selected < 0, { unlocked: data.unlocked ?? true, music: Boolean(data.music) });
-  else if (status === 401) remember(false);
+  else if (status === 401) { remember(false); setStatsUnlocked(false); }
+  else if (remembered()) {
+    const session = await privateApi('session');
+    if (revision === privateRevision) setStatsUnlocked(session.status === 200 && session.data.unlocked === true);
+  }
 }
 const ERRORS = { 0: '連不上網站，請檢查網路後再試', 401: '密碼不對，請再試一次', 429: '打錯太多次了，請 10 分鐘後再試', 503: '私人下載還沒設定好' };
 function showDialog() {
@@ -586,7 +601,7 @@ async function start() {
     document.fonts?.load?.('500 16px "NF Mono"');
     document.body.classList.add('sheet-warm');
   }, 600);
-  if (remembered()) loadPrivate();
+  loadPrivate();
 }
 window.addEventListener('hashchange', () => {
   const h = location.hash.slice(1);

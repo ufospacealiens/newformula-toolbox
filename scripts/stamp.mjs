@@ -26,7 +26,7 @@ html = stamp(html, 'account.js', acctVer);
 const engineVer = ver(load('music-engine.js'));
 music = stamp(music, 'music-engine.js', engineVer);
 html = stamp(html, 'music-engine.js', engineVer);
-for (const f of ['tools-core.js', 'font-chars.js']) { const v = ver(load(f)); app = stamp(app, f, v); html = stamp(html, f, v); }
+for (const f of ['tools-core.js', 'font-chars.js', 'private-stats.js']) { const v = ver(load(f)); app = stamp(app, f, v); html = stamp(html, f, v); }
 const musicVer = ver(music);
 app = stamp(app, 'music.js', musicVer);
 html = stamp(html, 'music.js', musicVer);

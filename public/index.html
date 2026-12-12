@@ -12,7 +12,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="site.webmanifest">
-<link rel="stylesheet" href="styles.css?v=a5fe5e13">
+<link rel="stylesheet" href="styles.css?v=a05e2033">
 <link rel="stylesheet" href="level-frame.css?v=ebedc2e3">
 <link rel="stylesheet" href="shop-button.css?v=0d86f94b">
 <link rel="stylesheet" href="shop-closed.css?v=d3a74218">
@@ -22,7 +22,7 @@
 <link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-500.0ae487e5.woff2">
 <link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-900.f284e921.woff2">
 <!--/FONTS-->
-<link rel="modulepreload" href="app.js?v=b6efaec6">
+<link rel="modulepreload" href="app.js?v=0ec2d15c">
 <link rel="modulepreload" href="tools-core.js?v=769f3080">
 <link rel="modulepreload" href="font-chars.js?v=1f08fa4d">
 <link rel="modulepreload" href="levels.js?v=db0fb1ab">
@@ -244,9 +244,33 @@
   </div>
 </dialog>
 <p class="game-toast" id="game-toast" role="status"></p>
-<footer class="foot"><a class="author" href="https://www.youtube.com/@%E6%96%B0%E9%85%8D%E6%96%B9" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="4" width="22" height="16" rx="4.500" fill="#C93A10"/><path d="M10 8.500v7l6-3.500z" fill="#fff"/></svg><span>作者：<b>新配方</b></span><span class="sr">，開啟 YouTube 頻道</span></a><button class="lock" id="lock" type="button" aria-haspopup="dialog" title="私人下載"><svg aria-hidden="true"><use href="#k-lock"/></svg><span class="sr">私人下載</span></button><span class="grille" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span></footer>
+<footer class="foot"><a class="author" href="https://www.youtube.com/@%E6%96%B0%E9%85%8D%E6%96%B9" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="4" width="22" height="16" rx="4.500" fill="#C93A10"/><path d="M10 8.500v7l6-3.500z" fill="#fff"/></svg><span>作者：<b>新配方</b></span><span class="sr">，開啟 YouTube 頻道</span></a><button class="stats-toggle" id="stats-toggle" type="button" aria-controls="private-stats" aria-expanded="false" hidden>數據 <span aria-hidden="true">∨</span></button><button class="lock" id="lock" type="button" aria-haspopup="dialog" title="私人下載"><svg aria-hidden="true"><use href="#k-lock"/></svg><span class="sr">私人下載</span></button><span class="grille" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span></footer>
+<section class="stats-panel" id="private-stats" aria-labelledby="stats-heading" hidden>
+  <header class="stats-head"><h2 id="stats-heading">數據</h2><span id="stats-age"></span></header>
+  <p class="stats-summary" id="stats-summary" role="status"></p>
+  <div id="stats-content" hidden>
+    <dl class="stats-cards" id="stats-cards"></dl>
+    <section class="stats-section" aria-labelledby="stats-quota-heading">
+      <h3 id="stats-quota-heading">Cloudflare 免費額度</h3>
+      <ul class="stats-list" id="stats-quotas"></ul>
+      <p class="stats-note" id="stats-reset"></p>
+      <p class="stats-note">Cloudflare 分析數字可能延遲。遊戲房間的呼叫包含 WebSocket 訊息，帳單另有換算。</p>
+    </section>
+    <section class="stats-section" aria-labelledby="stats-sites-heading">
+      <h3 id="stats-sites-heading">各網站今天被開的次數</h3>
+      <ul class="stats-list" id="stats-sites"></ul>
+      <p class="stats-note">以 Cloudflare 網頁瀏覽統計為準。沒有觀測資料的網站會顯示「暫時讀不到」。</p>
+    </section>
+    <section class="stats-section" aria-labelledby="stats-github-heading">
+      <h3 id="stats-github-heading">GitHub</h3>
+      <ul class="stats-list" id="stats-actions"></ul>
+      <p class="stats-note">GitHub Free 每月提供 US$12，約等於 2,000 分鐘的標準 Linux 自動檢查。實際用量需帳務權限。</p>
+      <ul class="stats-list stats-projects" id="stats-projects"></ul>
+    </section>
+  </div>
+</section>
 <noscript><p class="foot">這個網站需要開啟 JavaScript 才能顯示工具。</p></noscript>
 <!--/PAGE-->
-<script type="module" src="app.js?v=b6efaec6"></script>
+<script type="module" src="app.js?v=0ec2d15c"></script>
 </body>
 </html>

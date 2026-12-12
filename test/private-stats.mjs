@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict';
+import { issueAuthCookie } from '../lib/private-auth.js';
+import { makeStatsLoader, quotaLevel } from '../lib/private-stats.js';
+import { makeStatsHandler } from '../functions/api/private/stats.js';
+import { onRequestGet as session } from '../functions/api/private/session.js';
+
+export const statsTestEnv = { PRIVATE_PASSWORD: 'browser-fixture-only', CF_ACCOUNT_ID: 'fixture-account', CF_ANALYTICS_TOKEN: 'fixture-cf', GITHUB_STATS_TOKEN: 'fixture-gh' };
+const grouped = (values) => [{ sum: values }];
+const bucket = (storageClass, sample, payloadSize) => ({ dimensions: { bucketName: 'fixture-bucket', storageClass, ...sample }, max: { payloadSize, metadataSize: 0 } });
+
+export function statsFixture({ unavailable = [], errors = 0, failed = false, workerRequests = 81234 } = {}) {
+  return async (url, options) => {
+    if (url.startsWith('https://api.cloudflare.com/')) {
+      const { query } = JSON.parse(options.body);
+      const sizes = { max: { databaseSizeBytes: 250000000, storedBytes: 125000000 } };
+      const plots = {
+        workers: grouped({ requests: workerRequests, errors }), pages: grouped({ requests: 123, errors: 0 }),
+        views: [['newformula.pages.dev', 645], ['werewolf', 329], ['texas-holdem', 257], ['liar-dice', 186], ['chinese-chess', 104]]
+          .map(([host, count]) => ({ dimensions: { requestHost: host.includes('.') ? host : `${host}.gametime-library-f5948618.workers.dev` }, count })),
+        r2Now: [bucket('Standard', { datetimeHour: '2026-12-02T00:00:00Z' }, 4.2e9), bucket('Standard', { datetimeHour: '2026-12-01T23:00:00Z' }, 9e9)],
+        r2Daily: [bucket('Standard', { date: '2026-12-01' }, 3.8e9), bucket('Standard', { date: '2026-12-02' }, 4.2e9)],
+        r2Ops: [['PutObject', 'Standard', 1582], ['GetObject', 'Standard', 167400], ['DeleteObject', 'Standard', 10], ['PutObject', 'InfrequentAccess', 12]]
+          .map(([actionType, storageClass, requests]) => ({ dimensions: { actionType, storageClass }, sum: { requests } })),
+        d1: grouped({ rowsRead: 190000, rowsWritten: 2150 }),
+        d1Storage: [{ dimensions: { databaseId: 'fixture-db', datetimeHour: '2026-12-02T00:00:00Z' }, ...sizes }],
+        objects: grouped({ requests: 12300 }), objectUsage: grouped({ duration: 244, rowsRead: 19600, rowsWritten: 3200 }),
+        objectStorage: [{ dimensions: { namespaceId: 'fixture-namespace', datetimeHour: '2026-12-02T00:00:00Z' }, ...sizes }],
+      };
+      const requested = Object.fromEntries(Object.entries(plots).filter(([key]) => query.includes(`${key}:`) && !unavailable.includes(key)));
+      return Response.json({ data: { viewer: { accounts: [requested] } } });
+    }
+    const gh = new URL(url);
+    if (gh.hostname !== 'api.github.com') throw new Error('Unexpected fixture host');
+    if (unavailable.includes('github')) return Response.json({ privateRawField: 'fixture-raw' }, { status: 403 });
+    if (gh.pathname.includes('/actions/runs')) return Response.json({ workflow_runs: [{ conclusion: failed && gh.pathname.includes('/werewolf/') ? 'failure' : 'success', id: 'fixture-run' }] });
+    return Response.json({ pushed_at: '2026-12-01T09:15:00Z', default_branch: 'main', node_id: 'fixture-repo' });
+  };
+}
+
+export async function runPrivateStatsTests() {
+  const start = Date.parse('2026-12-02T00:02:00Z');
+  let now = start, calls = 0;
+  const upstream = statsFixture();
+  const load = makeStatsLoader({ clock: () => now, fetcher: (...args) => { calls++; return upstream(...args); } });
+  const handler = makeStatsHandler(load);
+  const call = (cookie) => handler({ request: new Request('https://example.test/api/private/stats', { headers: { Cookie: cookie ?? '' } }), env: statsTestEnv });
+  const cookie = (await issueAuthCookie(statsTestEnv, 'private')).split(';')[0];
+  const guest = await call();
+  assert.equal(guest.status, 401);
+  assert.equal(guest.headers.get('Cache-Control'), 'private, no-store');
+  assert.equal(calls, 0);
+  assert.equal((await call(`${cookie}a`)).status, 401);
+  assert.equal(calls, 0);
+  const restored = await session({ request: new Request('https://example.test/api/private/session', { headers: { Cookie: cookie } }), env: statsTestEnv });
+  assert.deepEqual(await restored.json(), { unlocked: true });
+
+  const own = await call(cookie);
+  assert.equal(own.status, 200);
+  assert.equal(own.headers.get('Cache-Control'), 'private, no-store');
+  assert.equal(own.headers.get('Vary'), 'Cookie');
+  const body = await own.text();
+  assert.doesNotMatch(body, /fixture-(?:cf|gh|account|bucket|db|namespace|raw|repo|run)/);
+  const info = JSON.parse(body);
+  assert.equal(info.traffic, 1521);
+  assert.equal(info.r2Bytes, 4.2e9);
+  assert.equal(info.errors, 0);
+  assert.equal(info.quotas[0].used, 81357);
+  assert.equal(info.quotas[1].used, 8 / 30);
+  assert.equal(info.quotas[2].used, 1582);
+  assert.equal(info.quotas[3].used, 167400);
+  assert.equal(info.quotas[6].used, 0.25);
+  assert.equal(info.resetHour, 11);
+  assert.equal(info.github.quota.used, null);
+  assert.equal(info.github.projects[0].check, 'passed');
+  assert.equal(info.summary.level, 'yellow');
+  const firstCalls = calls;
+  now += 299999;
+  assert.equal(await (await call(cookie)).text(), body);
+  assert.equal((await call()).status, 401);
+  assert.equal(calls, firstCalls);
+  now += 1;
+  assert.equal((await (await call(cookie)).json()).updatedAt, now);
+  assert.equal(calls, 2 * firstCalls);
+
+  const partial = await makeStatsLoader({ clock: () => start, fetcher: statsFixture({ unavailable: ['pages', 'r2Ops', 'views'], errors: 1, failed: true }) })(statsTestEnv);
+  assert.equal(partial.traffic, null);
+  assert.equal(partial.errors, null);
+  assert.equal(partial.summary.level, 'red');
+  assert.equal(partial.quotas[0].used, null);
+  assert.equal(partial.quotas[2].used, null);
+  assert.equal(partial.quotas[4].used, 190000);
+  assert.equal(partial.github.projects[1].check, 'failed');
+
+  const restricted = await makeStatsLoader({ clock: () => start, fetcher: async (url, options) => {
+    if (options.body?.includes('views:')) return Response.json({ errors: [{ message: 'forbidden fixture-raw' }] });
+    return upstream(url, options);
+  } })(statsTestEnv);
+  assert.equal(restricted.quotas[0].used, 81357);
+  assert.equal(restricted.traffic, null);
+
+  let rollover = Date.parse('2026-07-31T23:59:00Z');
+  const missing = makeStatsLoader({ clock: () => rollover, fetcher: () => assert.fail('No credentials: no network call') });
+  const winter = await missing({});
+  assert.equal(winter.resetHour, 10);
+  assert.equal(winter.quotas[0].used, null);
+  assert.equal(winter.summary.incomplete, true);
+  rollover += 60001;
+  assert.equal((await missing({})).updatedAt, rollover);
+  assert.deepEqual([quotaLevel(79, 100), quotaLevel(80, 100), quotaLevel(95, 100)], ['green', 'yellow', 'red']);
+  console.log('PASS 私人數據授權、快取、缺資料降級、免費額度與雪梨歸零時間');
+}

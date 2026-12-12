@@ -8,6 +8,7 @@ import { sha } from './lib/private-auth.js';
 import { handleMusic, parseFilenameMeta, diffMusicLibrary, clearMusicCaches } from './lib/music-server.js';
 import { analyzeAudioPCM, computeBeatmatchPlan, buildSmartShuffleOrder } from './public/music-engine.js';
 import { runLevelAvatarTests } from './test/level-avatar.mjs';
+import { runPrivateStatsTests } from './test/private-stats.mjs';
 
 const text = fs.readFileSync(new URL('./public/tools.txt', import.meta.url), 'utf8');
 const tools = parseTools(text);
@@ -723,6 +724,7 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
 
 // ---------- 等級與大頭貼（門檻、上限、並發、突變、頭貼覆蓋與安全性） ----------
 await runLevelAvatarTests();
+await runPrivateStatsTests();
 
 globalThis.fetch = realFetch;
 // 原有的下載檔發布工作只安裝 Node.js。所有本機測試仍須完整執行瀏覽器回歸。
@@ -741,5 +743,6 @@ if (runBrowserTests) {
   await testMusicBrowser();
   const { default: testLevelAvatarBrowser } = await import('./test/level-avatar-browser.cjs');
   await testLevelAvatarBrowser();
+  await import('./test/private-stats-browser.mjs');
 }
 console.log('PASS 私人下載、清單解析、手動編輯錯誤、線上更新清單、GitHub 發布、版本比較、來源故障、遊戲帳號、第三格私人音樂區');

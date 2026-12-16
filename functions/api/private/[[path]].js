@@ -109,7 +109,7 @@ export async function onRequest({ request, env, params }) {
     // 公開清單上的檔案誰都能下載；私人清單上的要先解鎖；兩份清單都沒有的一律不給
     const publicList = await publicTools(request, env);
     const publicMatch = publicList.find((t) => t.file === key || t.extraFile === key);
-    const legacyMatch = !publicMatch && publicList.find((t) => t.file && t.legacyFile === key);
+    const legacyMatch = !publicMatch && publicList.find((t) => t.file && t.legacyFiles.includes(key));
     if (legacyMatch) {
       return new Response(null, { status: 302, headers: { Location: fileUrl(legacyMatch.file), 'Cache-Control': 'no-store' } });
     }

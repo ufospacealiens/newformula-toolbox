@@ -3,7 +3,7 @@ const FIELDS = {
   '代號': 'id', '名稱': 'name', '說明': 'desc', '類型': 'type', '系統': 'platform', '人數': 'players', '顏色': 'color',
   '圖示': 'icon', '版本': 'version', '大小': 'size', '更新日期': 'date', '網址': 'url',
   '版本來源': 'source', '下載區': 'release', '檔案': 'file', '主下載': 'goLabel', '附加檔案': 'extraFile', '附加網址': 'extraUrl', '附加下載': 'extraLabel', '附加類型': 'extraType', '附加圖示': 'extraIcon',
-  '下載檔名': 'downloadName', '舊檔案': 'legacyFile',
+  '下載檔名': 'downloadName', '舊檔案': 'legacyFiles',
 };
 export const COLORS = {
   '橘紅': '#C93A10', '藍': '#2F5D8C', '黃': '#F2B632', '綠': '#7E9A4C',
@@ -25,7 +25,9 @@ export function parseTools(text) {
     // 忘了空行時，遇到下一個「代號」也視為新的一段。
     if (key === 'id' && current && current.id) push();
     current = current || {};
-    current[key] = m[2].trim();
+    const value = m[2].trim();
+    if (key === 'legacyFiles') (current.legacyFiles ??= []).push(value);
+    else current[key] = value;
   }
   push();
   const seen = new Set();
@@ -45,7 +47,7 @@ export function parseTools(text) {
     icon: /^\w[\w.-]*(\/\w[\w.-]*)*$/.test(t.icon || '') && !t.icon.includes('..') ? t.icon : '',
     // 私人下載的檔名，例如 App.exe（也可以放資料夾：app/App.exe）
     file: /^\w[\w.-]*(\/\w[\w.-]*)*$/.test(t.file || '') && !t.file.includes('..') ? t.file : '',
-    legacyFile: /^\w[\w.-]*(\/\w[\w.-]*)*$/.test(t.legacyFile || '') && !t.legacyFile.includes('..') ? t.legacyFile : '',
+    legacyFiles: (t.legacyFiles || []).filter((key) => /^\w[\w.-]*(\/\w[\w.-]*)*$/.test(key) && !key.includes('..')),
     downloadName: /^[^<>:"/\\|?*\u0000-\u001f]{1,150}\.[a-z0-9]{1,12}$/i.test(t.downloadName || '') ? t.downloadName : '',
     goLabel: t.goLabel || '',
     extraFile: /^\w[\w.-]*(\/\w[\w.-]*)*$/.test(t.extraFile || '') && !t.extraFile.includes('..') ? t.extraFile : '',

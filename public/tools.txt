@@ -67,3 +67,15 @@
 主下載：下載二代進階版（v2.5.11）
 附加網址：https://github.com/ufospacealiens/newformula-toolbox/releases/download/typeless-1.0.1/TypelessQuotaDismiss-v1.0.1.exe
 附加下載：下載一代原版（v1.0.1）
+
+代號：gofile
+名稱：IDM / XDM 遊戲專用網盤下載器
+說明：支援 GoFile、MediaFire、Transfer.it、1fichier 四個網盤。
+類型：下載
+系統：PC（Windows 電腦）
+顏色：黃
+圖示：gofile.webp
+版本：1.2.2
+大小：72195974
+更新日期：2026-12-16
+檔案：GoFile-IDM-XDM.exe

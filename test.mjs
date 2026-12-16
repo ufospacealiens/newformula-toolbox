@@ -12,7 +12,7 @@ import { runPrivateStatsTests } from './test/private-stats.mjs';
 
 const text = fs.readFileSync(new URL('./public/tools.txt', import.meta.url), 'utf8');
 const tools = parseTools(text);
-assert.deepEqual(tools.map((t) => t.id), ['game-time', 'stock', 'm3u8', 'typeless']);
+assert.deepEqual(tools.map((t) => t.id), ['game-time', 'stock', 'm3u8', 'typeless', 'gofile']);
 // 私人軟體不能出現在公開的地方。名單不寫在這裡（這個檔案是公開的），測試時從 Cloudflare R2 私人空間的 tools.txt 讀；
 // 軟體改成公開時，把它那段從私人 tools.txt 搬到公開的 tools.txt，這裡就自動放行。
 // 讀不到（GitHub 自動更新、沒登入 Cloudflare、沒網路）只提醒、不擋。

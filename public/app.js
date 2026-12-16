@@ -1,4 +1,4 @@
-import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=769f3080';
+import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=871ffbaf';
 import { ALL, HEAVY } from './font-chars.js?v=1f08fa4d';
 import { setStatsUnlocked } from './private-stats.js?v=6ac7e895';
 import { initAccount, accountMode, passUrl } from './account.js?v=e717cbea';

@@ -137,9 +137,14 @@ assert.equal((await post('login', { password: '１２３４' }, { 'CF-Connecting
 assert.equal((await post('login', { password: ' 1234 ' }, { 'CF-Connecting-IP': '8.8.8.8' }, { ...env, PRIVATE_PASSWORD: '1234' })).status, 200);
 assert.equal((await post('login', { password: '1235' }, { 'CF-Connecting-IP': '8.8.8.8' }, { ...env, PRIVATE_PASSWORD: '1234' })).status, 401);
 // 公開時檔案不用搬：寫進公開清單的檔案，不用密碼就能下載；私人的還是要密碼
-const pubEnv = { ...env, ASSETS: { fetch: async () => new Response('代號：b\n名稱：已公開\n檔案：b.exe') } };
+const publishedFileName = 'IDM-XDM 遊戲專用網盤下載器.exe';
+const pubEnv = { ...env, ASSETS: { fetch: async () => new Response(`代號：b\n名稱：已公開\n檔案：b.exe\n舊檔案：old-b.exe\n下載檔名：${publishedFileName}`) } };
 const pubFile = await call('file/b.exe', {}, pubEnv);
 assert.deepEqual([pubFile.status, await pubFile.text()], [200, 'B']);
+assert.equal(pubFile.headers.get('Content-Disposition'), `attachment; filename="b.exe"; filename*=UTF-8''${encodeURIComponent(publishedFileName)}`);
+const oldPublicUrl = await call('file/old-b.exe', {}, pubEnv);
+assert.deepEqual([oldPublicUrl.status, oldPublicUrl.headers.get('Location')], [302, '/api/private/file/b.exe']);
+assert.equal((await call('file/old-b.exe', {}, env)).status, 401);
 assert.equal((await call('file/tool/a.exe', {}, pubEnv)).status, 401);
 assert.equal((await call('file/other.exe', {}, pubEnv)).status, 401);
 const liveFile = await (await onRequestGet({ request: new Request('https://site.test/api/live'), env: pubEnv })).json();

@@ -42,13 +42,13 @@ async function readList(env) {
   }));
 }
 
-function sendFile(obj, key, method, isPublic) {
+function sendFile(obj, key, method, isPublic, downloadName) {
   const name = key.split('/').pop();
   return new Response(method === 'HEAD' ? null : obj.body, {
     headers: {
       'Content-Type': 'application/octet-stream',
       'Content-Length': String(obj.size),
-      'Content-Disposition': `attachment; filename="${name.replace(/[^\w.-]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`,
+      'Content-Disposition': `attachment; filename="${name.replace(/[^\w.-]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(downloadName || name).replace(/'/g, '%27')}`,
       'Cache-Control': isPublic ? 'public, max-age=3600' : 'private, no-store',
       'X-Content-Type-Options': 'nosniff',
     },
@@ -107,14 +107,20 @@ export async function onRequest({ request, env, params }) {
     if (!env.PRIVATE) return json({ error: 'not-found' }, 404);
     const hasKey = (list) => list.some((t) => t.file === key || t.extraFile === key);
     // 公開清單上的檔案誰都能下載；私人清單上的要先解鎖；兩份清單都沒有的一律不給
-    const isPublic = hasKey(await publicTools(request, env));
+    const publicList = await publicTools(request, env);
+    const publicMatch = publicList.find((t) => t.file === key || t.extraFile === key);
+    const legacyMatch = !publicMatch && publicList.find((t) => t.file && t.legacyFile === key);
+    if (legacyMatch) {
+      return new Response(null, { status: 302, headers: { Location: fileUrl(legacyMatch.file), 'Cache-Control': 'no-store' } });
+    }
+    const isPublic = Boolean(publicMatch);
     if (!isPublic) {
       const auth = await readAuth(request, env);
       if (!auth.privateAccess) return json({ error: 'locked' }, 401);
       if (!hasKey(await privateTools(env))) return json({ error: 'not-found' }, 404);
     }
     const obj = method === 'HEAD' ? await env.PRIVATE.head(key) : await env.PRIVATE.get(key);
-    return obj ? sendFile(obj, key, method, isPublic) : json({ error: 'not-found' }, 404);
+    return obj ? sendFile(obj, key, method, isPublic, publicMatch?.file === key ? publicMatch.downloadName : '') : json({ error: 'not-found' }, 404);
   }
 
   const auth = await readAuth(request, env);

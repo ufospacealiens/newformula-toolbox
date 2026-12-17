@@ -223,14 +223,14 @@ function select(i, byUser) {
 function deselect() {
   if (selected < 0) return;
   select(-1, false);
-  setHash(mode === 'games' ? '#games' : mode === 'music' ? '#music' : location.pathname + location.search);
+  setHash(mode === 'games' ? '#games' : mode === 'music' ? '#music' : location.pathname + location.search, true);
 }
 let hashTimer = 0;
-function setHash(url) {
+function setHash(url, immediate = false) {
   // 手機等動畫結束再改網址，滑動比較順
   clearTimeout(hashTimer);
   const run = () => { try { history.replaceState(null, '', url); } catch { /* 預覽環境不支援時略過 */ } };
-  if (phone.matches) hashTimer = setTimeout(run, 400); else run();
+  if (phone.matches && !immediate) hashTimer = setTimeout(run, 400); else run();
 }
 
 // 手機的說明牌：先把內容準備好（sheet-ready），下一格再滑出（sheet-open），動畫才不會卡

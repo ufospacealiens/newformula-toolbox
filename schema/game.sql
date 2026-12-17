@@ -34,6 +34,48 @@ CREATE TABLE IF NOT EXISTS coin_log (
 );
 CREATE INDEX IF NOT EXISTS coin_log_player ON coin_log(player_id, at);
 
+-- 跨遊戲救濟金使用的桌上籌碼與底注。主帳本仍由各遊戲維護。
+CREATE TABLE IF NOT EXISTS poker_holdings (
+  holding_id TEXT PRIMARY KEY,
+  player_id TEXT NOT NULL,
+  amount INTEGER NOT NULL,
+  in_hand INTEGER NOT NULL DEFAULT 0,
+  closed INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS poker_holdings_player ON poker_holdings (player_id);
+
+CREATE TABLE IF NOT EXISTS liar_dice_holds (
+  round_id TEXT NOT NULL,
+  player_id TEXT NOT NULL,
+  amount INTEGER NOT NULL,
+  PRIMARY KEY (round_id, player_id)
+);
+CREATE INDEX IF NOT EXISTS liar_dice_holds_player ON liar_dice_holds (player_id);
+CREATE TABLE IF NOT EXISTS liar_dice_closures (
+  round_id TEXT PRIMARY KEY,
+  winner_id TEXT,
+  loser_id TEXT
+);
+
+CREATE TABLE IF NOT EXISTS chess_ledger (
+  match_id TEXT NOT NULL,
+  player_id TEXT NOT NULL,
+  action_type TEXT NOT NULL,
+  delta INTEGER NOT NULL,
+  at INTEGER NOT NULL,
+  PRIMARY KEY (match_id, player_id, action_type)
+);
+CREATE INDEX IF NOT EXISTS chess_ledger_player ON chess_ledger (player_id, action_type);
+CREATE TABLE IF NOT EXISTS werewolf_ledger (
+  match_id TEXT NOT NULL,
+  player_id TEXT NOT NULL,
+  action_type TEXT NOT NULL,
+  delta INTEGER NOT NULL,
+  at INTEGER NOT NULL,
+  PRIMARY KEY (match_id, player_id, action_type)
+);
+CREATE INDEX IF NOT EXISTS werewolf_ledger_player ON werewolf_ledger (player_id, action_type);
+
 -- 通行證：官網登入後點進遊戲，帶過去一次就作廢（1 分鐘內有效）
 CREATE TABLE IF NOT EXISTS tickets (
   token_hash TEXT PRIMARY KEY,

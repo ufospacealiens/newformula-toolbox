@@ -1,0 +1,395 @@
+// 官網遊戲區商店（6-1 買東西／6-2 我的收藏穿戴／6-3 改名卡流程／6-6 救濟金終身一次／375 手機排版）嚴格 CSP 真實瀏覽器測試
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const { createServer } = require('node:http');
+const { DatabaseSync } = require('node:sqlite');
+const { pathToFileURL } = require('node:url');
+const { chromium } = require('playwright-core');
+
+const TOOLBOX_ROOT = path.join(__dirname, '..');
+const SITE = path.join(TOOLBOX_ROOT, 'public');
+const SCHEMA_GAME = fs.readFileSync(path.join(TOOLBOX_ROOT, 'schema', 'game.sql'), 'utf8');
+const ORIGINAL_CSP = fs.readFileSync(path.join(SITE, '_headers'), 'utf8')
+  .split(/\r?\n/)
+  .find((line) => line.trimStart().toLowerCase().startsWith('content-security-policy:'))
+  .split(': ')
+  .slice(1)
+  .join(': ');
+
+const CONTENT_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.txt': 'text/plain; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.woff2': 'font/woff2',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.mp3': 'audio/mpeg',
+};
+
+function createMockD1() {
+  const sql = new DatabaseSync(':memory:');
+  sql.exec(SCHEMA_GAME);
+  let txChain = Promise.resolve();
+  const stmt = (q, args = []) => ({
+    q,
+    args,
+    bind: (...a) => stmt(q, a),
+    first: async () => sql.prepare(q).get(...args) ?? null,
+    all: async () => ({ results: sql.prepare(q).all(...args) }),
+    run: async () => ({ meta: { changes: sql.prepare(q).run(...args).changes } }),
+  });
+  return {
+    sql,
+    prepare: (q) => stmt(q),
+    batch: (list) => {
+      const exec = txChain.then(async () => {
+        await Promise.resolve();
+        sql.exec('BEGIN');
+        try {
+          const out = [];
+          for (const s of list) {
+            const statement = sql.prepare(s.q);
+            if (/\bRETURNING\b/i.test(s.q)) out.push({ results: statement.all(...s.args) });
+            else out.push({ meta: { changes: statement.run(...s.args).changes } });
+          }
+          sql.exec('COMMIT');
+          return out;
+        } catch (err) {
+          try { sql.exec('ROLLBACK'); } catch { /* ignore */ }
+          throw err;
+        }
+      });
+      txChain = exec.catch(() => {});
+      return exec;
+    },
+  };
+}
+
+async function testShopBrowser() {
+  const gameServer = await import(pathToFileURL(path.join(TOOLBOX_ROOT, 'lib', 'game-server.js')).href);
+  const db = createMockD1();
+  let clockNow = Date.now();
+  const today = () => gameServer.twDay(clockNow);
+
+  const playerId = 'g:browser-shop-user';
+  db.sql.prepare(
+    'INSERT INTO players (id, name, coins, gift_pos, gift_count, gift_day, created_at) VALUES (?, ?, ?, 2, 2, ?, ?)'
+  ).run(playerId, '小配方測試', 2000, today(), clockNow);
+  db.sql.prepare(
+    'INSERT INTO player_levels (player_id, points, daily_day, daily_points, avatar_slug, avatar_v, updated_at) VALUES (?, 3240, ?, 85, ?, 0, ?)'
+  ).run(playerId, today(), 'a1b2c3d4e5f60708', clockNow);
+
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+  db.sql.prepare('INSERT INTO sessions (token_hash, player_id, expires_at) VALUES (?, ?, ?)').run(
+    tokenHash,
+    playerId,
+    clockNow + 60 * 86400e3,
+  );
+
+  let failNextBuyNetwork = false;
+
+  const server = createServer(async (req, res) => {
+    try {
+      const u = new URL(req.url, `http://${req.headers.host}`);
+      if (u.pathname === '/api/live') {
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }).end('{}');
+        return;
+      }
+      if (u.pathname.startsWith('/api/game/')) {
+        const subPath = u.pathname.slice('/api/game/'.length);
+        if (subPath === 'shop/buy' && failNextBuyNetwork) {
+          failNextBuyNetwork = false;
+          res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify({ error: 'temp-outage' }));
+          return;
+        }
+        const chunks = [];
+        for await (const c of req) chunks.push(c);
+        const bodyBuf = Buffer.concat(chunks);
+        const webReq = new Request(u.toString(), {
+          method: req.method,
+          headers: req.headers,
+          body: req.method === 'GET' || req.method === 'HEAD' ? undefined : bodyBuf,
+        });
+        const webRes = await gameServer.handleGame(
+          webReq,
+          { GAME_DB: db, GOOGLE_CLIENT_ID: 'test-client-id' },
+          subPath,
+          clockNow,
+        );
+        const outHeaders = { 'Content-Security-Policy': ORIGINAL_CSP };
+        webRes.headers.forEach((v, k) => { outHeaders[k] = v; });
+        const setCookies = webRes.headers.getSetCookie?.() || [];
+        if (setCookies.length) {
+          // 本機 http 測試去除 Secure 以便瀏覽器傳遞 Cookie
+          outHeaders['Set-Cookie'] = setCookies.map((c) => c.replace(/;\s*Secure/gi, ''));
+        }
+        const buf = Buffer.from(await webRes.arrayBuffer());
+        res.writeHead(webRes.status, outHeaders).end(buf);
+        return;
+      }
+
+      const name = u.pathname.slice(1) || 'index.html';
+      const type = CONTENT_TYPES[path.extname(name)];
+      const file = path.resolve(SITE, name);
+      if (!type || !file.startsWith(SITE + path.sep) || !fs.existsSync(file)) {
+        res.writeHead(404).end();
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': type, 'Content-Security-Policy': ORIGINAL_CSP });
+      fs.createReadStream(file).pipe(res);
+    } catch (err) {
+      res.writeHead(500).end(String(err));
+    }
+  });
+
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const port = server.address().port;
+  const origin = `http://127.0.0.1:${port}`;
+  const browser = await chromium.launch({ channel: 'chrome' })
+    .catch(() => chromium.launch({ channel: 'msedge' }))
+    .catch(() => chromium.launch());
+
+  try {
+    const cspErrors = [];
+    const pageErrors = [];
+
+    // ==================== 1. 未登入：點商店顯示「登入後才能逛商店」，舊整修中視窗不存在 ====================
+    const guestCtx = await browser.newContext({ viewport: { width: 1280, height: 820 }, reducedMotion: 'reduce' });
+    const guestPage = await guestCtx.newPage();
+    guestPage.on('pageerror', (e) => pageErrors.push(e.message));
+    guestPage.on('console', (m) => {
+      if (m.type() === 'error' || /Content Security Policy/i.test(m.text())) cspErrors.push(m.text());
+    });
+    await guestPage.goto(`${origin}/#games`);
+    await guestPage.locator('#p-shop-guest').waitFor({ state: 'visible' });
+    assert.equal(await guestPage.locator('#nf-shop-closed-dlg').count(), 0, '舊整修中視窗已移除');
+    await guestPage.locator('#p-shop-guest').click();
+    await guestPage.locator('#nf-shop-dlg[open]').waitFor({ state: 'visible' });
+    assert.equal(await guestPage.locator('#nf-shop-sign').textContent(), '商店');
+    assert.equal(await guestPage.locator('#nf-shop-guest p').textContent(), '登入後才能逛商店');
+    await guestPage.locator('#nf-shop-login-link').waitFor({ state: 'visible' });
+    await guestPage.locator('#nf-shop-x').click();
+    await guestPage.waitForFunction(() => !document.getElementById('nf-shop-dlg')?.open);
+    await guestCtx.close();
+
+    // ==================== 2. 已登入：試戴、取消購買、錢不夠、斷線重試冪等、購買與我的收藏穿戴 ====================
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+    await ctx.addCookies([{ name: 'nf_game', value: rawToken, domain: '127.0.0.1', path: '/', httpOnly: true }]);
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(12000);
+    page.on('pageerror', (e) => pageErrors.push(e.message));
+    page.on('console', (m) => {
+      const txt = m.text();
+      if (/status of (402|503)\b/.test(txt)) return; // 測試故意觸發的金幣不足(402)與斷線重試(503)
+      if (m.type() === 'error' || /Content Security Policy/i.test(txt)) cspErrors.push(txt);
+    });
+
+    await page.goto(`${origin}/#games`);
+    await page.locator('#p-shop').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#wallet-num').textContent(), '2,000');
+    assert.equal(await page.locator('#p-av-lv').textContent(), 'LV.6 老司機');
+
+    await page.locator('#p-shop').click();
+    await page.locator('#nf-shop-dlg[open]').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#nf-shop-sign').textContent(), '商店');
+
+    // 四個分頁名稱與順序
+    const tabTexts = await page.locator('#nf-shop-tabs [data-shop-tab]').allTextContents();
+    assert.deepEqual(tabTexts, ['名牌底色', '登場動畫', '稱號', '改名卡']);
+
+    // 試戴名牌、登場動畫、稱號：只更新展示台，不扣錢，也不影響商店外的真實名牌
+    await page.locator('[data-preview-item="np_flame"]').click();
+    await page.waitForFunction(() => document.getElementById('nf-shop-me-np')?.classList.contains('nf-np--np_flame'));
+    assert.equal(await page.evaluate(() => document.getElementById('p-av-name')?.classList.contains('nf-np--np_flame')), false, '試戴不影響實際穿戴');
+    await page.locator('[data-shop-tab="entrance"]').click();
+    await page.locator('[data-preview-item="ent_coinrain"]').click();
+    await page.locator('[data-shop-tab="title"]').click();
+    await page.locator('[data-preview-item="title_win_again"]').click();
+    assert.match(await page.locator('#nf-shop-me-tt').textContent(), /不好意思又贏了/);
+    assert.equal(await page.locator('#nf-shop-coins').textContent(), '2,000', '試戴不扣錢');
+
+    // 按購買 → 確認視窗按「取消」：什麼都不發生、不扣錢
+    await page.locator('[data-buy-item="title_win_again"]').click();
+    await page.locator('#nf-shop-confirm:not([hidden])').waitFor({ state: 'visible' });
+    await page.locator('#nf-shop-c-no').click();
+    await page.waitForFunction(() => document.getElementById('nf-shop-confirm')?.hidden === true);
+    assert.equal(await page.locator('#nf-shop-coins').textContent(), '2,000');
+
+    // 錢不夠（目前 2,000 買 3,000 稱號）：顯示「金幣不夠」、不扣錢、留在商店
+    await page.locator('[data-buy-item="title_win_again"]').click();
+    await page.locator('#nf-shop-c-yes').click();
+    await page.waitForFunction(() => (document.getElementById('nf-shop-toast')?.textContent || '').includes('金幣不夠'));
+    assert.equal(await page.locator('#nf-shop-coins').textContent(), '2,000');
+
+    // 我的收藏空分類：顯示空狀態與「去商店看看」按鈕，點了可正常切回商店
+    await page.locator('#nf-shop-bag-btn').click();
+    assert.equal(await page.locator('[data-bag-goto]').count(), 3);
+    await page.locator('[data-bag-goto="nameplate"]').click();
+    await page.locator('[data-buy-item="np_gold"]').waitFor({ state: 'visible' });
+
+    // 儲值測試金幣到 30,000，測試網路暫時斷掉後按「再試一次」（同一個 orderId 絕不扣兩次！）
+    db.sql.prepare('UPDATE players SET coins = 30000 WHERE id = ?').run(playerId);
+    await page.locator('#nf-shop-x').click();
+    await page.waitForFunction(() => !document.getElementById('nf-shop-dlg')?.open);
+    await page.locator('#p-shop').click();
+    await page.locator('#nf-shop-dlg[open]').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#nf-shop-coins').textContent(), '30,000');
+
+    failNextBuyNetwork = true;
+    await page.locator('[data-buy-item="np_gold"]').click();
+    await page.locator('#nf-shop-c-yes').click();
+    await page.waitForFunction(() => document.getElementById('nf-shop-c-yes')?.textContent === '再試一次');
+    await page.locator('#nf-shop-c-yes').click();
+    await page.waitForFunction(() => document.getElementById('nf-shop-coins')?.textContent === '27,000');
+
+    // 再買動態名牌（賭桌名牌 6,000）、登場動畫（金幣雨 7,000）、7 字稱號（不好意思又贏了 3,000）
+    await page.locator('[data-buy-item="np_casino"]').click();
+    await page.locator('#nf-shop-c-yes').click();
+    await page.waitForFunction(() => document.getElementById('nf-shop-coins')?.textContent === '21,000');
+
+    await page.locator('[data-shop-tab="entrance"]').click();
+    await page.locator('[data-buy-item="ent_coinrain"]').click();
+    await page.locator('#nf-shop-c-yes').click();
+    await page.waitForFunction(() => document.getElementById('nf-shop-coins')?.textContent === '14,000');
+
+    await page.locator('[data-shop-tab="title"]').click();
+    await page.locator('[data-buy-item="title_win_again"]').click();
+    await page.locator('#nf-shop-c-yes').click();
+    await page.waitForFunction(() => document.getElementById('nf-shop-coins')?.textContent === '11,000');
+
+    // 進入「我的收藏」穿戴：先戴純金名牌 -> 換賭桌名牌（同類自動替換），戴金幣雨，戴 7 字稱號
+    await page.locator('#nf-shop-bag-btn').click();
+    await page.locator('[data-equip-item="np_gold"]').click();
+    await page.waitForFunction(() => document.getElementById('p-av-name')?.classList.contains('nf-np--np_gold'));
+    await page.locator('[data-equip-item="np_casino"]').click();
+    await page.waitForFunction(() => (
+      document.getElementById('p-av-name')?.classList.contains('nf-np--np_casino') &&
+      !document.getElementById('p-av-name')?.classList.contains('nf-np--np_gold')
+    ));
+    await page.locator('[data-equip-item="ent_coinrain"]').click();
+    await page.waitForFunction(() => document.querySelector('[data-equip-item="ent_coinrain"] .is-equipped'));
+    await page.locator('[data-equip-item="title_win_again"]').click();
+    await page.waitForFunction(() => document.getElementById('p-av-lv')?.textContent === 'LV.6 不好意思又贏了');
+    assert.equal(await page.locator('#nf-shop-coins').textContent(), '11,000', '穿戴切換免費不扣金幣');
+
+    // 重新整理頁面：戴的名牌與稱號依然保留，且取代等級稱號
+    await page.reload();
+    await page.locator('#p-avatar').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#p-av-lv').textContent(), 'LV.6 不好意思又贏了');
+    assert.equal(await page.evaluate(() => document.getElementById('p-av-name')?.classList.contains('nf-np--np_casino')), true);
+
+    // 打開帳號視窗驗證：帳號視窗也顯示「不好意思又贏了」與賭桌名牌
+    await page.locator('#p-avatar').click();
+    await page.locator('#acct-dlg[open]').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#acct-lv-name').textContent(), 'LV.6 不好意思又贏了');
+    assert.equal(await page.evaluate(() => document.getElementById('acct-name')?.classList.contains('nf-np--np_casino')), true);
+
+    // ==================== 3. 流程 6-3：改名 UI（第一次免費 -> 立即第二次無卡跳商店買卡 -> 用卡改名成 12 字最長名） ====================
+    await page.locator('#rename-open').click();
+    await page.locator('#rename-box:not([hidden])').waitFor({ state: 'visible' });
+    assert.match(await page.locator('#rename-msg').textContent(), /第一次改名免費/);
+
+    // 輸入跟現在一樣的名字：提示錯誤且不消耗免費次數
+    await page.locator('#rename-inp').fill('小配方測試');
+    await page.locator('#rename-btn').click();
+    assert.match(await page.locator('#rename-msg').textContent(), /新名稱跟現在一樣/);
+
+    // 第一次免費改名
+    await page.locator('#rename-inp').fill('免費改名成功');
+    await page.locator('#rename-btn').click();
+    await page.waitForFunction(() => document.getElementById('acct-name')?.textContent === '免費改名成功');
+    assert.equal(await page.locator('#wallet-num').textContent(), '11,000');
+
+    // 立刻再按改名（沒有 7 天限制！）：因沒有改名卡，顯示去商店按鈕 -> 點擊直接帶到商店「改名卡」分頁
+    await page.locator('#rename-open').click();
+    await page.locator('#rename-go-shop:not([hidden])').waitFor({ state: 'visible' });
+    await page.locator('#rename-go-shop').click();
+    await page.locator('#nf-shop-dlg[open]').waitFor({ state: 'visible' });
+    await page.locator('[data-buy-item="rename_card"]').waitFor({ state: 'visible' });
+
+    // 買 1 張改名卡（扣 5,000 -> 剩 6,000）後關閉商店，回到帳號視窗改名成 12 字最長名字
+    await page.locator('[data-buy-item="rename_card"]').click();
+    await page.locator('#nf-shop-c-yes').click();
+    await page.waitForFunction(() => document.getElementById('nf-shop-coins')?.textContent === '6,000');
+    await page.locator('#nf-shop-x').click();
+    await page.waitForFunction(() => !document.getElementById('nf-shop-dlg')?.open);
+
+    await page.locator('#rename-inp').waitFor({ state: 'visible' });
+    assert.match(await page.locator('#rename-msg').textContent(), /剩 1 張/);
+    const max12Name = '一二三四五六七八九十一二';
+    await page.locator('#rename-inp').fill(max12Name);
+    await page.locator('#rename-btn').click();
+    await page.waitForFunction((expected) => document.getElementById('acct-name')?.textContent === expected, max12Name);
+
+    // ==================== 4. 375 寬手機檢查：7 字稱號＋12 字最長名＋動態名牌沒被切掉、沒水平溢出 ====================
+    await page.setViewportSize({ width: 375, height: 667 });
+    const layout375 = await page.evaluate(() => {
+      const badge = document.querySelector('#acct-title-row .nf-title-badge');
+      const br = badge.getBoundingClientRect();
+      const docOverflow = document.documentElement.scrollWidth > window.innerWidth;
+      return {
+        badgeText: badge.textContent,
+        badgeFitsScreen: br.left >= 0 && br.right <= window.innerWidth && br.width > 50,
+        badgeNotClipped: badge.scrollWidth <= badge.clientWidth + 1,
+        docOverflow,
+      };
+    });
+    assert.equal(layout375.badgeText, '不好意思又贏了');
+    assert.equal(layout375.badgeFitsScreen, true, '375 手機上 7 字稱號完整在畫面內');
+    assert.equal(layout375.badgeNotClipped, true, '375 手機上 7 字稱號未發生裁切');
+    assert.equal(layout375.docOverflow, false, '375 手機無水平捲軸溢出');
+
+    // 拿下稱號：恢復原本等級稱號「LV.6 老司機」
+    await page.locator('#acct-open-bag').click();
+    await page.locator('#nf-shop-dlg[open]').waitFor({ state: 'visible' });
+    await page.locator('[data-equip-item="title_win_again"]').click();
+    await page.waitForFunction(() => document.getElementById('p-av-lv')?.textContent === 'LV.6 老司機');
+    assert.equal(await page.locator('#acct-lv-name').textContent(), 'LV.6 老司機');
+    await page.locator('#nf-shop-x').click();
+    await page.waitForFunction(() => !document.getElementById('nf-shop-dlg')?.open);
+    await page.locator('#acct-x').click();
+    await page.waitForFunction(() => !document.getElementById('acct-dlg')?.open);
+
+    // ==================== 5. 流程 6-6：救濟金 UI（< 100 自動降落補到 500，領一次後隔天破產也永不再出現） ====================
+    db.sql.prepare('UPDATE players SET coins = 40 WHERE id = ?').run(playerId);
+    await page.reload();
+    await page.locator('#stage[open]').waitFor({ state: 'visible' });
+    await page.waitForFunction(() => !document.getElementById('stage-btn')?.hidden);
+    await page.locator('#stage-btn').click(); // 打開補給箱
+    await page.waitForFunction(() => document.getElementById('stage-btn')?.textContent === '收下' && !document.getElementById('stage-btn')?.hidden);
+    await page.locator('#stage-btn').click(); // 收下關閉
+    await page.waitForFunction(() => !document.getElementById('stage')?.open);
+    await page.waitForFunction(() => document.getElementById('wallet-num')?.textContent === '500');
+
+    // 隔天再度破產剩 15 金幣，重新整理也絕不再跳出救濟金
+    clockNow += 3 * 86400_000;
+    db.sql.prepare('UPDATE players SET coins = 15, gift_day = ? WHERE id = ?').run(today(), playerId);
+    await page.reload();
+    await page.locator('#p-shop').waitFor({ state: 'visible' });
+    await page.waitForTimeout(250);
+    assert.equal(await page.evaluate(() => Boolean(document.getElementById('stage')?.open)), false, '領過一次後永不再出現救濟金');
+    assert.equal(await page.locator('#wallet-num').textContent(), '15');
+
+    assert.deepEqual(pageErrors, [], `瀏覽器不可有未捕捉錯誤：${pageErrors.join('; ')}`);
+    assert.deepEqual(cspErrors, [], `嚴格 CSP 下不可有 console / CSP 錯誤：${cspErrors.join('; ')}`);
+    await ctx.close();
+  } finally {
+    await browser.close();
+    server.close();
+  }
+  console.log('PASS 官網商店購買／試戴／我的收藏穿戴／改名卡新規則／救濟金終身一次／375 手機排版嚴格 CSP 瀏覽器測試');
+}
+
+module.exports = testShopBrowser;
+if (require.main === module) {
+  testShopBrowser().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

@@ -1,0 +1,155 @@
+// 商店與互動道具／登場動畫獨立音效系統（官網與四款遊戲共用正本）
+// 規則：
+// 1. 與各遊戲原本的音效開關完全獨立：玩家把遊戲音效關掉，商店音效照樣會響。
+// 2. 瀏覽器規定玩家先在畫面上互動過一次才能出聲；在那之前的音效直接略過、不報錯。
+// 3. 狼人殺有人在講話時，呼叫 setShopAudioDuck(true) 自動降為一半音量（0.5），講完恢復（1.0）。
+
+const BASE_GAIN = 0.72;
+const DUCK_RATIO = 0.5;
+const DUCK_RELEASE_MS = 350;
+
+let ctx = null;
+let masterGain = null;
+let duckGain = null;
+let gestureUnlocked = false;
+let isDucked = false;
+let restoreTimer = 0;
+let playCount = 0;
+let lastPlayedName = '';
+
+const bufferCache = new Map(); // name -> Promise<AudioBuffer | null>
+
+function ensureCtx() {
+  if (!gestureUnlocked || typeof window === 'undefined') return null;
+  if (!ctx) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    try {
+      ctx = new Ctx();
+      masterGain = ctx.createGain();
+      masterGain.gain.value = BASE_GAIN;
+      duckGain = ctx.createGain();
+      duckGain.gain.value = isDucked ? DUCK_RATIO : 1.0;
+      masterGain.connect(duckGain);
+      duckGain.connect(ctx.destination);
+      // iOS Safari 1-sample 靜音緩衝解鎖
+      const b = ctx.createBuffer(1, 1, 22050);
+      const s = ctx.createBufferSource();
+      s.buffer = b;
+      s.connect(ctx.destination);
+      s.start(0);
+    } catch {
+      ctx = null;
+      return null;
+    }
+  }
+  if (ctx.state === 'suspended') {
+    ctx.resume().catch(() => {});
+  }
+  return ctx;
+}
+
+export function unlockShopAudio() {
+  gestureUnlocked = true;
+  ensureCtx();
+}
+
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  const onFirstGesture = () => {
+    gestureUnlocked = true;
+    ensureCtx();
+  };
+  for (const ev of ['pointerdown', 'touchstart', 'touchend', 'click', 'keydown']) {
+    window.addEventListener(ev, onFirstGesture, { capture: true, passive: true });
+  }
+}
+
+async function loadSfxBuffer(name) {
+  const ac = ensureCtx();
+  if (!ac) return null;
+  if (bufferCache.has(name)) return bufferCache.get(name);
+  const job = (async () => {
+    try {
+      const res = await fetch(`/shop-sfx/${encodeURIComponent(name)}.mp3`, { cache: 'force-cache' });
+      if (!res.ok) return null;
+      const arr = await res.arrayBuffer();
+      return await ac.decodeAudioData(arr.slice(0));
+    } catch {
+      bufferCache.delete(name);
+      return null;
+    }
+  })();
+  bufferCache.set(name, job);
+  return job;
+}
+
+/**
+ * 播放商店音效（例如 'ent-carpet'、'prop-tomato'、'shop-buy'）。
+ * 若玩家尚未與頁面互動，安靜略過不報錯。
+ */
+export async function playShopSfx(name) {
+  if (!name || !gestureUnlocked) return false;
+  if (typeof document !== 'undefined' && document.hidden) return false;
+  const ac = ensureCtx();
+  if (!ac || !masterGain) return false;
+  const buf = await loadSfxBuffer(name);
+  if (!buf) return false;
+  try {
+    if (ac.state === 'suspended') await ac.resume().catch(() => {});
+    const src = ac.createBufferSource();
+    src.buffer = buf;
+    src.connect(masterGain);
+    src.start(0);
+    playCount += 1;
+    lastPlayedName = name;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 狼人殺語音自動壓低音量：speaking = true 時降為 0.5（約一半），speaking = false 後延遲 350ms 平滑恢復 1.0。
+ */
+export function setShopAudioDuck(speaking) {
+  const want = Boolean(speaking);
+  if (want) {
+    if (restoreTimer) {
+      clearTimeout(restoreTimer);
+      restoreTimer = 0;
+    }
+    if (!isDucked) {
+      isDucked = true;
+      applyDuckGain(DUCK_RATIO);
+    }
+    return;
+  }
+  if (!isDucked || restoreTimer) return;
+  restoreTimer = setTimeout(() => {
+    restoreTimer = 0;
+    isDucked = false;
+    applyDuckGain(1.0);
+  }, DUCK_RELEASE_MS);
+}
+
+function applyDuckGain(target) {
+  if (!ctx || !duckGain) return;
+  try {
+    const now = ctx.currentTime;
+    duckGain.gain.cancelScheduledValues(now);
+    duckGain.gain.setTargetAtTime(target, now, 0.04);
+  } catch {
+    duckGain.gain.value = target;
+  }
+}
+
+export function getShopAudioDebugState() {
+  return {
+    unlocked: gestureUnlocked,
+    ducked: isDucked,
+    currentDuckRatio: isDucked ? DUCK_RATIO : 1.0,
+    playCount,
+    lastPlayedName,
+    ctxState: ctx?.state || 'none',
+  };
+}

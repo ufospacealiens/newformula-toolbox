@@ -19,6 +19,7 @@ const contentTypes = {
   '.woff2': 'font/woff2',
   '.png': 'image/png',
   '.webp': 'image/webp',
+  '.mp3': 'audio/mpeg',
 };
 
 function injectExifGpsIntoJpeg(jpegBytes, gpsText) {
@@ -116,41 +117,37 @@ async function testLevelAvatarBrowser() {
 
     const openShop = async () => {
       await page.locator('#p-shop').click();
-      await page.locator('#nf-shop-closed-dlg[open]').waitFor({ state: 'visible' });
-      assert.equal(await page.locator('#nf-closed-t').textContent(), '整修中');
-      assert.equal(await page.locator('#nf-shop-closed-dlg .nf-closed-room p').textContent(), '商店正在裝潢，很快開門');
+      await page.locator('#nf-shop-dlg[open]').waitFor({ state: 'visible' });
+      assert.equal(await page.locator('#nf-shop-sign').textContent(), '商店');
+      assert.equal(await page.locator('#nf-shop-coins').textContent(), '2,450');
     };
     const assertShopClosed = async () => {
-      await page.waitForFunction(() => !document.getElementById('nf-shop-closed-dlg')?.open);
+      await page.waitForFunction(() => !document.getElementById('nf-shop-dlg')?.open);
     };
 
-    // 關法 1：按「知道了」
+    // 關法 1：按「✕」
     await openShop();
-    await page.locator('#nf-shop-closed-dlg .nf-closed-ok').click();
+    await page.locator('#nf-shop-x').click();
     await assertShopClosed();
 
-    // 關法 2：按「✕」
+    // 關法 2：按視窗外面背景（dialog backdrop 點在左上角視窗外座標）
     await openShop();
-    await page.locator('#nf-shop-closed-dlg .nf-closed-x').click();
+    await page.mouse.click(5, 5);
     await assertShopClosed();
 
-    // 關法 3：按視窗外面背景（dialog backdrop 點在左上角視窗外座標）
-    await openShop();
-    await page.mouse.click(10, 10);
-    await assertShopClosed();
-
-    // 關法 4a：按 Esc 鍵
+    // 關法 3：按 Esc 鍵
     await openShop();
     await page.keyboard.press('Escape');
     await assertShopClosed();
 
-    // 關法 4b：按瀏覽器返回鍵
+    // 關法 4：按瀏覽器返回鍵
     await openShop();
     await page.goBack();
     await assertShopClosed();
 
-    // 確認金幣沒變
-    assert.equal(await page.locator('#wallet-num').textContent(), '2,450', '點商店整修中不會扣金幣');
+    // 確認原本「整修中」視窗已拿掉且點逛商店不扣金幣
+    assert.equal(await page.locator('#nf-shop-closed-dlg').count(), 0);
+    assert.equal(await page.locator('#wallet-num').textContent(), '2,450', '逛商店不會自動扣金幣');
 
     // 2. 上傳帶有拍照地點 (EXIF GPS) 的真實 JPEG -> 裁切 -> 驗證上傳結果無 EXIF/GPS 且為 256x256 <= 60KB
     await page.locator('#p-avatar').click();
@@ -253,13 +250,15 @@ async function testLevelAvatarBrowser() {
       openAfterDismiss: false,
     });
 
-    // 5. 沒登入時官網也看得到商店按鈕（在登入按鈕旁邊）
+    // 5. 沒登入時官網點商店，顯示「登入後才能逛商店」與登入按鈕
     isLogged = false;
     await page.reload();
     await page.locator('#p-shop-guest').waitFor({ state: 'visible' });
     assert.equal(await page.locator('#p-shop-guest').textContent(), '商店');
     await page.locator('#p-shop-guest').click();
-    await page.locator('#nf-shop-closed-dlg[open]').waitFor({ state: 'visible' });
+    await page.locator('#nf-shop-dlg[open]').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#nf-shop-guest p').textContent(), '登入後才能逛商店');
+    await page.locator('#nf-shop-login-link').waitFor({ state: 'visible' });
     await page.keyboard.press('Escape');
     await assertShopClosed();
 

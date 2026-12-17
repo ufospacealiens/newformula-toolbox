@@ -9,6 +9,7 @@ import { handleMusic, parseFilenameMeta, diffMusicLibrary, clearMusicCaches } fr
 import { analyzeAudioPCM, computeBeatmatchPlan, buildSmartShuffleOrder } from './public/music-engine.js';
 import { runLevelAvatarTests } from './test/level-avatar.mjs';
 import { runPrivateStatsTests } from './test/private-stats.mjs';
+import { runShopTests } from './test/shop.mjs';
 
 const text = fs.readFileSync(new URL('./public/tools.txt', import.meta.url), 'utf8');
 const tools = parseTools(text);
@@ -241,44 +242,61 @@ for (const want of GIFTS.slice(2)) { day(); me = await (await gpost('gift', { co
 assert.deepEqual([me.coins, me.gift.pos, me.gift.count, me.gift.claimed], [1250 + 200 + 250 + 300 + 400 + 1000, 0, 7, true]);
 day();
 assert.equal((await (await gpost('gift', { cookie: who })).json()).amount, 100); // 新的一輪
-// 4. 救濟金：金幣夠的時候拿不到；不到 100 才有，補到 500，一天一次
+// 4. 救濟金：金幣夠的時候拿不到；不到 100 才有，補到 500，每個帳號一生只能領一次
 assert.equal((await gpost('relief', { cookie: who })).status, 409);
 const lose = (n) => { const p = sql.prepare("UPDATE players SET coins = coins - ? WHERE id = 'g:1234567890' RETURNING coins").get(n); sql.prepare("INSERT INTO coin_log (player_id, delta, balance, reason, at) VALUES ('g:1234567890', ?, ?, 'test-lose', 0)").run(-n, p.coins); };
 lose(me.coins - 30 + 100);
 me = await (await g('me', { cookie: who })).json();
-assert.deepEqual([me.coins, me.relief.available], [30, true]);
+assert.deepEqual([me.coins, me.relief.available, me.relief.used], [30, true, false]);
 const twice = await Promise.all([gpost('relief', { cookie: who }), gpost('relief', { cookie: who })]);
 assert.deepEqual(twice.map((r) => r.status).sort(), [200, 409]);
 me = await (await g('me', { cookie: who })).json();
-assert.deepEqual([me.coins, me.relief.available, me.relief.usedToday], [500, false, true]);
+assert.deepEqual([me.coins, me.relief.available, me.relief.used], [500, false, true]);
 lose(500);
-assert.equal((await gpost('relief', { cookie: who })).status, 409); // 今天領過了
+assert.equal((await gpost('relief', { cookie: who })).status, 409); // 已領過一次，永遠不再出現
 day();
-me = await (await gpost('relief', { cookie: who })).json();
-assert.deepEqual([me.amount, me.coins], [500, 500]);
+assert.equal((await gpost('relief', { cookie: who })).status, 409); // 隔天、以後也永遠不能再領
+me = await (await g('me', { cookie: who })).json();
+assert.deepEqual([me.coins, me.relief.available, me.relief.used], [0, false, true]);
 // 金幣進出紀錄對得起來
 const sum = sql.prepare("SELECT SUM(delta) s FROM coin_log WHERE player_id = 'g:1234567890'").get().s;
 assert.equal(sum, me.coins);
-// 5b. 修改共用名稱：不可空白、不可同名、每 7 天只能改一次
+// 5b. 修改共用名稱：第一次免費，之後要用改名卡，已拿掉 7 天限制；空白／同名／不合格不扣卡也不算免費次數
 {
   assert.equal((await gpost('rename', { cookie: who, body: { name: '   ' } })).status, 400);
+  assert.equal((await gpost('rename', { cookie: who, body: { name: '<壞名字>' } })).status, 400);
+  assert.equal((await gpost('rename', { cookie: who, body: { name: '一二三四五六七八九十一二三' } })).status, 400);
   assert.equal((await gpost('rename', { cookie: who, body: { name: me.name } })).status, 400);
+  // 失敗後免費次數仍在
+  const beforeRename = await (await g('me', { cookie: who })).json();
+  assert.equal(beforeRename.rename.freeAvailable, true);
   const r1 = await gpost('rename', { cookie: who, body: { name: '新配方賭神' } });
   assert.equal(r1.status, 200);
   const d1 = await r1.json();
   assert.equal(d1.name, '新配方賭神');
+  assert.equal(d1.usedFree, true);
+  assert.equal(d1.rename.freeAvailable, false);
   assert.equal(d1.rename.canChange, false);
-  // 立即再改 → 409 冷卻中
-  assert.equal((await gpost('rename', { cookie: who, body: { name: '又想改名' } })).status, 409);
-  // 過 6 天半仍不能改
-  clock += 6.5 * 86400e3;
-  assert.equal((await gpost('rename', { cookie: who, body: { name: '快滿七天' } })).status, 409);
-  // 滿 7 天後可再改
-  clock += 0.6 * 86400e3;
-  const r2 = await gpost('rename', { cookie: who, body: { name: '七天後新名' } });
+  // 沒有改名卡不能再改（即使過了 8 天也一樣要改名卡）
+  assert.equal((await gpost('rename', { cookie: who, body: { name: '又想改名' } })).status, 402);
+  clock += 8 * 86400e3;
+  assert.equal((await gpost('rename', { cookie: who, body: { name: '八天後沒卡' } })).status, 402);
+  // 補給金幣買一張改名卡後，立刻可以改（無 7 天限制），改完扣一張卡
+  sql.prepare("UPDATE players SET coins = coins + 6000 WHERE id = 'g:1234567890'").run();
+  sql.prepare("INSERT INTO coin_log (player_id, delta, balance, reason, at) VALUES ('g:1234567890', 6000, 6000, 'test-topup', 0)").run();
+  const buyCard = await gpost('shop/buy', { cookie: who, body: { itemId: 'rename_card', orderId: 'ord-rename-1' } });
+  assert.equal(buyCard.status, 200);
+  assert.equal((await buyCard.json()).shop.renameCards, 1);
+  // 失敗改名不扣卡
+  assert.equal((await gpost('rename', { cookie: who, body: { name: '新配方賭神' } })).status, 400);
+  assert.equal((await (await g('me', { cookie: who })).json()).shop.renameCards, 1);
+  // 成功改名扣一張卡（不需等 7 天，同一秒就能改）
+  const r2 = await gpost('rename', { cookie: who, body: { name: '改名卡新名' } });
   assert.equal(r2.status, 200);
   const d2 = await r2.json();
-  assert.equal(d2.name, '七天後新名');
+  assert.equal(d2.name, '改名卡新名');
+  assert.equal(d2.usedCard, true);
+  assert.equal(d2.shop.renameCards, 0);
   assert.equal(d2.rename.canChange, false);
 }
 // 6. 帳號只登一次：官網發通行證帶進遊戲；通行證 1 分鐘、只能用一次；登入狀態有回來就延長
@@ -725,6 +743,7 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
 // ---------- 等級與大頭貼（門檻、上限、並發、突變、頭貼覆蓋與安全性） ----------
 await runLevelAvatarTests();
 await runPrivateStatsTests();
+await runShopTests();
 
 globalThis.fetch = realFetch;
 // 原有的下載檔發布工作只安裝 Node.js。所有本機測試仍須完整執行瀏覽器回歸。
@@ -743,6 +762,8 @@ if (runBrowserTests) {
   await testMusicBrowser();
   const { default: testLevelAvatarBrowser } = await import('./test/level-avatar-browser.cjs');
   await testLevelAvatarBrowser();
+  const { default: testShopBrowser } = await import('./test/shop-browser.cjs');
+  await testShopBrowser();
   await import('./test/private-stats-browser.mjs');
 }
 console.log('PASS 私人下載、清單解析、手動編輯錯誤、線上更新清單、GitHub 發布、版本比較、來源故障、遊戲帳號、第三格私人音樂區');

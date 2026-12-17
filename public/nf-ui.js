@@ -1,9 +1,36 @@
-// 官網與四款遊戲共用的等級籌碼框、商店「整修中」視窗、升級慶祝畫面
-// 全程不用任何行內樣式（style="…"），符合官網 CSP 安全設定。
+// 官網與四款遊戲共用的等級籌碼框、共用商店與我的收藏視窗、名牌與稱號樣式、升級慶祝畫面
+// 全程不用任何行內樣式（style="…"），符合官網嚴格 CSP 安全設定。
 import { LEVELS } from './levels.js?v=db0fb1ab';
+import {
+  RENAME_CARD_ID,
+  SHOP_TABS,
+  COLLECTION_TABS,
+  SHOP_ITEMS,
+  SHOP_ITEM_BY_ID,
+  validEquippedId,
+  titleTextOf,
+} from './shop-items.js?v=1a2a0abb';
+import { playShopSfx, unlockShopAudio } from './shop-audio.js?v=2fea98b0';
+import { playStageEntrancePreview, warmShopAssets } from './shop-fx.js?v=3e8245da';
+
+export * from './shop-items.js?v=1a2a0abb';
+export { playShopSfx, unlockShopAudio, setShopAudioDuck, getShopAudioDebugState } from './shop-audio.js?v=2fea98b0';
+export {
+  preloadShopImage,
+  warmShopAssets,
+  enqueueEntranceFx,
+  playStageEntrancePreview,
+  playPropThrowFx,
+  clearAllShopFx,
+  getActiveShopFxCount,
+  openPropMenu,
+  closePropMenu,
+} from './shop-fx.js?v=3e8245da';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const fmt = (n) => Math.max(0, Math.round(Number(n) || 0)).toLocaleString('en-US');
 const GEM_LEVELS = new Set([6, 8, 9, 10]);
+const COIN_IMG = '/shop-img/prop-coin.webp';
 
 /** 依公開代號（或名字）算出固定的 0～7 底色編號，每次開啟一致且不露出帳號編號 */
 export function colorIndexOf(seed) {
@@ -35,6 +62,45 @@ export function clampLv(lv) {
 
 export function levelTitleOf(lv) {
   return LEVELS[clampLv(lv) - 1]?.name || LEVELS[0].name;
+}
+
+// ---------- 名牌底色與稱號共用渲染輔助 ----------
+export function nameplateClassOf(nameplateId, { pill = false } = {}) {
+  const id = validEquippedId('nameplate', nameplateId);
+  if (!id) return '';
+  const item = SHOP_ITEM_BY_ID[id];
+  return ['nf-np', `nf-np--${id}`, item?.dynamic ? 'nf-np--dynamic' : '', pill ? 'nf-np-pill' : '']
+    .filter(Boolean)
+    .join(' ');
+}
+
+export function applyNameplateEl(el, nameplateId, { pill = false } = {}) {
+  if (!el) return;
+  for (const c of [...el.classList]) {
+    if (c === 'nf-np' || c === 'nf-np-pill' || c.startsWith('nf-np--')) {
+      el.classList.remove(c);
+    }
+  }
+  const cls = nameplateClassOf(nameplateId, { pill });
+  if (cls) {
+    for (const c of cls.split(' ')) el.classList.add(c);
+  }
+}
+
+export function displayTitleOf(titleId, lv = 1) {
+  return titleTextOf(titleId) || levelTitleOf(lv);
+}
+
+export function titleBadgeHtml({ title = '', lv = 1, size = 'seat', showFallback = true } = {}) {
+  const bought = titleTextOf(title);
+  if (bought) {
+    const mod = size === 'lg' ? ' nf-title-badge--lg' : size === 'seat' ? ' nf-title-badge--seat' : '';
+    return `<span class="nf-title-badge${mod}">${esc(bought)}</span>`;
+  }
+  if (!showFallback) return '';
+  const lvName = levelTitleOf(lv);
+  if (size === 'lg') return `<span class="nf-shop-lv-default">${esc(lvName)}</span>`;
+  return `<span class="nf-seat-lv-sub">${esc(lvName)}</span>`;
 }
 
 /**
@@ -134,64 +200,610 @@ export function syncChipFrameEl(host, opts = {}) {
   return av;
 }
 
-// ---------- 商店「整修中」視窗 ----------
+// ---------- 共用金幣商店與我的收藏視窗 ----------
+const shopCfg = {
+  loginHref: '',
+  onAccountChange: null,
+};
+
+export function configureShop(opts = {}) {
+  if (typeof opts.loginHref === 'string') shopCfg.loginHref = opts.loginHref;
+  if (typeof opts.onAccountChange === 'function') shopCfg.onAccountChange = opts.onAccountChange;
+}
+
+function resolveLoginHref() {
+  if (shopCfg.loginHref) return shopCfg.loginHref;
+  if (typeof document !== 'undefined') {
+    const a = document.getElementById('p-login') || document.querySelector('.hall-login a');
+    if (a?.getAttribute('href') && a.getAttribute('href') !== '#') return a.getAttribute('href');
+  }
+  return '/api/game/auth/start';
+}
+
+function newOrderId() {
+  const bytes = new Uint8Array(10);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  const hex = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return `ord-${Date.now().toString(36)}-${hex}`;
+}
+
 let shopDlg = null;
 let shopPushedHistory = false;
+let shopToastTimer = 0;
 
-function ensureShopClosedDialog() {
+const shopState = {
+  acct: null,
+  loading: false,
+  mode: 'shop',        // 'shop' | 'collection'
+  tab: 'nameplate',    // 'nameplate' | 'entrance' | 'title' | 'rename'
+  preview: {
+    nameplate: null,   // null 表示跟隨已穿戴
+    title: null,
+    entrance: null,
+  },
+  pendingOrder: null,  // { itemId, orderId }
+  buying: false,
+  equipping: false,
+};
+
+function notifyAccountChanged(acct) {
+  if (!acct) return;
+  shopState.acct = acct;
+  try { shopCfg.onAccountChange?.(acct); } catch { /* ignore */ }
+  if (typeof document !== 'undefined') {
+    document.dispatchEvent(new CustomEvent('nf-shop-account', { detail: acct }));
+  }
+}
+
+function showShopToast(msg) {
+  const el = shopDlg?.querySelector('#nf-shop-toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(shopToastTimer);
+  shopToastTimer = setTimeout(() => {
+    el.hidden = true;
+    el.textContent = '';
+  }, 2400);
+}
+
+const ENT_ICONS = {
+  ent_carpet: '🎬',
+  ent_firework: '🎆',
+  ent_coinrain: '🪙',
+  ent_cardspin: '🃏',
+  ent_thunder: '⚡',
+  ent_wealthgod: '🏮',
+};
+
+function renderItemVisualHtml(item, acct) {
+  const playerName = acct?.name || '玩家';
+  if (item.category === 'nameplate') {
+    const cls = nameplateClassOf(item.id);
+    return `<span class="nf-shop-np-demo ${cls}">${esc(playerName)}</span>`;
+  }
+  if (item.category === 'title') {
+    return `<span class="nf-title-badge">${esc(item.name)}</span>`;
+  }
+  if (item.category === 'entrance') {
+    const av = chipFrameHtml({
+      lv: acct?.level?.lv || 1,
+      name: playerName,
+      avatarSlug: acct?.avatar?.slug || '',
+      avatarV: acct?.avatar?.v || 0,
+      sizeClass: 'nf-s38',
+      small: true,
+    });
+    return `<span class="nf-shop-ent-thumb nf-shop-ent-thumb--${esc(item.id)}">${av}</span>`;
+  }
+  return '<span class="nf-shop-ticket">🏷️ 改名卡</span>';
+}
+
+function ensureShopDialog() {
   if (shopDlg && shopDlg.isConnected) return shopDlg;
   const dlg = document.createElement('dialog');
-  dlg.className = 'nf-closed';
-  dlg.id = 'nf-shop-closed-dlg';
-  dlg.setAttribute('aria-labelledby', 'nf-closed-t');
+  dlg.className = 'nf-shop-dlg';
+  dlg.id = 'nf-shop-dlg';
+  dlg.setAttribute('aria-labelledby', 'nf-shop-sign');
   dlg.innerHTML =
-    '<button class="nf-closed-x" type="button" aria-label="關閉">✕</button>'
-    + '<div class="nf-closed-room"><h2 class="nf-closed-sign" id="nf-closed-t">整修中</h2><p>商店正在裝潢，很快開門</p></div>'
-    + '<button class="nf-closed-ok" type="button">知道了</button>';
+    '<div class="nf-shop-top">'
+    + '<button class="nf-shop-x" id="nf-shop-x" type="button" aria-label="關閉商店">✕</button>'
+    + '<h2 class="nf-shop-sign" id="nf-shop-sign">商店</h2>'
+    + '<span class="nf-shop-lcd" id="nf-shop-lcd" hidden><img src="/shop-img/prop-coin.webp" alt=""><span id="nf-shop-coins">0</span></span>'
+    + '</div>'
+    + '<div class="nf-shop-awn" aria-hidden="true"></div>'
+    + '<div id="nf-shop-guest" class="nf-shop-guest-box" hidden>'
+    + '<p>登入後才能逛商店</p>'
+    + '<a id="nf-shop-login-link" class="nf-shop-login-btn" href="/api/game/auth/start">用 Google 登入</a>'
+    + '</div>'
+    + '<div id="nf-shop-stage" class="nf-shop-stage" hidden>'
+    + '<div class="nf-shop-cone" aria-hidden="true"></div>'
+    + '<div class="nf-shop-podium" aria-hidden="true"></div>'
+    + '<span class="nf-shop-cap" id="nf-shop-cap">試戴看看</span>'
+    + '<button type="button" class="nf-shop-bag-btn" id="nf-shop-bag-btn">我的收藏</button>'
+    + '<div class="nf-shop-me">'
+    + '<span id="nf-shop-av"></span>'
+    + '<div class="nf-shop-me-np" id="nf-shop-me-np">玩家</div>'
+    + '<div class="nf-shop-me-tt" id="nf-shop-me-tt"></div>'
+    + '</div>'
+    + '<div class="nf-shop-stage-fx" id="nf-shop-stage-fx" aria-hidden="true"></div>'
+    + '</div>'
+    + '<div id="nf-shop-tabs" class="nf-shop-tabs" role="tablist" hidden></div>'
+    + '<div id="nf-shop-cab" class="nf-shop-cab" hidden></div>'
+    + '<div id="nf-shop-confirm" class="nf-shop-confirm" hidden>'
+    + '<div class="nf-shop-confirm-box" role="alertdialog" aria-labelledby="nf-shop-c-title">'
+    + '<h3 id="nf-shop-c-title">確認購買</h3>'
+    + '<p class="nf-shop-confirm-item" id="nf-shop-c-item"></p>'
+    + '<div class="nf-shop-confirm-price"><img src="/shop-img/prop-coin.webp" alt=""><span id="nf-shop-c-price">0</span></div>'
+    + '<p class="nf-shop-confirm-note">買的東西永久擁有，買錯不能退喔</p>'
+    + '<div class="nf-shop-confirm-btns">'
+    + '<button type="button" class="nf-shop-c-no" id="nf-shop-c-no">取消</button>'
+    + '<button type="button" class="nf-shop-c-yes" id="nf-shop-c-yes">確認購買</button>'
+    + '</div>'
+    + '</div>'
+    + '</div>'
+    + '<div id="nf-shop-toast" class="nf-shop-toast" role="status" hidden></div>';
+
   document.body.append(dlg);
 
   const closeShop = (fromPopState = false) => {
+    shopState.pendingOrder = null;
+    shopState.buying = false;
+    const fxEl = dlg.querySelector('#nf-shop-stage-fx');
+    if (fxEl) fxEl.replaceChildren();
     if (dlg.open) dlg.close();
-    if (!fromPopState && shopPushedHistory && history.state?.nfModal === 'shop-closed') {
+    if (!fromPopState && shopPushedHistory && history.state?.nfModal === 'shop') {
       shopPushedHistory = false;
-      try { history.back(); } catch { /* 略過 */ }
+      try { history.back(); } catch { /* ignore */ }
     } else if (fromPopState) {
       shopPushedHistory = false;
     }
   };
 
-  dlg.querySelector('.nf-closed-x').addEventListener('click', () => closeShop(false));
-  dlg.querySelector('.nf-closed-ok').addEventListener('click', () => closeShop(false));
+  dlg.querySelector('#nf-shop-x').addEventListener('click', () => closeShop(false));
   dlg.addEventListener('click', (ev) => {
     if (ev.target === dlg) closeShop(false);
   });
-  dlg.addEventListener('cancel', () => {
-    if (shopPushedHistory && history.state?.nfModal === 'shop-closed') {
+  dlg.addEventListener('cancel', (ev) => {
+    const cf = dlg.querySelector('#nf-shop-confirm');
+    if (cf && !cf.hidden) {
+      ev.preventDefault();
+      if (!shopState.buying) {
+        shopState.pendingOrder = null;
+        cf.hidden = true;
+      }
+      return;
+    }
+    if (shopPushedHistory && history.state?.nfModal === 'shop') {
       shopPushedHistory = false;
-      try { history.back(); } catch { /* 略過 */ }
+      try { history.back(); } catch { /* ignore */ }
     }
   });
   window.addEventListener('popstate', () => {
     if (dlg.open) closeShop(true);
   });
 
+  // 切換「我的收藏」／「回商店」
+  dlg.querySelector('#nf-shop-bag-btn').addEventListener('click', () => {
+    shopState.mode = shopState.mode === 'collection' ? 'shop' : 'collection';
+    shopState.preview = { nameplate: null, title: null, entrance: null };
+    renderShopDialog();
+  });
+
+  // 分頁切換
+  dlg.querySelector('#nf-shop-tabs').addEventListener('click', (ev) => {
+    const btn = ev.target instanceof Element ? ev.target.closest('[data-shop-tab]') : null;
+    if (!btn) return;
+    shopState.tab = btn.getAttribute('data-shop-tab') || 'nameplate';
+    shopState.mode = 'shop';
+    renderShopDialog();
+  });
+
+  // 商品區與我的收藏點擊委派
+  dlg.querySelector('#nf-shop-cab').addEventListener('click', (ev) => {
+    const target = ev.target instanceof Element ? ev.target : null;
+    if (!target) return;
+
+    const goBtn = target.closest('[data-bag-goto]');
+    if (goBtn) {
+      shopState.mode = 'shop';
+      shopState.tab = goBtn.getAttribute('data-bag-goto') || 'nameplate';
+      renderShopDialog();
+      return;
+    }
+
+    const equipCard = target.closest('[data-equip-item]');
+    if (equipCard) {
+      const itemId = equipCard.getAttribute('data-equip-item') || '';
+      void toggleEquipItem(itemId);
+      return;
+    }
+
+    const buyBtn = target.closest('[data-buy-item]');
+    if (buyBtn) {
+      ev.stopPropagation();
+      const itemId = buyBtn.getAttribute('data-buy-item') || '';
+      const item = SHOP_ITEM_BY_ID[itemId];
+      if (!item) return;
+      previewItemOnStage(item);
+      openConfirmPurchase(item);
+      return;
+    }
+
+    const card = target.closest('[data-preview-item]');
+    if (card) {
+      const itemId = card.getAttribute('data-preview-item') || '';
+      const item = SHOP_ITEM_BY_ID[itemId];
+      if (item) previewItemOnStage(item);
+    }
+  });
+
+  // 確認購買取消／送出
+  dlg.querySelector('#nf-shop-c-no').addEventListener('click', () => {
+    if (shopState.buying) return;
+    shopState.pendingOrder = null;
+    dlg.querySelector('#nf-shop-confirm').hidden = true;
+  });
+  dlg.querySelector('#nf-shop-confirm').addEventListener('click', (ev) => {
+    if (ev.target === ev.currentTarget && !shopState.buying) {
+      shopState.pendingOrder = null;
+      ev.currentTarget.hidden = true;
+    }
+  });
+  dlg.querySelector('#nf-shop-c-yes').addEventListener('click', () => {
+    void confirmBuyNow();
+  });
+
   shopDlg = dlg;
   return dlg;
 }
 
-export function openShopClosedModal() {
-  const dlg = ensureShopClosedDialog();
-  if (dlg.open) return dlg;
-  try {
-    history.pushState({ ...(history.state || {}), nfModal: 'shop-closed' }, '', location.href);
-    shopPushedHistory = true;
-  } catch {
-    shopPushedHistory = false;
+function previewItemOnStage(item) {
+  if (!item || !shopDlg) return;
+  unlockShopAudio();
+  if (item.category === 'nameplate') {
+    shopState.preview.nameplate = item.id;
+    renderShopStage('試戴看看');
+    highlightPreviewCard(item.id);
+  } else if (item.category === 'title') {
+    shopState.preview.title = item.id;
+    renderShopStage('試戴看看');
+    highlightPreviewCard(item.id);
+  } else if (item.category === 'entrance') {
+    shopState.preview.entrance = item.id;
+    renderShopStage('播放中');
+    highlightPreviewCard(item.id);
+    const fxEl = shopDlg.querySelector('#nf-shop-stage-fx');
+    playStageEntrancePreview(fxEl, item.id).then(() => {
+      if (shopState.preview.entrance === item.id && shopDlg?.open) {
+        const cap = shopDlg.querySelector('#nf-shop-cap');
+        if (cap && cap.textContent === '播放中') cap.textContent = '試戴看看';
+      }
+    });
   }
-  dlg.showModal();
-  dlg.querySelector('.nf-closed-ok')?.focus({ preventScroll: true });
+}
+
+function highlightPreviewCard(itemId) {
+  if (!shopDlg) return;
+  shopDlg.querySelectorAll('.nf-shop-card').forEach((el) => {
+    el.classList.toggle('is-previewing', el.getAttribute('data-preview-item') === itemId);
+  });
+}
+
+function openConfirmPurchase(item) {
+  if (!shopDlg || !shopState.acct?.logged) return;
+  const acct = shopState.acct;
+  const owned = acct.shop?.owned || [];
+  if (!item.stackable && owned.includes(item.id)) {
+    showShopToast('已擁有');
+    return;
+  }
+  shopState.pendingOrder = { itemId: item.id, orderId: newOrderId() };
+  shopState.buying = false;
+  shopDlg.querySelector('#nf-shop-c-item').textContent = item.name;
+  shopDlg.querySelector('#nf-shop-c-price').textContent = fmt(item.price);
+  const yesBtn = shopDlg.querySelector('#nf-shop-c-yes');
+  yesBtn.disabled = false;
+  yesBtn.textContent = '確認購買';
+  shopDlg.querySelector('#nf-shop-confirm').hidden = false;
+  yesBtn.focus({ preventScroll: true });
+}
+
+async function confirmBuyNow() {
+  if (shopState.buying || !shopState.pendingOrder || !shopDlg) return;
+  const { itemId, orderId } = shopState.pendingOrder;
+  const item = SHOP_ITEM_BY_ID[itemId];
+  if (!item) return;
+
+  const yesBtn = shopDlg.querySelector('#nf-shop-c-yes');
+  shopState.buying = true;
+  yesBtn.disabled = true;
+  yesBtn.textContent = '處理中…';
+
+  try {
+    const res = await fetch('/api/game/shop/buy', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ itemId, orderId }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 200 && data.ok) {
+      shopState.pendingOrder = null;
+      shopState.buying = false;
+      shopDlg.querySelector('#nf-shop-confirm').hidden = true;
+      const merged = { ...shopState.acct, ...data, logged: true, ready: true };
+      notifyAccountChanged(merged);
+      void playShopSfx('shop-buy');
+      renderShopDialog();
+      showShopToast(item.stackable ? `已買到 1 張改名卡（共 ${merged.shop?.renameCards || 1} 張）` : `已購買「${item.name}」`);
+      return;
+    }
+    if (data.name) notifyAccountChanged({ ...shopState.acct, ...data, logged: true, ready: true });
+    if (res.status === 402 || data.error === 'insufficient-coins') {
+      shopState.pendingOrder = null;
+      shopState.buying = false;
+      shopDlg.querySelector('#nf-shop-confirm').hidden = true;
+      renderShopDialog();
+      showShopToast('金幣不夠');
+      return;
+    }
+    if (res.status === 409 && data.error === 'already-owned') {
+      shopState.pendingOrder = null;
+      shopState.buying = false;
+      shopDlg.querySelector('#nf-shop-confirm').hidden = true;
+      renderShopDialog();
+      showShopToast('已擁有');
+      return;
+    }
+    if (res.status === 401) {
+      shopState.pendingOrder = null;
+      shopState.buying = false;
+      shopState.acct = { ready: true, logged: false };
+      shopDlg.querySelector('#nf-shop-confirm').hidden = true;
+      renderShopDialog();
+      return;
+    }
+    // 網路或暫時性錯誤：保留同一個 pendingOrder.orderId，玩家再按一次也不會重複扣款
+    shopState.buying = false;
+    yesBtn.disabled = false;
+    yesBtn.textContent = '再試一次';
+    showShopToast('連線不穩，再按一次不會重複扣款');
+  } catch {
+    shopState.buying = false;
+    yesBtn.disabled = false;
+    yesBtn.textContent = '再試一次';
+    showShopToast('連不上網站，再按一次不會重複扣款');
+  }
+}
+
+async function toggleEquipItem(itemId) {
+  if (shopState.equipping || !shopState.acct?.logged) return;
+  const item = SHOP_ITEM_BY_ID[itemId];
+  if (!item) return;
+  const curEq = shopState.acct.shop?.equipped?.[item.category] || '';
+  const nextId = curEq === item.id ? '' : item.id;
+  shopState.equipping = true;
+  unlockShopAudio();
+  try {
+    const res = await fetch('/api/game/shop/equip', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ category: item.category, itemId: nextId }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 200 && data.ok) {
+      shopState.preview = { nameplate: null, title: null, entrance: null };
+      const merged = { ...shopState.acct, ...data, logged: true, ready: true };
+      notifyAccountChanged(merged);
+      renderShopDialog();
+      if (nextId && item.category === 'entrance' && shopDlg) {
+        void playStageEntrancePreview(shopDlg.querySelector('#nf-shop-stage-fx'), nextId);
+      }
+      showShopToast(nextId ? `已戴上「${item.name}」` : `已拿下「${item.name}」`);
+    } else {
+      showShopToast('切換失敗，請稍後再試');
+    }
+  } catch {
+    showShopToast('連不上網站，請稍後再試');
+  } finally {
+    shopState.equipping = false;
+  }
+}
+
+function renderShopStage(capLabel) {
+  if (!shopDlg || !shopState.acct?.logged) return;
+  const acct = shopState.acct;
+  const eq = acct.shop?.equipped || {};
+  const npId = shopState.preview.nameplate !== null ? shopState.preview.nameplate : (eq.nameplate || '');
+  const ttId = shopState.preview.title !== null ? shopState.preview.title : (eq.title || '');
+  const lv = acct.level?.lv || 1;
+
+  syncChipFrameEl(shopDlg.querySelector('#nf-shop-av'), {
+    lv,
+    name: acct.name,
+    avatarSlug: acct.avatar?.slug || '',
+    avatarV: acct.avatar?.v || 0,
+    sizeClass: 'nf-s96',
+    small: false,
+  });
+
+  const npEl = shopDlg.querySelector('#nf-shop-me-np');
+  npEl.textContent = acct.name || '玩家';
+  applyNameplateEl(npEl, npId);
+
+  const ttEl = shopDlg.querySelector('#nf-shop-me-tt');
+  ttEl.innerHTML = titleBadgeHtml({ title: ttId, lv, size: 'lg', showFallback: true });
+
+  const cap = shopDlg.querySelector('#nf-shop-cap');
+  const isPreviewing = shopState.preview.nameplate !== null || shopState.preview.title !== null || shopState.preview.entrance !== null;
+  cap.textContent = capLabel || (shopState.mode === 'collection' ? '目前穿戴' : isPreviewing ? '試戴看看' : '試戴看看');
+}
+
+function renderShopDialog() {
+  if (!shopDlg) return;
+  const acct = shopState.acct;
+  const logged = Boolean(acct?.logged);
+
+  const lcd = shopDlg.querySelector('#nf-shop-lcd');
+  const guestBox = shopDlg.querySelector('#nf-shop-guest');
+  const stage = shopDlg.querySelector('#nf-shop-stage');
+  const tabs = shopDlg.querySelector('#nf-shop-tabs');
+  const cab = shopDlg.querySelector('#nf-shop-cab');
+
+  if (!logged) {
+    lcd.hidden = true;
+    stage.hidden = true;
+    tabs.hidden = true;
+    cab.hidden = true;
+    guestBox.hidden = false;
+    const loginLink = shopDlg.querySelector('#nf-shop-login-link');
+    loginLink.setAttribute('href', resolveLoginHref());
+    return;
+  }
+
+  guestBox.hidden = true;
+  lcd.hidden = false;
+  stage.hidden = false;
+  cab.hidden = false;
+  shopDlg.querySelector('#nf-shop-coins').textContent = fmt(acct.coins);
+
+  const bagBtn = shopDlg.querySelector('#nf-shop-bag-btn');
+  const inBag = shopState.mode === 'collection';
+  bagBtn.textContent = inBag ? '← 回商店' : '我的收藏';
+  bagBtn.classList.toggle('is-active', inBag);
+
+  renderShopStage();
+
+  const ownedSet = new Set(acct.shop?.owned || []);
+  const equipped = acct.shop?.equipped || {};
+  const renameCards = Math.max(0, Number(acct.shop?.renameCards) || 0);
+
+  if (inBag) {
+    tabs.hidden = true;
+    const sectionsHtml = COLLECTION_TABS.map((cat) => {
+      const list = SHOP_ITEMS.filter((it) => it.category === cat.id && ownedSet.has(it.id));
+      if (!list.length) {
+        return `<section class="nf-bag-sec"><h3><span>${esc(cat.label)}</span></h3>`
+          + `<div class="nf-bag-empty"><p>${esc(cat.emptyText)}</p>`
+          + `<button type="button" class="nf-bag-go" data-bag-goto="${esc(cat.id)}">去商店看看</button></div></section>`;
+      }
+      const cards = list.map((it) => {
+        const isEq = equipped[it.category] === it.id;
+        const btnCls = isEq ? 'nf-shop-buy-btn is-equipped' : 'nf-shop-buy-btn';
+        const btnTxt = isEq ? '使用中' : '戴上';
+        return `<div class="nf-shop-card" data-equip-item="${esc(it.id)}">`
+          + `<div class="nf-shop-pic">${renderItemVisualHtml(it, acct)}</div>`
+          + `<div class="nf-shop-nm">${esc(it.name)}</div>`
+          + `<button type="button" class="${btnCls}">${btnTxt}</button>`
+          + '</div>';
+      }).join('');
+      return `<section class="nf-bag-sec"><h3><span>${esc(cat.label)}</span><small>點一下穿戴，再點一次拿下</small></h3><div class="nf-shop-grid">${cards}</div></section>`;
+    }).join('');
+
+    cab.innerHTML =
+      `<div class="nf-bag-head"><span>我的收藏（切換免費）</span><span class="nf-bag-cards">改名卡：剩 ${renameCards} 張</span></div>`
+      + sectionsHtml;
+    return;
+  }
+
+  tabs.hidden = false;
+  tabs.innerHTML = SHOP_TABS.map((t) => {
+    const on = t.id === shopState.tab;
+    return `<button type="button" role="tab" class="nf-shop-tab${on ? ' is-on' : ''}" data-shop-tab="${esc(t.id)}" aria-selected="${on}">${esc(t.label)}</button>`;
+  }).join('');
+
+  const items = SHOP_ITEMS.filter((it) => it.category === shopState.tab);
+  const gridHtml = items.map((it) => {
+    if (it.stackable) {
+      const freeNote = acct.rename?.freeAvailable ? '每個帳號第一次改名免費，之後每次改名用一張。' : '每次改名用掉一張，可買多張備用。';
+      return `<div class="nf-shop-card nf-shop-card--wide" data-preview-item="${esc(it.id)}">`
+        + `<div class="nf-shop-pic">${renderItemVisualHtml(it, acct)}</div>`
+        + `<div class="nf-shop-nm">${esc(it.name)}（目前剩 ${renameCards} 張）</div>`
+        + `<p class="nf-shop-desc">${esc(it.desc)}。${esc(freeNote)}</p>`
+        + `<button type="button" class="nf-shop-buy-btn" data-buy-item="${esc(it.id)}"><img src="${COIN_IMG}" alt="">${fmt(it.price)}</button>`
+        + '</div>';
+    }
+    const isEq = equipped[it.category] === it.id;
+    const isOwn = ownedSet.has(it.id);
+    const previewId = shopState.preview[it.category];
+    const cardCls = `nf-shop-card${previewId === it.id ? ' is-previewing' : ''}`;
+    let btnHtml;
+    if (isEq) {
+      btnHtml = '<span class="nf-shop-buy-btn is-equipped">使用中</span>';
+    } else if (isOwn) {
+      btnHtml = '<span class="nf-shop-buy-btn is-owned">已擁有</span>';
+    } else {
+      btnHtml = `<button type="button" class="nf-shop-buy-btn" data-buy-item="${esc(it.id)}"><img src="${COIN_IMG}" alt="">${fmt(it.price)}</button>`;
+    }
+    const entHint = it.category === 'entrance' ? `${ENT_ICONS[it.id] || ''} ` : '';
+    return `<div class="${cardCls}" data-preview-item="${esc(it.id)}">`
+      + `<div class="nf-shop-pic">${renderItemVisualHtml(it, acct)}</div>`
+      + `<div class="nf-shop-nm">${entHint}${esc(it.name)}</div>`
+      + btnHtml
+      + '</div>';
+  }).join('');
+
+  cab.innerHTML = `<div class="nf-shop-grid">${gridHtml}</div>`;
+}
+
+async function fetchLatestShopAccount() {
+  try {
+    const res = await fetch('/api/game/me', { cache: 'no-store', credentials: 'include' });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+export async function openShopModal(opts = {}) {
+  unlockShopAudio();
+  warmShopAssets();
+  const dlg = ensureShopDialog();
+  if (opts.loginHref) shopCfg.loginHref = opts.loginHref;
+  shopState.mode = opts.mode === 'collection' ? 'collection' : 'shop';
+  if (opts.tab && SHOP_TABS.some((t) => t.id === opts.tab)) {
+    shopState.tab = opts.tab;
+  }
+  shopState.preview = { nameplate: null, title: null, entrance: null };
+  shopState.pendingOrder = null;
+  dlg.querySelector('#nf-shop-confirm').hidden = true;
+
+  if (opts.account) {
+    shopState.acct = opts.account;
+  }
+
+  if (!dlg.open) {
+    try {
+      history.pushState({ ...(history.state || {}), nfModal: 'shop' }, '', location.href);
+      shopPushedHistory = true;
+    } catch {
+      shopPushedHistory = false;
+    }
+    renderShopDialog();
+    dlg.showModal();
+    dlg.querySelector('#nf-shop-x')?.focus({ preventScroll: true });
+  } else {
+    renderShopDialog();
+  }
+
+  const fresh = await fetchLatestShopAccount();
+  if (fresh) {
+    shopState.acct = fresh;
+    if (fresh.logged) notifyAccountChanged(fresh);
+    if (dlg.open) renderShopDialog();
+  }
   return dlg;
 }
+
+// 相容舊函式呼叫名稱，直接開啟正式商店（原本的「整修中」視窗已完全移除）
+export const openShopClosedModal = openShopModal;
 
 let shopDelegated = false;
 export function enableShopButtons() {
@@ -200,7 +812,9 @@ export function enableShopButtons() {
   document.addEventListener('click', (ev) => {
     const btn = ev.target instanceof Element ? ev.target.closest('[data-nf-shop]') : null;
     if (!btn) return;
-    openShopClosedModal();
+    const tab = btn.getAttribute('data-nf-shop-tab') || '';
+    const mode = btn.getAttribute('data-nf-shop-mode') || 'shop';
+    void openShopModal({ tab: tab || undefined, mode });
   });
 }
 

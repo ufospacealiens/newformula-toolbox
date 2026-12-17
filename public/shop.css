@@ -1,0 +1,1194 @@
+/* 遊戲區共用商店、我的收藏、名牌底色、稱號小招牌、登場動畫與互動道具特效樣式（官網與四款遊戲共用正本）
+   全程不使用行內 style="…"，完全相容官網嚴格 CSP 安全設定。 */
+
+/* ==================== 1. 六款名牌底色（只換底色與字色，不改變名牌大小） ==================== */
+:where(.nf-np) {
+  position: relative;
+}
+.nf-np {
+  overflow: hidden !important;
+  isolation: isolate;
+}
+.nf-np-pill.nf-np {
+  display: inline-block;
+  vertical-align: middle;
+  text-align: center;
+  padding: 1px 8px;
+  border-radius: 6px;
+  border: 1.5px solid rgba(0, 0, 0, .45);
+  line-height: 1.25;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 1) 純金名牌（靜態）：金色金屬質感，有一條固定的亮面 */
+.nf-np--np_gold {
+  background: linear-gradient(106deg, #875706 0%, #eac058 22%, #fff8d4 33%, #fff3bd 38%, #c58511 54%, #ffe58c 77%, #965e05 100%) !important;
+  color: #2b1500 !important;
+  border-color: #6b4204 !important;
+  text-shadow: 0 1px 0 rgba(255, 250, 224, .85), 0 0 4px rgba(255, 244, 196, .55) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .65), 0 2px 5px rgba(0, 0, 0, .4) !important;
+}
+
+/* 2) 霓虹名牌（靜態）：紫到粉紅的漸層，外圈霓虹光暈 */
+.nf-np--np_neon {
+  background: linear-gradient(90deg, #270742 0%, #7b1fd2 52%, #ff3ca1 100%) !important;
+  color: #ffffff !important;
+  border-color: #ff8ae2 !important;
+  text-shadow: 0 1px 2px #160329, 0 0 6px #ff66d4 !important;
+  box-shadow: 0 0 9px rgba(217, 70, 239, .78), inset 0 0 6px rgba(255, 168, 236, .45) !important;
+}
+
+/* 3) 櫻花名牌（靜態）：淡粉底，角落幾朵櫻花 */
+.nf-np--np_sakura {
+  background:
+    radial-gradient(circle at 11% 24%, #ff9ec2 0 4.5px, transparent 5.2px),
+    radial-gradient(circle at 17% 42%, #ffb7d2 0 3.2px, transparent 4px),
+    radial-gradient(circle at 89% 74%, #ff94bc 0 5px, transparent 5.8px),
+    radial-gradient(circle at 81% 22%, #ffc1d8 0 3.5px, transparent 4.2px),
+    linear-gradient(180deg, #fff5f9 0%, #ffd7e6 100%) !important;
+  color: #6b1237 !important;
+  border-color: #e58cb1 !important;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .92) !important;
+  box-shadow: inset 0 1px 0 #ffffff, 0 2px 5px rgba(107, 18, 55, .25) !important;
+}
+
+/* 4) 星空名牌（靜態）：深藍紫夜空，散著小星點 */
+.nf-np--np_starry {
+  background:
+    radial-gradient(circle at 16% 28%, #ffffff 0 1.2px, transparent 2px),
+    radial-gradient(circle at 36% 74%, #ffe9a8 0 1.1px, transparent 1.9px),
+    radial-gradient(circle at 64% 22%, #ffffff 0 1.3px, transparent 2.1px),
+    radial-gradient(circle at 84% 66%, #9fd4ff 0 1.5px, transparent 2.3px),
+    radial-gradient(circle at 76% 32%, #ffffff 0 1px, transparent 1.8px),
+    linear-gradient(104deg, #060b2c 0%, #1b3684 54%, #491d7e 100%) !important;
+  color: #f2f8ff !important;
+  border-color: #78a5ff !important;
+  text-shadow: 0 1px 3px #020518, 0 0 5px rgba(159, 212, 255, .5) !important;
+  box-shadow: inset 0 0 8px rgba(120, 165, 255, .28), 0 2px 5px rgba(0, 0, 0, .45) !important;
+}
+
+/* 5) 火焰名牌（動態）：橘紅底，下緣火焰持續晃動往上竄（約 1.5 秒一輪，只用 CSS transform/opacity） */
+.nf-np--np_flame {
+  background: linear-gradient(180deg, #3c0703 0%, #991907 54%, #e35609 88%, #ffad1f 100%) !important;
+  color: #fff9e8 !important;
+  border-color: #ff9d2e !important;
+  text-shadow: 0 1px 2px #1c0300, 0 0 5px rgba(0, 0, 0, .92) !important;
+  box-shadow: 0 0 8px rgba(255, 102, 16, .48), inset 0 -3px 6px rgba(255, 196, 54, .4) !important;
+}
+.nf-np--np_flame::before,
+.nf-np--np_flame::after {
+  content: '';
+  position: absolute;
+  left: -12%;
+  right: -12%;
+  bottom: -36%;
+  height: 92%;
+  pointer-events: none;
+  z-index: -1;
+  border-radius: 42% 48% 35% 40%;
+  background:
+    radial-gradient(circle at 18% 85%, rgba(255, 226, 92, .72) 0 22%, transparent 52%),
+    radial-gradient(circle at 50% 90%, rgba(255, 148, 24, .76) 0 26%, transparent 56%),
+    radial-gradient(circle at 82% 85%, rgba(255, 214, 74, .70) 0 22%, transparent 52%);
+  will-change: transform, opacity;
+  animation: nf-flame-rise 1.5s ease-in-out infinite;
+}
+.nf-np--np_flame::after {
+  bottom: -42%;
+  opacity: .68;
+  animation: nf-flame-rise-alt 1.5s ease-in-out -.75s infinite;
+}
+@keyframes nf-flame-rise {
+  0%, 100% { transform: translate3d(-3%, 14%, 0) scale(1, .86); opacity: .66; }
+  50% { transform: translate3d(3%, -10%, 0) scale(1.06, 1.18); opacity: .95; }
+}
+@keyframes nf-flame-rise-alt {
+  0%, 100% { transform: translate3d(4%, 12%, 0) scale(1.04, .88); opacity: .55; }
+  50% { transform: translate3d(-4%, -13%, 0) scale(.97, 1.22); opacity: .88; }
+}
+
+/* 6) 賭桌名牌（動態）：綠色牌桌絨布、金邊；一張撲克牌從一側滑進來翻開再淡出（約 3 秒一輪） */
+.nf-np--np_casino {
+  background: repeating-linear-gradient(0deg, #0b3d22 0 5px, #0f4c2c 5px 10px) !important;
+  color: #fff4c6 !important;
+  border-color: #e9b02e !important;
+  text-shadow: 0 1px 2px #02140a, 0 0 5px rgba(0, 0, 0, .92) !important;
+  box-shadow: inset 0 0 0 1px rgba(233, 176, 46, .55), 0 2px 5px rgba(0, 0, 0, .48) !important;
+}
+.nf-np--np_casino::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  width: 15px;
+  height: 20px;
+  margin-top: -10px;
+  pointer-events: none;
+  z-index: -1;
+  border-radius: 2.5px;
+  background: #fffdf6 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 24'%3E%3Crect x='.8' y='.8' width='16.4' height='22.4' rx='2.2' fill='%23fffdf6' stroke='%23d49b1a' stroke-width='1.4'/%3E%3Cpath d='M9 6.2C7 9 5.3 10.6 5.3 12.4a2.1 2.1 0 0 0 3.1 1.8L7.7 17h2.6l-.7-2.8a2.1 2.1 0 0 0 3.1-1.8C12.7 10.6 11 9 9 6.2z' fill='%23165138'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .6);
+  will-change: transform, opacity;
+  animation: nf-casino-card 3s cubic-bezier(.25, .8, .35, 1) infinite;
+}
+@keyframes nf-casino-card {
+  0% { transform: translate3d(-22px, 0, 0) scaleX(.2) rotate(-10deg); opacity: 0; }
+  22% { transform: translate3d(2px, 0, 0) scaleX(.25) rotate(-3deg); opacity: .72; }
+  42% { transform: translate3d(10px, 0, 0) scaleX(1) rotate(0deg); opacity: .76; }
+  74% { transform: translate3d(22px, 0, 0) scaleX(1) rotate(4deg); opacity: .68; }
+  100% { transform: translate3d(42px, 0, 0) scaleX(.85) rotate(8deg); opacity: 0; }
+}
+
+/* 不在畫面上、分頁切背景、彈窗未開啟、或系統開啟減少動態時自動暫停 CSS 動態名牌 */
+body.nf-tab-hidden .nf-np--dynamic::before,
+body.nf-tab-hidden .nf-np--dynamic::after,
+.nf-np--offscreen::before,
+.nf-np--offscreen::after,
+dialog:not([open]) .nf-np--dynamic::before,
+dialog:not([open]) .nf-np--dynamic::after,
+[hidden] .nf-np--dynamic::before,
+[hidden] .nf-np--dynamic::after {
+  animation-play-state: paused !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nf-np--dynamic::before,
+  .nf-np--dynamic::after {
+    animation: none !important;
+  }
+}
+
+/* ==================== 2. 稱號紅底金框小招牌（7 個字在 375 手機上不切掉、不換行） ==================== */
+.nf-title-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 9px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #8b1709 0%, #480803 100%);
+  border: 1.5px solid #e9b02e;
+  color: #ffeba8;
+  font-family: 'Noto Serif TC', 'Noto Sans TC', serif;
+  font-weight: 900;
+  font-size: 12px;
+  line-height: 1.25;
+  letter-spacing: 0;
+  white-space: nowrap;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, .42);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .9);
+  max-width: none;
+}
+.nf-title-badge--seat {
+  padding: 1px 5px;
+  border-radius: 4px;
+  border-width: 1px;
+  font-size: 9.5px;
+  line-height: 1.2;
+}
+.nf-title-badge--lg {
+  padding: 4px 13px;
+  border-radius: 7px;
+  border-width: 2px;
+  font-size: 14px;
+}
+.nf-seat-lv-sub {
+  display: inline-block;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: rgba(255, 238, 196, .82);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .85);
+  white-space: nowrap;
+}
+
+/* ==================== 3. 商店與我的收藏主視窗（參考 8_商城店內.png，招牌一律寫「商店」） ==================== */
+.nf-shop-dlg, .nf-shop-dlg *, .nf-shop-dlg *::before, .nf-shop-dlg *::after {
+  box-sizing: border-box;
+}
+.nf-shop-dlg {
+  position: fixed;
+  inset: 0;
+  width: min(420px, calc(100vw - 12px));
+  height: min(820px, calc(100svh - 12px));
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  border: 3px solid #25221e;
+  border-radius: 18px;
+  background: #2a140a;
+  color: #fff8ec;
+  overflow: hidden;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, .75);
+  font-family: 'Noto Sans TC', 'Microsoft JhengHei UI', sans-serif;
+}
+.nf-shop-dlg[open] {
+  display: flex;
+  flex-direction: column;
+}
+.nf-shop-dlg::backdrop {
+  background: rgba(14, 10, 7, .74);
+}
+@media (max-width: 440px) {
+  .nf-shop-dlg {
+    width: 100vw;
+    height: 100svh;
+    border-width: 0;
+    border-radius: 0;
+  }
+}
+
+/* 頂部招牌列 */
+.nf-shop-top {
+  position: relative;
+  flex: none;
+  height: 70px;
+  background: linear-gradient(180deg, #5d2410 0%, #3c1508 100%);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  z-index: 6;
+}
+.nf-shop-x {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: #fffdf6;
+  border: 2px solid #25221e;
+  color: #25221e;
+  display: grid;
+  place-items: center;
+  font-size: 21px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 2px 0 #25221e;
+}
+.nf-shop-x:active {
+  transform: translateY(1px);
+}
+.nf-shop-sign {
+  position: absolute;
+  left: 50%;
+  top: 9px;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 6px 26px 8px;
+  border-radius: 12px;
+  background: #180a12;
+  border: 3px solid #e9b02e;
+  box-shadow: 0 0 0 2px #25100a, 0 4px 12px rgba(0, 0, 0, .68), inset 0 0 14px rgba(255, 138, 0, .35);
+  font: 900 25px/1.1 'Noto Serif TC', 'Noto Sans TC', serif;
+  color: #fff1bd;
+  text-shadow: 0 0 6px #ffb300, 0 0 16px #ff7a00;
+  letter-spacing: .16em;
+  text-indent: .16em;
+  white-space: nowrap;
+}
+.nf-shop-sign::before,
+.nf-shop-sign::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  height: 5px;
+  background: radial-gradient(circle, #fff8cc 0 2.2px, transparent 2.8px) repeat-x;
+  background-size: 14px 5px;
+  filter: drop-shadow(0 0 3px #ffc94a);
+  pointer-events: none;
+}
+.nf-shop-sign::before { top: -4px; }
+.nf-shop-sign::after { bottom: -4px; }
+
+.nf-shop-lcd {
+  height: 38px;
+  padding: 0 10px 0 6px;
+  border: 2.5px solid #25221e;
+  border-radius: 8px;
+  background: #b9cb8b;
+  color: #26331b;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: 800 16px/1 Consolas, 'IBM Plex Mono', monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.nf-shop-lcd img {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+}
+
+/* 紅白遮雨棚 */
+.nf-shop-awn {
+  position: relative;
+  flex: none;
+  height: 28px;
+  margin: -2px -6px 0;
+  background: url(awning.svg) center / 100% 100% no-repeat;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .5));
+  z-index: 5;
+}
+
+/* 試戴展示舞台 */
+.nf-shop-stage {
+  position: relative;
+  flex: none;
+  height: 214px;
+  margin-top: -8px;
+  overflow: hidden;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 46px, rgba(0, 0, 0, .18) 46px 48px, rgba(255, 255, 255, .03) 48px 49px),
+    radial-gradient(ellipse 85% 78% at 50% 45%, #c9702c 0%, #6b2f13 58%, #2a1208 100%);
+}
+.nf-shop-cone {
+  position: absolute;
+  left: 50%;
+  top: -22px;
+  width: 280px;
+  height: 230px;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, rgba(255, 242, 192, .58) 0%, rgba(255, 242, 192, .03) 100%);
+  clip-path: polygon(41% 0, 59% 0, 100% 100%, 0 100%);
+  pointer-events: none;
+}
+.nf-shop-podium {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  width: 216px;
+  height: 40px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 30%, #fff0b8 0%, #d9972a 45%, #7a4508 78%);
+  box-shadow: 0 9px 0 #5b2c08, 0 11px 0 #e9b02e, 0 18px 20px rgba(0, 0, 0, .65);
+  pointer-events: none;
+}
+.nf-shop-stage-fx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 3;
+}
+.nf-shop-me {
+  position: absolute;
+  left: 50%;
+  top: 22px;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  z-index: 2;
+}
+.nf-s96 { --s: 96px; }
+.nf-shop-me-np {
+  margin-top: 11px;
+  min-width: 112px;
+  max-width: 240px;
+  height: 31px;
+  line-height: 27px;
+  padding: 0 12px;
+  border-radius: 8px;
+  display: inline-block;
+  text-align: center;
+  font-weight: 900;
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: #1a120d;
+  color: #fff8ec;
+  border: 2px solid rgba(0, 0, 0, .55);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .58);
+}
+.nf-shop-me-tt {
+  margin-top: 5px;
+  min-height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.nf-shop-lv-default {
+  font-weight: 900;
+  font-size: 12.5px;
+  color: #ffe28a;
+  text-shadow: 0 1px 2px #000;
+}
+.nf-shop-cap {
+  position: absolute;
+  left: 10px;
+  top: 14px;
+  z-index: 4;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffe9c0;
+  background: rgba(0, 0, 0, .52);
+  border: 1px solid rgba(255, 226, 138, .32);
+  border-radius: 99px;
+  padding: 3px 10px;
+}
+.nf-shop-bag-btn {
+  position: absolute;
+  right: 10px;
+  top: 12px;
+  z-index: 4;
+  min-height: 34px;
+  padding: 0 13px;
+  border-radius: 99px;
+  border: 2px solid #e9b02e;
+  background: linear-gradient(180deg, #691b0c 0%, #3a0c04 100%);
+  color: #ffefc2;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, .55);
+  white-space: nowrap;
+}
+.nf-shop-bag-btn.is-active {
+  background: linear-gradient(180deg, #ffd667 0%, #e0a010 100%);
+  color: #25221e;
+  border-color: #25221e;
+}
+
+/* 分頁標籤列 */
+.nf-shop-tabs {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 0 8px;
+  background: #2c1308;
+  z-index: 4;
+}
+.nf-shop-tab {
+  min-height: 44px;
+  padding: 4px 2px;
+  border-radius: 10px 10px 0 0;
+  background: #4a2412;
+  border: 2px solid #1c0c05;
+  border-bottom: 0;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 14px;
+  color: #e8c9a0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.nf-shop-tab.is-on {
+  background: linear-gradient(180deg, #ffd667 0%, #e6a71a 100%);
+  color: #25221e;
+  font-weight: 900;
+}
+
+/* 商品木櫃區 */
+.nf-shop-cab {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: linear-gradient(180deg, #3a1c0d 0%, #210f07 100%);
+  border-top: 4px solid #e9b02e;
+  padding: 12px 10px 20px;
+}
+.nf-shop-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 10px;
+}
+.nf-shop-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 138px;
+  padding: 10px 8px 10px;
+  border-radius: 10px;
+  border: 2px solid #5c2e16;
+  background:
+    radial-gradient(ellipse 70% 62% at 50% 26%, rgba(255, 226, 160, .24) 0%, transparent 100%),
+    linear-gradient(180deg, #241007 0%, #462110 76%, #7d461d 77%, #5c3011 100%);
+  box-shadow: inset 0 6px 12px rgba(0, 0, 0, .55), 0 4px 8px rgba(0, 0, 0, .45);
+  cursor: pointer;
+  text-align: center;
+}
+.nf-shop-card.is-previewing {
+  border-color: #ffd667;
+  box-shadow: 0 0 0 2px rgba(255, 214, 103, .45), 0 4px 10px rgba(0, 0, 0, .5);
+}
+.nf-shop-card--wide {
+  grid-column: 1 / -1;
+  min-height: 162px;
+  padding: 14px 14px 12px;
+}
+.nf-shop-pic {
+  width: 100%;
+  min-height: 56px;
+  display: grid;
+  place-items: center;
+}
+.nf-shop-np-demo {
+  width: min(136px, 100%);
+  height: 32px;
+  line-height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 2px solid rgba(0, 0, 0, .55);
+  display: block;
+  text-align: center;
+  font-weight: 900;
+  font-size: 13.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nf-shop-ent-thumb {
+  position: relative;
+  width: min(142px, 100%);
+  height: 58px;
+  border-radius: 8px;
+  border: 1.5px solid rgba(255, 226, 160, .35);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  font-size: 22px;
+}
+.nf-shop-ent-thumb--ent_carpet { background: radial-gradient(circle at 50% 95%, #b3121f 0 38%, #22060a 75%); }
+.nf-shop-ent-thumb--ent_firework { background: radial-gradient(circle at 30% 35%, #ff5f7a44 0 30%, transparent 55%), radial-gradient(circle at 72% 30%, #ffd24a44 0 30%, #0b0e2b 75%); }
+.nf-shop-ent-thumb--ent_coinrain { background: radial-gradient(circle, #8a5a10 0%, #2a1503 85%); }
+.nf-shop-ent-thumb--ent_cardspin { background: radial-gradient(circle, #175237 0%, #091d13 85%); }
+.nf-shop-ent-thumb--ent_thunder { background: radial-gradient(circle, #3868ff 0%, #070b24 82%); }
+.nf-shop-ent-thumb--ent_wealthgod { background: radial-gradient(circle, #b51f0e 0%, #420802 85%); }
+
+.nf-shop-ticket {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 18px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #ffe79a 0%, #e5a419 52%, #fff2c2 100%);
+  border: 2px solid #5c3802;
+  color: #361c00;
+  font-weight: 900;
+  font-size: 17px;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, .45);
+}
+.nf-shop-nm {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #fff6e5;
+  text-shadow: 0 1px 2px #000;
+  margin: 4px 0 6px;
+  line-height: 1.25;
+}
+.nf-shop-desc {
+  font-size: 12.5px;
+  color: #edd5b4;
+  margin: 0 0 8px;
+  line-height: 1.4;
+}
+.nf-shop-buy-btn {
+  min-height: 30px;
+  padding: 0 11px 0 7px;
+  border-radius: 7px;
+  border: 2px solid #25221e;
+  background: #fff7de;
+  color: #25221e;
+  font-family: inherit;
+  font-weight: 900;
+  font-size: 13.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.nf-shop-buy-btn img {
+  width: 17px;
+  height: 17px;
+  object-fit: contain;
+}
+.nf-shop-buy-btn.is-owned {
+  padding: 0 12px;
+  background: #3d4b44;
+  color: #e9f5ee;
+  border-color: #1c2621;
+  cursor: default;
+}
+.nf-shop-buy-btn.is-equipped {
+  padding: 0 12px;
+  background: #16653e;
+  color: #ffffff;
+  border-color: #7be0ad;
+}
+
+/* 我的收藏區塊 */
+.nf-bag-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, .34);
+  border: 1.5px solid rgba(233, 176, 46, .45);
+  font-size: 13.5px;
+  font-weight: 800;
+}
+.nf-bag-cards {
+  color: #ffd86b;
+  font-weight: 900;
+}
+.nf-bag-sec {
+  margin-bottom: 16px;
+}
+.nf-bag-sec h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 900;
+  color: #ffd86b;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.nf-bag-sec h3 small {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #d7bca0;
+}
+.nf-bag-empty {
+  padding: 14px 12px;
+  border-radius: 10px;
+  border: 1.5px dashed rgba(232, 201, 160, .35);
+  background: rgba(0, 0, 0, .22);
+  text-align: center;
+}
+.nf-bag-empty p {
+  margin: 0 0 9px;
+  font-size: 13px;
+  color: #e8c9a0;
+}
+.nf-bag-go {
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 0;
+  background: linear-gradient(180deg, #ffd667 0%, #e0a010 100%);
+  color: #25221e;
+  font-family: inherit;
+  font-weight: 900;
+  font-size: 13px;
+  cursor: pointer;
+  box-shadow: 0 2px 0 #8f6206;
+}
+
+/* 未登入提示區塊 */
+.nf-shop-guest-box {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 28px 22px;
+  text-align: center;
+  background: radial-gradient(ellipse 85% 70% at 50% 42%, #7d3917 0%, #2a1208 78%);
+}
+.nf-shop-guest-box p {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 900;
+  color: #fff2cf;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, .7);
+}
+.nf-shop-login-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 24px;
+  border-radius: 11px;
+  background: linear-gradient(180deg, #ffd667 0%, #e0a010 100%);
+  color: #25221e;
+  font-weight: 900;
+  font-size: 17px;
+  text-decoration: none;
+  box-shadow: 0 4px 0 #8f6206;
+}
+
+/* 確認購買覆蓋框與店內提示條 */
+.nf-shop-confirm {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: rgba(12, 7, 4, .78);
+  display: grid;
+  place-items: center;
+  padding: 18px;
+}
+.nf-shop-confirm[hidden] {
+  display: none;
+}
+.nf-shop-confirm-box {
+  width: min(320px, 100%);
+  padding: 20px 18px 16px;
+  border-radius: 15px;
+  border: 3px solid #e9b02e;
+  background: #2e150a;
+  color: #fff8ec;
+  text-align: center;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .8);
+}
+.nf-shop-confirm-box h3 {
+  margin: 0 0 8px;
+  font-size: 19px;
+  font-weight: 900;
+  color: #ffe394;
+}
+.nf-shop-confirm-item {
+  margin: 6px 0 4px;
+  font-size: 17px;
+  font-weight: 900;
+}
+.nf-shop-confirm-price {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 4px 0 10px;
+  padding: 4px 12px;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, .4);
+  color: #ffd86b;
+  font-size: 16px;
+  font-weight: 900;
+}
+.nf-shop-confirm-price img {
+  width: 19px;
+  height: 19px;
+}
+.nf-shop-confirm-note {
+  margin: 0 0 14px;
+  font-size: 12.5px;
+  color: #dec2a4;
+}
+.nf-shop-confirm-btns {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr;
+  gap: 8px;
+}
+.nf-shop-confirm-btns button {
+  min-height: 44px;
+  border-radius: 10px;
+  font-family: inherit;
+  font-weight: 900;
+  font-size: 15.5px;
+  cursor: pointer;
+}
+.nf-shop-c-no {
+  border: 2px solid #a58063;
+  background: transparent;
+  color: #f3dfc6;
+}
+.nf-shop-c-yes {
+  border: 0;
+  background: linear-gradient(180deg, #ffd667 0%, #e0a010 100%);
+  color: #25221e;
+  box-shadow: 0 3px 0 #8f6206;
+}
+.nf-shop-c-yes:disabled {
+  opacity: .6;
+  cursor: default;
+}
+
+.nf-shop-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 25;
+  padding: 8px 16px;
+  border-radius: 99px;
+  background: #140b07;
+  border: 1.5px solid #e9b02e;
+  color: #fff6dc;
+  font-size: 13.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .7);
+  pointer-events: none;
+}
+.nf-shop-toast[hidden] {
+  display: none;
+}
+
+/* ==================== 4. 牌桌互動道具選單（一排 6 個道具，標價格，不顯示剩幾次） ==================== */
+.nf-prop-pop, .nf-prop-pop * {
+  box-sizing: border-box;
+}
+.nf-prop-pop {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 240;
+  width: min(356px, calc(100vw - 12px));
+  padding: 8px 8px 9px;
+  border-radius: 14px;
+  border: 2px solid #e9b02e;
+  background: linear-gradient(180deg, #32180c 0%, #1d0d06 100%);
+  color: #fff6e5;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .75);
+  font-family: 'Noto Sans TC', 'Microsoft JhengHei UI', sans-serif;
+}
+.nf-prop-pop[hidden] {
+  display: none;
+}
+.nf-prop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+  padding: 0 3px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #f3d7a8;
+}
+.nf-prop-target {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nf-prop-reason {
+  color: #ff9c8a;
+  font-weight: 900;
+  white-space: nowrap;
+}
+.nf-prop-row {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+}
+.nf-prop-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 2px 4px;
+  border-radius: 9px;
+  border: 1.5px solid rgba(233, 176, 46, .35);
+  background: rgba(255, 245, 224, .07);
+  color: #fff8ec;
+  font-family: inherit;
+  cursor: pointer;
+  min-width: 0;
+}
+.nf-prop-btn:active:not(:disabled) {
+  transform: scale(.94);
+  background: rgba(255, 214, 103, .22);
+}
+.nf-prop-btn:disabled {
+  opacity: .42;
+  filter: grayscale(.45);
+  cursor: not-allowed;
+}
+.nf-prop-btn img.nf-prop-ic {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  pointer-events: none;
+}
+.nf-prop-nm {
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  margin-top: 2px;
+}
+.nf-prop-pr {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 2px;
+  padding: 1px 5px;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, .45);
+  color: #ffd86b;
+  font-size: 10.5px;
+  font-weight: 900;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.nf-prop-pr img {
+  width: 11px;
+  height: 11px;
+}
+
+/* ==================== 5. 登場動畫與丟道具特效層（pointer-events: none，絕不擋任何按鈕與牌面） ==================== */
+.nf-fx-layer, .nf-fx-layer * {
+  box-sizing: border-box;
+  pointer-events: none !important;
+  user-select: none;
+}
+.nf-fx-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 75;
+  overflow: hidden;
+  pointer-events: none !important;
+}
+.nf-fx-anchor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+}
+
+/* 登場動畫元素（皆以錨點 (0,0) 為中心，只用 Web Animations transform & opacity 驅動） */
+.nf-ent-carpet {
+  position: absolute;
+  left: -42px;
+  top: 10px;
+  width: 84px;
+  height: 68px;
+  background: linear-gradient(180deg, #d91e2a 0%, #8f0c16 100%);
+  border-left: 3px solid #f4c44e;
+  border-right: 3px solid #f4c44e;
+  clip-path: polygon(22% 0, 78% 0, 100% 100%, 0 100%);
+  transform-origin: 50% 0%;
+}
+.nf-ent-beam {
+  position: absolute;
+  left: -60px;
+  top: -115px;
+  width: 120px;
+  height: 145px;
+  background: linear-gradient(180deg, rgba(255, 246, 196, .68) 0%, rgba(255, 246, 196, 0) 100%);
+  clip-path: polygon(45% 0, 55% 0, 92% 100%, 8% 100%);
+  transform-origin: 50% 0%;
+}
+.nf-ent-flash {
+  position: absolute;
+  left: -22px;
+  top: -22px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffff 0%, rgba(255, 248, 210, .85) 35%, transparent 72%);
+}
+.nf-ent-fw {
+  position: absolute;
+  left: -4px;
+  top: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.nf-ent-fw--c0 { background: #ff5f7a; box-shadow: 0 0 6px #ff5f7a; }
+.nf-ent-fw--c1 { background: #ffd24a; box-shadow: 0 0 6px #ffd24a; }
+.nf-ent-fw--c2 { background: #5fd4ff; box-shadow: 0 0 6px #5fd4ff; }
+.nf-ent-fw--c3 { background: #9bff7a; box-shadow: 0 0 6px #9bff7a; }
+
+.nf-ent-coin {
+  position: absolute;
+  left: -13px;
+  top: -13px;
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+}
+.nf-ent-card {
+  position: absolute;
+  left: -11px;
+  top: -15px;
+  width: 22px;
+  height: 30px;
+  border-radius: 3px;
+  background: #fffdf8;
+  border: 1.5px solid #25221e;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, .45);
+  display: grid;
+  place-items: center;
+  font-weight: 900;
+  font-size: 12px;
+  color: #1e1c1a;
+}
+.nf-ent-card.is-red {
+  color: #c81d25;
+}
+.nf-ent-bolt {
+  position: absolute;
+  left: -48px;
+  top: -96px;
+  width: 96px;
+  height: 112px;
+  filter: drop-shadow(0 0 8px #7cc4ff);
+}
+.nf-ent-halo {
+  position: absolute;
+  left: -44px;
+  top: -44px;
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, .95) 0%, rgba(135, 206, 255, .55) 45%, transparent 72%);
+}
+.nf-ent-ingot {
+  position: absolute;
+  left: -18px;
+  top: -12px;
+  width: 36px;
+  height: 24px;
+}
+.nf-ent-ingot--big {
+  left: -27px;
+  top: -18px;
+  width: 54px;
+  height: 36px;
+  filter: drop-shadow(0 0 10px #ffd24a);
+}
+.nf-ent-lantern {
+  position: absolute;
+  left: -13px;
+  top: -17px;
+  width: 26px;
+  height: 34px;
+}
+
+/* 互動道具飛行與命中元素 */
+.nf-prop-fly {
+  position: absolute;
+  left: -26px;
+  top: -26px;
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  filter: drop-shadow(0 5px 6px rgba(0, 0, 0, .45));
+}
+.nf-prop-spark {
+  position: absolute;
+  left: -4px;
+  top: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff9c4 0%, #ff7b00 65%, transparent 100%);
+}
+.nf-hit-tomato {
+  position: absolute;
+  left: -30px;
+  top: -28px;
+  width: 60px;
+  height: 60px;
+  border-radius: 46% 54% 50% 48%;
+  background:
+    radial-gradient(circle at 32% 30%, #ff6b57 0 18%, transparent 22%),
+    radial-gradient(circle, #d91b0b 0 56%, rgba(180, 14, 4, .85) 72%, transparent 75%);
+}
+.nf-hit-drop {
+  position: absolute;
+  left: -5px;
+  top: -5px;
+  width: 10px;
+  height: 14px;
+  border-radius: 50% 50% 55% 55%;
+  background: #d91b0b;
+}
+.nf-hit-eggwhite {
+  position: absolute;
+  left: -26px;
+  top: -24px;
+  width: 52px;
+  height: 54px;
+  border-radius: 48% 52% 44% 56%;
+  background: radial-gradient(circle at 50% 44%, #ffb300 0 28%, #ffd54f 29% 34%, rgba(255, 252, 240, .92) 35% 68%, transparent 71%);
+}
+.nf-hit-shell {
+  position: absolute;
+  left: -12px;
+  top: -14px;
+  width: 24px;
+  height: 28px;
+  border-radius: 50% 50% 20% 20%;
+  background: linear-gradient(135deg, #faebd2 0%, #dfb98c 100%);
+  border: 1.5px solid #9e7547;
+}
+.nf-hit-slap {
+  position: absolute;
+  left: -28px;
+  top: -28px;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 3.5px solid #ff6b57;
+  background: radial-gradient(circle, rgba(255, 78, 56, .52) 0%, transparent 70%);
+}
+.nf-hit-foam {
+  position: absolute;
+  left: -28px;
+  top: -16px;
+  width: 56px;
+  height: 36px;
+  border-radius: 20px;
+  background:
+    radial-gradient(circle at 22% 42%, #ffffff 0 12px, transparent 13px),
+    radial-gradient(circle at 50% 30%, #fffdf6 0 15px, transparent 16px),
+    radial-gradient(circle at 78% 44%, #ffffff 0 12px, transparent 13px);
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .35));
+}
+.nf-hit-cream {
+  position: absolute;
+  left: -29px;
+  top: -27px;
+  width: 58px;
+  height: 56px;
+  border-radius: 45% 52% 48% 50%;
+  background:
+    radial-gradient(circle at 50% 26%, #d4112b 0 7px, transparent 8px),
+    radial-gradient(circle at 30% 40%, #fff9f2 0 16px, transparent 17px),
+    radial-gradient(circle at 68% 42%, #fff9f2 0 15px, transparent 16px),
+    radial-gradient(circle at 50% 56%, #ffd1e1 0 22px, transparent 24px);
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, .38));
+}
+.nf-hit-soot {
+  position: absolute;
+  left: -28px;
+  top: -28px;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(20, 18, 17, .86) 0 58%, rgba(35, 32, 30, .5) 74%, transparent 100%);
+}
+.nf-hit-boom {
+  position: absolute;
+  left: -40px;
+  top: -40px;
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff8c8 0%, #ff8811 38%, #544b46 68%, transparent 74%);
+}
+.nf-hit-smoke {
+  position: absolute;
+  left: -14px;
+  top: -14px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(95, 92, 88, .78) 0%, rgba(60, 58, 55, 0) 72%);
+}
+.nf-hit-star {
+  position: absolute;
+  left: -7px;
+  top: -7px;
+  width: 14px;
+  height: 14px;
+  background: #ffd54a;
+  clip-path: polygon(50% 0%, 63% 36%, 100% 38%, 71% 60%, 81% 96%, 50% 75%, 19% 96%, 29% 60%, 0% 38%, 37% 36%);
+}

@@ -46,7 +46,8 @@
 
 - 規則（使用者 2026-11-26 決定）：新帳號 1,000 金幣，所有遊戲共用；不能儲值、不能換錢、玩家之間不能送金幣。
   - 每日禮包 7 天一輪：100、150、200、250、300、400、1,000；漏領不會重來，台灣時間半夜 12 點換日。登入的人進到遊戲區（或打開吹牛骰子首頁）就自動領，不用按；見面禮也自動打開。
-  - 救濟金平常看不到：金幣不到 100 才出現，補到 500，每天一次。
+  - 救濟金平常看不到：金幣不到 100 才出現，補到 500，每個帳號一生只能領一次。
+  - 改名：第一次免費，之後每次使用一張改名卡（無 7 天限制）。
 - 金幣存在 Cloudflare D1 資料庫 `newformula-game`（表格見 `schema/game.sql`），每一筆進出都記在 `coin_log`。
 - Cloudflare → Workers & Pages → newformula → 設定 → 繫結（正式版和預覽版都要）：D1 資料庫，變數名稱 `GAME_DB`。
 - Google 登入的「用戶端 ID」寫在 `lib/game-server.js` 的 `CLIENT_ID`（會出現在登入網址裡，不是密碼）。Google Cloud 的 OAuth 用戶端「已授權的重新導向 URI」要加入每個網址的 `/login`，例如 `https://newformula.pages.dev/login`、`https://v1.newformula.pages.dev/login`（Cloudflare 會把 `/login.html` 自動改成 `/login`）。
@@ -102,7 +103,8 @@
 | `functions/api/private/[[path]].js` | 私人下載：檢查密碼、給清單和檔案 |
 | `lib/game-server.js`、`functions/api/game/[[path]].js` | 遊戲區帳號：Google 登入、金幣、每日禮包、救濟金 |
 | `public/account.js`、`public/login.html`、`public/login.js` | 遊戲區帳號的畫面和動畫、Google 登入完回來的那一頁 |
-| `public/levels.js`、`public/nf-ui.js`、`public/level-frame.css`、`public/shop-button.css`、`public/shop-closed.css` | 等級籌碼框、升級慶祝、大頭貼顯示與商店入口（整修中）共用元件 |
+| `public/levels.js`、`public/shop-items.js`、`public/shop-audio.js`、`public/shop-fx.js`、`public/nf-ui.js`、`public/level-frame.css`、`public/shop-button.css`、`public/shop.css` | 等級籌碼框、升級慶祝、大頭貼顯示、共用商店與我的收藏、名牌稱號、登場動畫與互動道具共用元件 |
+| `scripts/check-shared.mjs` | 核對官網與各遊戲共用檔案是否完全一致 |
 | `schema/game.sql`、`schema/level-avatar.sql` | 遊戲帳號、金幣、等級與大頭貼資料庫表格 |
 | `.github/workflows/releases.yml` | Releases 有變動時更新 `releases.json` |
 

@@ -1,5 +1,5 @@
 // 在程式和樣式的網址後面加上內容代碼（?v=…），瀏覽器就能放心快取，內容一改就抓新的。
-// 改過 app.js、account.js、nf-ui.js、levels.js、styles.css、tools-core.js、font-chars.js 之後執行：node scripts/stamp.mjs
+// 改過 app.js、account.js、nf-ui.js、shop-*.js、levels.js、styles.css、shop.css、tools-core.js、font-chars.js 之後執行：node scripts/stamp.mjs
 // 只檢查：node scripts/stamp.mjs --check
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -10,12 +10,28 @@ const load = (f) => fs.readFileSync(new URL(f, PUB), 'utf8');
 const ver = (text) => createHash('sha256').update(text.replace(/\r?\n/g, '\r\n')).digest('hex').slice(0, 8);
 const stamp = (text, file, v) => text.replace(new RegExp(file.replaceAll('.', '\\.') + '(\\?v=[0-9a-f]+)?(?=["\'])', 'g'), file + '?v=' + v);
 
-let app = load('app.js'), html = load('index.html'), music = load('music.js'), acct = load('account.js'), nfui = load('nf-ui.js');
-const before = app + html + music + acct + nfui;
+let app = load('app.js'), html = load('index.html'), music = load('music.js'), acct = load('account.js'), nfui = load('nf-ui.js'), shopFx = load('shop-fx.js');
+const before = app + html + music + acct + nfui + shopFx;
+
 const levelsVer = ver(load('levels.js'));
+const shopItemsVer = ver(load('shop-items.js'));
+const shopAudioVer = ver(load('shop-audio.js'));
+
+shopFx = stamp(shopFx, 'shop-items.js', shopItemsVer);
+shopFx = stamp(shopFx, 'shop-audio.js', shopAudioVer);
+const shopFxVer = ver(shopFx);
+
 nfui = stamp(nfui, 'levels.js', levelsVer);
+nfui = stamp(nfui, 'shop-items.js', shopItemsVer);
+nfui = stamp(nfui, 'shop-audio.js', shopAudioVer);
+nfui = stamp(nfui, 'shop-fx.js', shopFxVer);
+
 acct = stamp(acct, 'levels.js', levelsVer);
 html = stamp(html, 'levels.js', levelsVer);
+html = stamp(html, 'shop-items.js', shopItemsVer);
+html = stamp(html, 'shop-audio.js', shopAudioVer);
+html = stamp(html, 'shop-fx.js', shopFxVer);
+
 const nfuiVer = ver(nfui);
 acct = stamp(acct, 'nf-ui.js', nfuiVer);
 html = stamp(html, 'nf-ui.js', nfuiVer);
@@ -31,11 +47,12 @@ const musicVer = ver(music);
 app = stamp(app, 'music.js', musicVer);
 html = stamp(html, 'music.js', musicVer);
 html = stamp(html, 'app.js', ver(app));
-for (const css of ['styles.css', 'level-frame.css', 'shop-button.css', 'shop-closed.css']) {
+for (const css of ['styles.css', 'level-frame.css', 'shop-button.css', 'shop.css']) {
   html = stamp(html, css, ver(load(css)));
 }
-const same = before === app + html + music + acct + nfui;
+const same = before === app + html + music + acct + nfui + shopFx;
 if (check) { console.log(same ? 'PASS 網址代碼正確' : 'FAIL 請執行 node scripts/stamp.mjs'); process.exit(same ? 0 : 1); }
+fs.writeFileSync(new URL('shop-fx.js', PUB), shopFx);
 fs.writeFileSync(new URL('nf-ui.js', PUB), nfui);
 fs.writeFileSync(new URL('account.js', PUB), acct);
 fs.writeFileSync(new URL('music.js', PUB), music);

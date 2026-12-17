@@ -13,6 +13,14 @@
   ! Cache-Control
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
+/shop-img/*
+  ! Cache-Control
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/shop-sfx/*
+  ! Cache-Control
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
 /styles.css
   ! Cache-Control
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
@@ -45,6 +53,18 @@
   ! Cache-Control
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
+/shop-items.js
+  ! Cache-Control
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/shop-audio.js
+  ! Cache-Control
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/shop-fx.js
+  ! Cache-Control
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
 /nf-ui.js
   ! Cache-Control
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
@@ -57,7 +77,7 @@
   ! Cache-Control
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
-/shop-closed.css
+/shop.css
   ! Cache-Control
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 

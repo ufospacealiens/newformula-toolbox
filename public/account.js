@@ -8,7 +8,7 @@ import {
   applyNameplateEl,
   displayTitleOf,
   titleBadgeHtml,
-} from './nf-ui.js?v=57909cfa';
+} from './nf-ui.js?v=b4feb41c';
 
 const $ = (id) => document.getElementById(id);
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');

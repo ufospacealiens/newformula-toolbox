@@ -70,7 +70,7 @@ async function loadSfxBuffer(name) {
   if (bufferCache.has(name)) return bufferCache.get(name);
   const job = (async () => {
     try {
-      const res = await fetch(`/shop-sfx/${encodeURIComponent(name)}.mp3`, { cache: 'force-cache' });
+      const res = await fetch(`/shop-sfx/${encodeURIComponent(name)}.mp3?v=2`, { cache: 'force-cache' });
       if (!res.ok) return null;
       const arr = await res.arrayBuffer();
       return await ac.decodeAudioData(arr.slice(0));

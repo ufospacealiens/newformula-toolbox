@@ -199,7 +199,7 @@ export async function runShopTests() {
   const imgDir = path.join(TOOLBOX_ROOT, 'public', 'shop-img');
   const sfxDir = path.join(TOOLBOX_ROOT, 'public', 'shop-sfx');
   const webps = fs.readdirSync(imgDir).filter((f) => f.endsWith('.webp'));
-  assert.equal(webps.length, 7, 'shop-img 7 張 WebP 圖檔齊全（6 道具＋1 金幣圖示）');
+  assert.equal(webps.length, 9, 'shop-img 9 張 WebP 圖檔齊全（6 道具＋1 金幣＋財神爺＋20 格火焰影格表）');
   for (const f of webps) {
     const buf = fs.readFileSync(path.join(imgDir, f));
     assert.equal(buf.subarray(0, 4).toString('ascii'), 'RIFF');

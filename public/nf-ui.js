@@ -10,11 +10,11 @@ import {
   validEquippedId,
   titleTextOf,
 } from './shop-items.js?v=1a2a0abb';
-import { playShopSfx, unlockShopAudio } from './shop-audio.js?v=2fea98b0';
-import { playStageEntrancePreview, warmShopAssets } from './shop-fx.js?v=3e8245da';
+import { playShopSfx, unlockShopAudio } from './shop-audio.js?v=f81b3941';
+import { playStageEntrancePreview, warmShopAssets } from './shop-fx.js?v=406d7211';
 
 export * from './shop-items.js?v=1a2a0abb';
-export { playShopSfx, unlockShopAudio, setShopAudioDuck, getShopAudioDebugState } from './shop-audio.js?v=2fea98b0';
+export { playShopSfx, unlockShopAudio, setShopAudioDuck, getShopAudioDebugState } from './shop-audio.js?v=f81b3941';
 export {
   preloadShopImage,
   warmShopAssets,
@@ -25,7 +25,7 @@ export {
   getActiveShopFxCount,
   openPropMenu,
   closePropMenu,
-} from './shop-fx.js?v=3e8245da';
+} from './shop-fx.js?v=406d7211';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const fmt = (n) => Math.max(0, Math.round(Number(n) || 0)).toLocaleString('en-US');

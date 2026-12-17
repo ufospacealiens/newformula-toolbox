@@ -2,10 +2,11 @@
 // 全程只用 transform（translate3d / scale / rotate）與 opacity，無任何行內 style="…"，符合嚴格 CSP 與舊手機順暢要求。
 
 import { SHOP_ITEM_BY_ID, PROPS, PROP_BY_ID } from './shop-items.js?v=1a2a0abb';
-import { playShopSfx, unlockShopAudio } from './shop-audio.js?v=2fea98b0';
+import { playShopSfx, unlockShopAudio } from './shop-audio.js?v=f81b3941';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const COIN_IMG = '/shop-img/prop-coin.webp';
+const WEALTHGOD_IMG = '/shop-img/ent-wealthgod.webp';
 const ENTRANCE_GAP_MS = 300; // 多人同時坐下：一個一個播，每個間隔 0.3 秒
 
 // ---------- 1. 圖片共用快取池（同一張 WebP 只載一次，大家共用） ----------
@@ -25,6 +26,7 @@ export function preloadShopImage(url) {
 
 export function warmShopAssets() {
   preloadShopImage(COIN_IMG);
+  preloadShopImage(WEALTHGOD_IMG);
   for (const p of PROPS) preloadShopImage(p.img);
 }
 
@@ -112,57 +114,195 @@ function makeEl(tag, cls, text) {
   return e;
 }
 
+let entSvgUid = 0;
+
 function makeIngotSvg(big = false) {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 60 40');
   svg.setAttribute('class', big ? 'nf-ent-ingot nf-ent-ingot--big' : 'nf-ent-ingot');
+  const defs = document.createElementNS(SVG_NS, 'defs');
+  const gid = `nfIngotG_${++entSvgUid}`;
+  const g = document.createElementNS(SVG_NS, 'linearGradient');
+  g.setAttribute('id', gid); g.setAttribute('x1', '0%'); g.setAttribute('y1', '0%'); g.setAttribute('x2', '100%'); g.setAttribute('y2', '100%');
+  for (const [o, c] of [['0%', '#FFF8C4'], ['45%', '#FFD24A'], ['100%', '#C97B08']]) {
+    const s = document.createElementNS(SVG_NS, 'stop'); s.setAttribute('offset', o); s.setAttribute('stop-color', c); g.append(s);
+  }
+  defs.append(g);
   const p1 = document.createElementNS(SVG_NS, 'ellipse');
-  p1.setAttribute('cx', '30'); p1.setAttribute('cy', '16'); p1.setAttribute('rx', '13'); p1.setAttribute('ry', '9');
-  p1.setAttribute('fill', '#FFF099'); p1.setAttribute('stroke', '#8A5600'); p1.setAttribute('stroke-width', '2');
+  p1.setAttribute('cx', '30'); p1.setAttribute('cy', '15'); p1.setAttribute('rx', '14'); p1.setAttribute('ry', '9');
+  p1.setAttribute('fill', '#FFF5A8'); p1.setAttribute('stroke', '#8A5200'); p1.setAttribute('stroke-width', '2');
   const p2 = document.createElementNS(SVG_NS, 'path');
-  p2.setAttribute('d', 'M4 16 Q16 26 30 26 Q44 26 56 16 L47 34 Q30 39 13 34 Z');
-  p2.setAttribute('fill', '#F4B41A'); p2.setAttribute('stroke', '#7A4900'); p2.setAttribute('stroke-width', '2');
-  svg.append(p1, p2);
+  p2.setAttribute('d', 'M4 15 Q16 25 30 25 Q44 25 56 15 L47 34 Q30 39 13 34 Z');
+  p2.setAttribute('fill', `url(#${gid})`); p2.setAttribute('stroke', '#7A4600'); p2.setAttribute('stroke-width', '2');
+  const hi = document.createElementNS(SVG_NS, 'ellipse');
+  hi.setAttribute('cx', '26'); hi.setAttribute('cy', '12'); hi.setAttribute('rx', '5'); hi.setAttribute('ry', '2.5');
+  hi.setAttribute('fill', '#FFFFFF'); hi.setAttribute('opacity', '0.75');
+  svg.append(defs, p1, p2, hi);
   return svg;
 }
 
 function makeLanternSvg() {
   const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 36 48');
+  svg.setAttribute('viewBox', '0 0 40 56');
   svg.setAttribute('class', 'nf-ent-lantern');
+  const defs = document.createElementNS(SVG_NS, 'defs');
+  const gid = `nfLanG_${++entSvgUid}`;
+  const g = document.createElementNS(SVG_NS, 'radialGradient');
+  g.setAttribute('id', gid); g.setAttribute('cx', '50%'); g.setAttribute('cy', '45%'); g.setAttribute('r', '55%');
+  for (const [o, c] of [['0%', '#FF8A3D'], ['45%', '#E31E18'], ['100%', '#8E0808']]) {
+    const s = document.createElementNS(SVG_NS, 'stop'); s.setAttribute('offset', o); s.setAttribute('stop-color', c); g.append(s);
+  }
+  defs.append(g);
+  const cord = document.createElementNS(SVG_NS, 'line');
+  cord.setAttribute('x1', '20'); cord.setAttribute('y1', '0'); cord.setAttribute('x2', '20'); cord.setAttribute('y2', '7');
+  cord.setAttribute('stroke', '#FFD24A'); cord.setAttribute('stroke-width', '2');
   const top = document.createElementNS(SVG_NS, 'rect');
-  top.setAttribute('x', '11'); top.setAttribute('y', '4'); top.setAttribute('width', '14'); top.setAttribute('height', '4');
+  top.setAttribute('x', '12'); top.setAttribute('y', '6'); top.setAttribute('width', '16'); top.setAttribute('height', '4'); top.setAttribute('rx', '1.5');
   top.setAttribute('fill', '#FFD24A');
   const body = document.createElementNS(SVG_NS, 'ellipse');
-  body.setAttribute('cx', '18'); body.setAttribute('cy', '22'); body.setAttribute('rx', '14'); body.setAttribute('ry', '15');
-  body.setAttribute('fill', '#D91E18'); body.setAttribute('stroke', '#FFD24A'); body.setAttribute('stroke-width', '2');
+  body.setAttribute('cx', '20'); body.setAttribute('cy', '24'); body.setAttribute('rx', '15'); body.setAttribute('ry', '15');
+  body.setAttribute('fill', `url(#${gid})`); body.setAttribute('stroke', '#FFD24A'); body.setAttribute('stroke-width', '2');
+  const ribL = document.createElementNS(SVG_NS, 'path');
+  ribL.setAttribute('d', 'M14 10 Q10 24 14 38 M26 10 Q30 24 26 38 M20 9 L20 39');
+  ribL.setAttribute('fill', 'none'); ribL.setAttribute('stroke', 'rgba(255,210,74,.55)'); ribL.setAttribute('stroke-width', '1.2');
   const bot = document.createElementNS(SVG_NS, 'rect');
-  bot.setAttribute('x', '12'); bot.setAttribute('y', '36'); bot.setAttribute('width', '12'); bot.setAttribute('height', '4');
+  bot.setAttribute('x', '13'); bot.setAttribute('y', '38'); bot.setAttribute('width', '14'); bot.setAttribute('height', '4'); bot.setAttribute('rx', '1.5');
   bot.setAttribute('fill', '#FFD24A');
   const tassel = document.createElementNS(SVG_NS, 'path');
-  tassel.setAttribute('d', 'M15 40v7M18 40v8M21 40v7');
-  tassel.setAttribute('stroke', '#FFD24A'); tassel.setAttribute('stroke-width', '2');
-  svg.append(top, body, bot, tassel);
+  tassel.setAttribute('d', 'M16 42v10M20 42v12M24 42v10');
+  tassel.setAttribute('stroke', '#FFD24A'); tassel.setAttribute('stroke-width', '2'); tassel.setAttribute('stroke-linecap', 'round');
+  svg.append(defs, cord, top, body, ribL, bot, tassel);
   return svg;
 }
 
-function makeBoltSvg(mirror = false) {
+function makeFractalBoltSvg(variant = 0) {
   const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 96 112');
-  svg.setAttribute('class', 'nf-ent-bolt');
-  const path = document.createElementNS(SVG_NS, 'path');
-  path.setAttribute('d', mirror
-    ? 'M74 2 L46 46 L62 48 L34 108 L54 58 L38 56 Z'
-    : 'M22 2 L50 46 L34 48 L62 108 L42 58 L58 56 Z');
-  path.setAttribute('fill', '#F2FAFF');
-  path.setAttribute('stroke', '#4DA6FF');
-  path.setAttribute('stroke-width', '2.5');
-  svg.append(path);
+  svg.setAttribute('viewBox', '0 0 140 175');
+  svg.setAttribute('class', 'nf-ent-bolt-svg');
+  // 3 組多段分岔高壓寫實閃電路徑（主幹＋多道鋸齒側支）
+  const shapes = [
+    {
+      main: 'M72 0 L61 24 L76 34 L54 68 L69 78 L48 118 L64 126 L56 168',
+      branches: [
+        'M61 24 L42 42 L34 54',
+        'M76 34 L98 52 L112 66',
+        'M54 68 L30 88 L20 104',
+        'M69 78 L96 104 L106 122',
+        'M48 118 L28 140',
+      ],
+    },
+    {
+      main: 'M42 0 L56 26 L44 38 L68 72 L55 86 L78 122 L66 134 L74 170',
+      branches: [
+        'M56 26 L78 40 L90 54',
+        'M44 38 L24 62 L18 76',
+        'M68 72 L94 90 L108 106',
+        'M55 86 L34 114',
+      ],
+    },
+    {
+      main: 'M102 0 L86 28 L98 40 L74 74 L85 88 L64 124 L76 134 L66 170',
+      branches: [
+        'M86 28 L64 44 L52 56',
+        'M98 40 L118 62 L126 78',
+        'M74 74 L48 96 L38 112',
+        'M85 88 L108 114',
+      ],
+    },
+  ];
+  const sh = shapes[variant % shapes.length];
+  const addStroke = (d, cls, width) => {
+    const p = document.createElementNS(SVG_NS, 'path');
+    p.setAttribute('d', d);
+    p.setAttribute('fill', 'none');
+    p.setAttribute('class', cls);
+    p.setAttribute('stroke-width', String(width));
+    p.setAttribute('stroke-linecap', 'round');
+    p.setAttribute('stroke-linejoin', 'round');
+    svg.append(p);
+  };
+  // 外層電漿紫藍強光暈 + 中層亮天藍電弧 + 核心純白熾熱閃電
+  addStroke(sh.main, 'nf-bolt-aura', 9.5);
+  for (const b of sh.branches) addStroke(b, 'nf-bolt-aura', 4.5);
+  addStroke(sh.main, 'nf-bolt-mid', 4.4);
+  for (const b of sh.branches) addStroke(b, 'nf-bolt-mid', 2.2);
+  addStroke(sh.main, 'nf-bolt-core', 2.0);
+  for (const b of sh.branches) addStroke(b, 'nf-bolt-core', 1.1);
   return svg;
 }
 
-// ---------- 4. 六款登場動畫（每個 <= 2.1s，嚴格 < 2.5s；粒子 <= 33 個，播完 100% 移除不留殘影） ----------
-async function runEntranceOnContainer(container, cx, cy, itemId) {
+function makeSparkArcSvg(variant = 0) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 60 28');
+  svg.setAttribute('class', 'nf-thun-arc');
+  const paths = [
+    'M2 16 L16 6 L28 19 L44 7 L58 15',
+    'M2 12 L18 22 L31 8 L46 20 L58 10',
+  ];
+  for (const [cls, w] of [['nf-bolt-mid', 3.4], ['nf-bolt-core', 1.5]]) {
+    const p = document.createElementNS(SVG_NS, 'path');
+    p.setAttribute('d', paths[variant % 2]);
+    p.setAttribute('fill', 'none');
+    p.setAttribute('class', cls);
+    p.setAttribute('stroke-width', String(w));
+    p.setAttribute('stroke-linecap', 'round');
+    p.setAttribute('stroke-linejoin', 'round');
+    svg.append(p);
+  }
+  return svg;
+}
+
+function makeSunburstSvg() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 220 220');
+  svg.setAttribute('class', 'nf-wg-sunburst');
+  const defs = document.createElementNS(SVG_NS, 'defs');
+  const gid = `nfSunG_${++entSvgUid}`;
+  const g = document.createElementNS(SVG_NS, 'radialGradient');
+  g.setAttribute('id', gid); g.setAttribute('cx', '50%'); g.setAttribute('cy', '50%'); g.setAttribute('r', '50%');
+  for (const [o, c, op] of [['0%', '#FFF8C4', '0.96'], ['36%', '#FFD147', '0.78'], ['76%', '#FF8C00', '0.32'], ['100%', '#FF5500', '0']]) {
+    const s = document.createElementNS(SVG_NS, 'stop'); s.setAttribute('offset', o); s.setAttribute('stop-color', c); s.setAttribute('stop-opacity', op); g.append(s);
+  }
+  defs.append(g);
+  svg.append(defs);
+  for (let i = 0; i < 12; i++) {
+    const a1 = (i / 12) * Math.PI * 2;
+    const a2 = a1 + (Math.PI / 16);
+    const x1 = 110 + Math.cos(a1) * 108;
+    const y1 = 110 + Math.sin(a1) * 108;
+    const x2 = 110 + Math.cos(a2) * 108;
+    const y2 = 110 + Math.sin(a2) * 108;
+    const ray = document.createElementNS(SVG_NS, 'polygon');
+    ray.setAttribute('points', `110,110 ${x1.toFixed(1)},${y1.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`);
+    ray.setAttribute('fill', `url(#${gid})`);
+    svg.append(ray);
+  }
+  return svg;
+}
+
+function makeVortexSvg() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 180 180');
+  svg.setAttribute('class', 'nf-card-vortex');
+  const arcs = [
+    ['M90 14 A76 76 0 0 1 162 72', 'rgba(130, 214, 255, .85)', 3],
+    ['M164 98 A74 74 0 0 1 94 166', 'rgba(255, 224, 128, .9)', 3.2],
+    ['M78 164 A74 74 0 0 1 16 96', 'rgba(130, 214, 255, .78)', 2.8],
+    ['M20 74 A72 72 0 0 1 82 18', 'rgba(255, 236, 170, .82)', 2.4],
+    ['M90 36 A54 54 0 0 1 142 86', 'rgba(255, 255, 255, .75)', 2.2],
+    ['M90 144 A54 54 0 0 1 38 94', 'rgba(255, 215, 102, .75)', 2.2],
+  ];
+  for (const [d, col, w] of arcs) {
+    const p = document.createElementNS(SVG_NS, 'path');
+    p.setAttribute('d', d); p.setAttribute('fill', 'none'); p.setAttribute('stroke', col);
+    p.setAttribute('stroke-width', String(w)); p.setAttribute('stroke-linecap', 'round');
+    svg.append(p);
+  }
+  return svg;
+}
+
+// ---------- 4. 六款登場動畫（高質感多層次視覺，每個 <= 2.3s < 2.5s，純 GPU transform/opacity，播完零殘影） ----------
+async function runEntranceOnContainer(container, cx, cy, itemId, targetEl = null) {
   const item = SHOP_ITEM_BY_ID[itemId];
   if (!item || item.category !== 'entrance' || !container) return;
 
@@ -170,9 +310,9 @@ async function runEntranceOnContainer(container, cx, cy, itemId) {
 
   const anchor = makeEl('div', 'nf-fx-anchor');
   container.append(anchor);
-  pinAt(anchor, cx, cy, 2400);
+  pinAt(anchor, cx, cy, 2450);
 
-  const killTimer = setTimeout(() => anchor.remove(), 2350);
+  const killTimer = setTimeout(() => anchor.remove(), 2400);
   try {
     if (calmQuery.matches) {
       const halo = makeEl('div', 'nf-ent-halo');
@@ -182,190 +322,435 @@ async function runEntranceOnContainer(container, cx, cy, itemId) {
     }
 
     if (itemId === 'ent_carpet') {
-      // 1) 巨星紅毯：紅毯從座位前方鋪開，兩側兩道聚光燈打下來＋閃光燈
+      // 1) 巨星紅毯：華麗金邊天鵝絨紅毯鋪開＋黃金柱光暈＋雙交錯舞台聚光燈＋星芒快門閃光燈＋金粉星光
       const carpet = makeEl('div', 'nf-ent-carpet');
+      const sheen = makeEl('div', 'nf-ent-carpet-sheen');
+      carpet.append(sheen);
       const beamL = makeEl('div', 'nf-ent-beam');
       const beamR = makeEl('div', 'nf-ent-beam');
-      anchor.append(carpet, beamL, beamR);
+      const vipAura = makeEl('div', 'nf-ent-vip-aura');
+      anchor.append(vipAura, carpet, beamL, beamR);
+
       const jobs = [
+        wa(vipAura, [
+          { transform: 'scale(.35)', opacity: 0 },
+          { transform: 'scale(1.15)', opacity: 0.9, offset: 0.25 },
+          { transform: 'scale(1.05)', opacity: 0.78, offset: 0.76 },
+          { transform: 'scale(1.25)', opacity: 0 },
+        ], { duration: 2050 }),
         wa(carpet, [
-          { transform: 'translate3d(0, 8px, 0) scaleY(.05)', opacity: 0 },
-          { transform: 'translate3d(0, 8px, 0) scaleY(1)', opacity: 1, offset: 0.25 },
-          { transform: 'translate3d(0, 8px, 0) scaleY(1)', opacity: 1, offset: 0.8 },
-          { transform: 'translate3d(0, 12px, 0) scaleY(.92)', opacity: 0 },
-        ], { duration: 1950, easing: 'ease-out' }),
+          { transform: 'translate3d(0, 6px, 0) scaleY(.04)', opacity: 0 },
+          { transform: 'translate3d(0, 6px, 0) scaleY(1.04)', opacity: 1, offset: 0.2 },
+          { transform: 'translate3d(0, 6px, 0) scaleY(1)', opacity: 1, offset: 0.78 },
+          { transform: 'translate3d(0, 14px, 0) scaleY(.92)', opacity: 0 },
+        ], { duration: 2080, easing: 'cubic-bezier(.18,.84,.28,1)' }),
+        wa(sheen, [
+          { transform: 'translate3d(0, -100%, 0)', opacity: 0 },
+          { transform: 'translate3d(0, 0%, 0)', opacity: 0.75, offset: 0.35 },
+          { transform: 'translate3d(0, 120%, 0)', opacity: 0 },
+        ], { duration: 1100, delay: 220 }),
         wa(beamL, [
-          { transform: 'translate3d(-34px, 0, 0) rotate(-26deg)', opacity: 0 },
-          { transform: 'translate3d(-20px, 0, 0) rotate(-14deg)', opacity: 0.92, offset: 0.22 },
-          { transform: 'translate3d(-12px, 0, 0) rotate(-8deg)', opacity: 0.88, offset: 0.76 },
-          { transform: 'translate3d(-18px, 0, 0) rotate(-14deg)', opacity: 0 },
-        ], { duration: 1950 }),
+          { transform: 'translate3d(-44px, 0, 0) rotate(-32deg) scaleX(.7)', opacity: 0 },
+          { transform: 'translate3d(-18px, 0, 0) rotate(-14deg) scaleX(1)', opacity: 0.95, offset: 0.22 },
+          { transform: 'translate3d(-6px, 0, 0) rotate(-4deg) scaleX(1.05)', opacity: 0.9, offset: 0.52 },
+          { transform: 'translate3d(-22px, 0, 0) rotate(-18deg) scaleX(1)', opacity: 0.85, offset: 0.8 },
+          { transform: 'translate3d(-34px, 0, 0) rotate(-26deg) scaleX(.8)', opacity: 0 },
+        ], { duration: 2080 }),
         wa(beamR, [
-          { transform: 'translate3d(34px, 0, 0) rotate(26deg)', opacity: 0 },
-          { transform: 'translate3d(20px, 0, 0) rotate(14deg)', opacity: 0.92, offset: 0.22 },
-          { transform: 'translate3d(12px, 0, 0) rotate(8deg)', opacity: 0.88, offset: 0.76 },
-          { transform: 'translate3d(18px, 0, 0) rotate(14deg)', opacity: 0 },
-        ], { duration: 1950 }),
+          { transform: 'translate3d(44px, 0, 0) rotate(32deg) scaleX(.7)', opacity: 0 },
+          { transform: 'translate3d(18px, 0, 0) rotate(14deg) scaleX(1)', opacity: 0.95, offset: 0.22 },
+          { transform: 'translate3d(6px, 0, 0) rotate(4deg) scaleX(1.05)', opacity: 0.9, offset: 0.52 },
+          { transform: 'translate3d(22px, 0, 0) rotate(18deg) scaleX(1)', opacity: 0.85, offset: 0.8 },
+          { transform: 'translate3d(34px, 0, 0) rotate(26deg) scaleX(.8)', opacity: 0 },
+        ], { duration: 2080 }),
       ];
-      for (const [delay, fx, fy] of [[420, -24, -18], [880, 26, -12], [1320, -4, -30]]) {
-        const fl = makeEl('div', 'nf-ent-flash');
+
+      // 6 道星芒狗仔相機閃光燈（精準對齊 4 聲真實快門＋連拍閃光）
+      for (const [delay, fx, fy, sc] of [
+        [280, -34, -22, 1.3],
+        [440, 38, -8, 1.05],
+        [640, 28, -32, 1.45],
+        [860, -24, 12, 1.0],
+        [1040, -6, -38, 1.5],
+        [1380, 32, -16, 1.25],
+      ]) {
+        const fl = makeEl('div', 'nf-ent-paparazzi');
         anchor.append(fl);
         jobs.push(wa(fl, [
-          { transform: `translate3d(${fx}px, ${fy}px, 0) scale(.2)`, opacity: 0 },
-          { transform: `translate3d(${fx}px, ${fy}px, 0) scale(1.35)`, opacity: 1, offset: 0.25 },
-          { transform: `translate3d(${fx}px, ${fy}px, 0) scale(.6)`, opacity: 0 },
-        ], { duration: 280, delay }));
+          { transform: `translate3d(${fx}px, ${fy}px, 0) scale(.15) rotate(0deg)`, opacity: 0 },
+          { transform: `translate3d(${fx}px, ${fy}px, 0) scale(${sc}) rotate(22deg)`, opacity: 1, offset: 0.22 },
+          { transform: `translate3d(${fx}px, ${fy}px, 0) scale(${(sc * 0.45).toFixed(2)}) rotate(45deg)`, opacity: 0 },
+        ], { duration: 290, delay, easing: 'cubic-bezier(.15,.85,.3,1)' }));
+      }
+
+      // 8 顆緩緩飄升的金色星塵
+      for (let i = 0; i < 8; i++) {
+        const g = makeEl('div', 'nf-ent-glint');
+        anchor.append(g);
+        const gx = (i - 3.5) * 16;
+        jobs.push(wa(g, [
+          { transform: `translate3d(${gx}px, 38px, 0) scale(.2) rotate(0deg)`, opacity: 0 },
+          { transform: `translate3d(${(gx + (i % 2 ? 6 : -6))}px, -8px, 0) scale(.95) rotate(60deg)`, opacity: 0.95, offset: 0.45 },
+          { transform: `translate3d(${(gx + (i % 2 ? 12 : -12))}px, -46px, 0) scale(.2) rotate(120deg)`, opacity: 0 },
+        ], { duration: 1200, delay: 180 + i * 110 }));
       }
       await Promise.all(jobs);
     } else if (itemId === 'ent_firework') {
-      // 2) 煙火登場：座位上方炸開 3 朵彩色煙火（共 33 顆粒子 <= 40 上限）
+      // 2) 煙火登場：3 枚升空拖尾火箭 → 空中綻放雙環菊花拉絲煙火（帶光環核心、重力垂落與閃爍尾韻）
       const bursts = [
-        { delay: 480, ox: -28, oy: -44, r: 44, cls: 'c0' },
-        { delay: 780, ox: 28, oy: -48, r: 46, cls: 'c1' },
-        { delay: 1060, ox: 0, oy: -62, r: 52, cls: 'c2' },
+        { launchDelay: 0,   burstDelay: 380, ox: -38, oy: -48, r: 52, outerCls: 'c0', innerCls: 'c1' },
+        { launchDelay: 280, burstDelay: 680, ox: 40,  oy: -54, r: 56, outerCls: 'c2', innerCls: 'c3' },
+        { launchDelay: 560, burstDelay: 980, ox: 0,   oy: -70, r: 66, outerCls: 'c1', innerCls: 'c0' },
       ];
       const jobs = [];
-      // 升空火光
-      const trail = makeEl('div', 'nf-ent-fw nf-ent-fw--c1');
-      anchor.append(trail);
-      jobs.push(wa(trail, [
-        { transform: 'translate3d(0, 18px, 0) scale(1)', opacity: 1 },
-        { transform: 'translate3d(-12px, -46px, 0) scale(.7)', opacity: 0.9, offset: 0.85 },
-        { transform: 'translate3d(-16px, -50px, 0) scale(.2)', opacity: 0 },
-      ], { duration: 500, easing: 'ease-out' }));
-
       for (const b of bursts) {
-        for (let i = 0; i < 11; i++) {
-          const ang = (i / 11) * Math.PI * 2;
-          const dx = b.ox + Math.cos(ang) * b.r;
-          const dy = b.oy + Math.sin(ang) * b.r;
-          const dot = makeEl('div', `nf-ent-fw nf-ent-fw--${i % 3 === 0 ? 'c3' : b.cls}`);
+        // 升空火光尾跡
+        const rocket = makeEl('div', `nf-fw-rocket nf-ent-fw--${b.outerCls}`);
+        anchor.append(rocket);
+        const sx = b.ox * 0.35;
+        jobs.push(wa(rocket, [
+          { transform: `translate3d(${sx.toFixed(1)}px, 28px, 0) scale(.9, 1.4)`, opacity: 0.95 },
+          { transform: `translate3d(${b.ox}px, ${b.oy}px, 0) scale(.7, 1.1)`, opacity: 1, offset: 0.88 },
+          { transform: `translate3d(${b.ox}px, ${(b.oy - 4)}px, 0) scale(.2)`, opacity: 0 },
+        ], { duration: Math.max(260, b.burstDelay - b.launchDelay), delay: b.launchDelay, easing: 'cubic-bezier(.2,.75,.35,1)' }));
+
+        // 炸開瞬間強光核心＋擴散色環
+        const core = makeEl('div', `nf-fw-core nf-fw-core--${b.outerCls}`);
+        anchor.append(core);
+        jobs.push(wa(core, [
+          { transform: `translate3d(${b.ox}px, ${b.oy}px, 0) scale(.18)`, opacity: 1 },
+          { transform: `translate3d(${b.ox}px, ${b.oy}px, 0) scale(1.35)`, opacity: 0.9, offset: 0.25 },
+          { transform: `translate3d(${b.ox}px, ${b.oy}px, 0) scale(2.1)`, opacity: 0 },
+        ], { duration: 420, delay: b.burstDelay, easing: 'ease-out' }));
+
+        // 外環 12 道拉絲煙火芒跡（順飛行方向拉長＋重力垂墜閃滅）
+        for (let i = 0; i < 12; i++) {
+          const ang = (i / 12) * Math.PI * 2 + (b.ox ? 0.14 : 0);
+          const deg = (ang * 180) / Math.PI;
+          const dist = b.r * (0.86 + (i % 3) * 0.12);
+          const dx = b.ox + Math.cos(ang) * dist;
+          const dy = b.oy + Math.sin(ang) * dist;
+          const st = makeEl('div', `nf-fw-streak nf-fw-streak--${i % 4 === 0 ? 'w' : b.outerCls}`);
+          anchor.append(st);
+          jobs.push(wa(st, [
+            { transform: `translate3d(${b.ox}px, ${b.oy}px, 0) rotate(${deg.toFixed(0)}deg) scale(.2, .8)`, opacity: 0 },
+            { transform: `translate3d(${(b.ox + (dx - b.ox) * 0.45).toFixed(1)}px, ${(b.oy + (dy - b.oy) * 0.45).toFixed(1)}px, 0) rotate(${deg.toFixed(0)}deg) scale(1.35, 1)`, opacity: 1, offset: 0.22 },
+            { transform: `translate3d(${dx.toFixed(1)}px, ${(dy + 12).toFixed(1)}px, 0) rotate(${(deg + (Math.cos(ang) >= 0 ? 12 : -12)).toFixed(0)}deg) scale(.9, .9)`, opacity: 0.95, offset: 0.64 },
+            { transform: `translate3d(${(dx + (dx - b.ox) * 0.12).toFixed(1)}px, ${(dy + 30).toFixed(1)}px, 0) rotate(${(deg + (Math.cos(ang) >= 0 ? 22 : -22)).toFixed(0)}deg) scale(.25, .6)`, opacity: 0 },
+          ], { duration: 1020, delay: b.burstDelay, easing: 'cubic-bezier(.14,.84,.3,1)' }));
+        }
+
+        // 內環 6 顆撞色花蕊火星
+        for (let i = 0; i < 6; i++) {
+          const ang = (i / 6) * Math.PI * 2 + 0.3;
+          const dx = b.ox + Math.cos(ang) * (b.r * 0.48);
+          const dy = b.oy + Math.sin(ang) * (b.r * 0.48);
+          const dot = makeEl('div', `nf-ent-fw nf-ent-fw--${b.innerCls}`);
           anchor.append(dot);
           jobs.push(wa(dot, [
             { transform: `translate3d(${b.ox}px, ${b.oy}px, 0) scale(.3)`, opacity: 0 },
-            { transform: `translate3d(${b.ox}px, ${b.oy}px, 0) scale(1.25)`, opacity: 1, offset: 0.1 },
-            { transform: `translate3d(${dx.toFixed(1)}px, ${(dy + 10).toFixed(1)}px, 0) scale(.9)`, opacity: 0.92, offset: 0.68 },
-            { transform: `translate3d(${(dx * 1.08).toFixed(1)}px, ${(dy + 22).toFixed(1)}px, 0) scale(.2)`, opacity: 0 },
-          ], { duration: 920, delay: b.delay, easing: 'cubic-bezier(.16,.84,.36,1)' }));
+            { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(1.15)`, opacity: 1, offset: 0.38 },
+            { transform: `translate3d(${dx.toFixed(1)}px, ${(dy + 18).toFixed(1)}px, 0) scale(.2)`, opacity: 0 },
+          ], { duration: 820, delay: b.burstDelay + 55, easing: 'ease-out' }));
         }
       }
       await Promise.all(jobs);
     } else if (itemId === 'ent_coinrain') {
-      // 3) 金幣雨：24 枚金幣（<= 40）從座位上方落下，掉在名牌上彈跳再淡出
+      // 3) 金幣雨（純淨加強版）：無背景大光圈，30 枚遠近層次立體翻轉金幣傾瀉落下、雙段自然彈跳＋細緻金屬反光星點
       preloadShopImage(COIN_IMG);
       const jobs = [];
-      for (let i = 0; i < 24; i++) {
+      for (let i = 0; i < 30; i++) {
         const img = makeEl('img', 'nf-ent-coin');
         img.src = COIN_IMG;
         img.alt = '';
         anchor.append(img);
-        const x = ((i % 8) - 3.5) * 14 + ((i * 7) % 9) - 4;
-        const bounceX = x + (i % 2 === 0 ? -10 : 10);
-        const delay = (i * 46) % 720;
-        const rot = (i % 2 === 0 ? 1 : -1) * (180 + (i * 37) % 180);
+        const col = (i % 10) - 4.5;
+        const x = col * 13 + ((i * 7) % 11) - 5;
+        const dir = i % 2 === 0 ? -1 : 1;
+        const bounceX1 = x + dir * (11 + (i % 4) * 3);
+        const bounceX2 = bounceX1 + dir * (8 + (i % 3) * 3);
+        const delay = (i * 38) % 820;
+        const sz = 0.72 + (i % 4) * 0.13; // 遠近景大小層次
+        const rotZ = dir * (180 + (i * 43) % 210);
+        const flipY = 360 + (i % 3) * 180;
+        const dropY = 24 + (i % 3) * 4;
+        const hopY = dropY - (22 + (i % 4) * 5);
         jobs.push(wa(img, [
-          { transform: `translate3d(${x}px, -96px, 0) scale(.75) rotate(0deg)`, opacity: 0 },
-          { transform: `translate3d(${x}px, -74px, 0) scale(.95) rotate(${rot * 0.25}deg)`, opacity: 1, offset: 0.16 },
-          { transform: `translate3d(${x}px, 26px, 0) scale(1) rotate(${rot * 0.7}deg)`, opacity: 1, offset: 0.62 },
-          { transform: `translate3d(${bounceX}px, 4px, 0) scale(.92) rotate(${rot * 0.9}deg)`, opacity: 0.95, offset: 0.8 },
-          { transform: `translate3d(${bounceX * 1.15}px, 32px, 0) scale(.65) rotate(${rot}deg)`, opacity: 0 },
-        ], { duration: 1220, delay, easing: 'ease-in-out' }));
+          { transform: `translate3d(${x.toFixed(1)}px, -112px, 0) scale(${(sz * 0.76).toFixed(2)}) rotateY(0deg) rotateZ(0deg)`, opacity: 0 },
+          { transform: `translate3d(${x.toFixed(1)}px, -82px, 0) scale(${sz.toFixed(2)}) rotateY(${(flipY * 0.2).toFixed(0)}deg) rotateZ(${(rotZ * 0.22).toFixed(0)}deg)`, opacity: 1, offset: 0.14 },
+          { transform: `translate3d(${x.toFixed(1)}px, ${dropY}px, 0) scale(${(sz * 1.05).toFixed(2)}) rotateY(${(flipY * 0.56).toFixed(0)}deg) rotateZ(${(rotZ * 0.6).toFixed(0)}deg)`, opacity: 1, offset: 0.52 },
+          { transform: `translate3d(${bounceX1.toFixed(1)}px, ${hopY}px, 0) scale(${(sz * 0.96).toFixed(2)}) rotateY(${(flipY * 0.78).toFixed(0)}deg) rotateZ(${(rotZ * 0.82).toFixed(0)}deg)`, opacity: 0.98, offset: 0.72 },
+          { transform: `translate3d(${bounceX2.toFixed(1)}px, ${(dropY + 14)}px, 0) scale(${(sz * 0.68).toFixed(2)}) rotateY(${flipY}deg) rotateZ(${rotZ}deg)`, opacity: 0 },
+        ], { duration: 1260, delay, easing: 'cubic-bezier(.28,.6,.42,1)' }));
+      }
+      // 僅在金幣撞擊彈跳瞬間點綴 6 顆細小金屬反光星芒（完全不加背景大光圈）
+      for (let i = 0; i < 6; i++) {
+        const gl = makeEl('div', 'nf-ent-glint');
+        anchor.append(gl);
+        const gx = (i - 2.5) * 20;
+        const gy = 18 + (i % 2) * 8;
+        jobs.push(wa(gl, [
+          { transform: `translate3d(${gx}px, ${gy}px, 0) scale(.12) rotate(0deg)`, opacity: 0 },
+          { transform: `translate3d(${gx}px, ${(gy - 6)}px, 0) scale(.85) rotate(45deg)`, opacity: 0.95, offset: 0.35 },
+          { transform: `translate3d(${gx}px, ${(gy - 12)}px, 0) scale(.12) rotate(90deg)`, opacity: 0 },
+        ], { duration: 360, delay: 440 + i * 145 }));
       }
       await Promise.all(jobs);
     } else if (itemId === 'ent_cardspin') {
-      // 4) 撲克牌旋風：10 張撲克牌繞著大頭貼轉一圈，再往外散開
+      // 4) 撲克牌旋風（加強版）：雙層氣流渦旋環＋14 張精裝撲克牌雙軌道高速龍捲風＋猛烈360°爆散
+      const vortex = makeVortexSvg();
+      const burstFlash = makeEl('div', 'nf-card-flash');
+      anchor.append(vortex, burstFlash);
+
       const suits = [
-        ['♠A', false], ['♥K', true], ['♦Q', true], ['♣J', false], ['♠10', false],
-        ['♥A', true], ['♦K', true], ['♣Q', false], ['♠K', false], ['♥Q', true],
+        ['A', '♠', false], ['K', '♥', true], ['Q', '♦', true], ['J', '♣', false],
+        ['10', '♠', false], ['A', '♥', true], ['K', '♦', true], ['Q', '♣', false],
+        ['A', '♦', true], ['K', '♠', false], ['J', '♥', true], ['10', '♥', true],
+        ['A', '♣', false], ['K', '♣', false],
       ];
-      const jobs = suits.map(([label, isRed], i) => {
-        const card = makeEl('div', `nf-ent-card${isRed ? ' is-red' : ''}`, label);
+      const jobs = [
+        wa(vortex, [
+          { transform: 'scale(.25) rotate(0deg)', opacity: 0 },
+          { transform: 'scale(1.05) rotate(220deg)', opacity: 0.92, offset: 0.26 },
+          { transform: 'scale(1.18) rotate(520deg)', opacity: 0.88, offset: 0.62 },
+          { transform: 'scale(1.65) rotate(780deg)', opacity: 0 },
+        ], { duration: 1780, easing: 'cubic-bezier(.22,.72,.28,1)' }),
+        wa(burstFlash, [
+          { transform: 'scale(.2)', opacity: 0 },
+          { transform: 'scale(1.55)', opacity: 0.9, offset: 0.35 },
+          { transform: 'scale(2.1)', opacity: 0 },
+        ], { duration: 420, delay: 980, easing: 'ease-out' }),
+      ];
+
+      suits.forEach(([rank, suit, isRed], i) => {
+        const card = makeEl('div', `nf-ent-card${isRed ? ' is-red' : ''}`);
+        const top = makeEl('span', 'nf-card-corner', `${rank}${suit}`);
+        const mid = makeEl('span', 'nf-card-pip', suit);
+        card.append(top, mid);
         anchor.append(card);
+        const outer = i % 2 === 0;
         const a0 = (i / suits.length) * Math.PI * 2;
-        const a1 = a0 + Math.PI * 1.35;
-        const a2 = a0 + Math.PI * 2.2;
-        const rOrbit = 42;
-        const rBurst = 78;
-        return wa(card, [
-          { transform: `translate3d(${(Math.cos(a0) * 16).toFixed(1)}px, ${(Math.sin(a0) * 16).toFixed(1)}px, 0) scale(.4) rotate(0deg)`, opacity: 0 },
-          { transform: `translate3d(${(Math.cos(a0 + 0.6) * rOrbit).toFixed(1)}px, ${(Math.sin(a0 + 0.6) * rOrbit).toFixed(1)}px, 0) scale(1) rotate(120deg)`, opacity: 1, offset: 0.25 },
-          { transform: `translate3d(${(Math.cos(a1) * rOrbit).toFixed(1)}px, ${(Math.sin(a1) * rOrbit).toFixed(1)}px, 0) scale(1.04) rotate(260deg)`, opacity: 1, offset: 0.56 },
-          { transform: `translate3d(${(Math.cos(a2) * rBurst).toFixed(1)}px, ${(Math.sin(a2) * rBurst).toFixed(1)}px, 0) scale(.75) rotate(420deg)`, opacity: 0 },
-        ], { duration: 1780, delay: i * 24, easing: 'cubic-bezier(.22,.72,.28,1)' });
+        const aMid = a0 + (outer ? Math.PI * 1.1 : Math.PI * 1.35);
+        const aSpin = a0 + (outer ? Math.PI * 2.15 : Math.PI * 2.55);
+        const aOut = aSpin + 0.55;
+        const r1 = outer ? 50 : 35;
+        const rBurst = outer ? 96 : 74;
+        jobs.push(wa(card, [
+          { transform: `translate3d(${(Math.cos(a0) * 12).toFixed(1)}px, ${(Math.sin(a0) * 12).toFixed(1)}px, 0) scale(.35) rotateY(160deg) rotate(0deg)`, opacity: 0 },
+          { transform: `translate3d(${(Math.cos(aMid) * r1).toFixed(1)}px, ${(Math.sin(aMid) * r1).toFixed(1)}px, 0) scale(1.04) rotateY(0deg) rotate(${(outer ? 180 : -180)}deg)`, opacity: 1, offset: 0.28 },
+          { transform: `translate3d(${(Math.cos(aSpin) * (r1 + 8)).toFixed(1)}px, ${(Math.sin(aSpin) * (r1 + 8)).toFixed(1)}px, 0) scale(1.12) rotateY(360deg) rotate(${(outer ? 390 : -360)}deg)`, opacity: 1, offset: 0.58 },
+          { transform: `translate3d(${(Math.cos(aOut) * rBurst).toFixed(1)}px, ${(Math.sin(aOut) * rBurst).toFixed(1)}px, 0) scale(.72) rotateY(540deg) rotate(${(outer ? 560 : -520)}deg)`, opacity: 0 },
+        ], { duration: 1760, delay: i * 18, easing: 'cubic-bezier(.2,.78,.26,1)' }));
       });
       await Promise.all(jobs);
     } else if (itemId === 'ent_thunder') {
-      // 5) 雷電降臨：兩道藍白閃電打在座位，大頭貼閃一下白光
-      const boltL = makeBoltSvg(false);
-      const boltR = makeBoltSvg(true);
-      const halo = makeEl('div', 'nf-ent-halo');
-      anchor.append(halo, boltL, boltR);
-      await Promise.all([
-        wa(boltL, [
-          { transform: 'translate3d(-24px, -18px, 0) scaleY(.2)', opacity: 0 },
-          { transform: 'translate3d(-24px, 0, 0) scaleY(1.05)', opacity: 1, offset: 0.12 },
-          { transform: 'translate3d(-24px, 0, 0) scaleY(1)', opacity: 0.35, offset: 0.24 },
-          { transform: 'translate3d(-24px, 0, 0) scaleY(1.08)', opacity: 1, offset: 0.36 },
-          { transform: 'translate3d(-24px, 0, 0) scaleY(1)', opacity: 0.85, offset: 0.62 },
-          { transform: 'translate3d(-24px, 4px, 0) scaleY(.95)', opacity: 0 },
-        ], { duration: 1650 }),
-        wa(boltR, [
-          { transform: 'translate3d(24px, -18px, 0) scaleY(.2)', opacity: 0 },
-          { transform: 'translate3d(24px, 0, 0) scaleY(1.05)', opacity: 1, offset: 0.18 },
-          { transform: 'translate3d(24px, 0, 0) scaleY(1)', opacity: 0.3, offset: 0.30 },
-          { transform: 'translate3d(24px, 0, 0) scaleY(1.08)', opacity: 1, offset: 0.44 },
-          { transform: 'translate3d(24px, 0, 0) scaleY(1)', opacity: 0.85, offset: 0.68 },
-          { transform: 'translate3d(24px, 4px, 0) scaleY(.95)', opacity: 0 },
-        ], { duration: 1700 }),
-        wa(halo, [
-          { transform: 'scale(.3)', opacity: 0 },
-          { transform: 'scale(1.45)', opacity: 1, offset: 0.16 },
-          { transform: 'scale(.9)', opacity: 0.35, offset: 0.3 },
-          { transform: 'scale(1.55)', opacity: 0.98, offset: 0.44 },
-          { transform: 'scale(1.1)', opacity: 0 },
-        ], { duration: 1680 }),
-      ]);
-    } else if (itemId === 'ent_wealthgod') {
-      // 6) 財神駕到：金元寶和紅燈籠從上方落下，最後一個大元寶停在大頭貼上方閃光（壓軸）
-      const jobs = [];
-      const drops = [
-        { kind: 'lantern', x: -46, endY: -8, delay: 40 },
-        { kind: 'lantern', x: 46, endY: -8, delay: 90 },
-        { kind: 'ingot', x: -28, endY: 20, delay: 160 },
-        { kind: 'ingot', x: 28, endY: 20, delay: 220 },
-        { kind: 'ingot', x: -14, endY: 28, delay: 290 },
-        { kind: 'ingot', x: 14, endY: 28, delay: 350 },
+      // 5) 雷電降臨（徹底重做）：烏雲電漿旋渦聚集 → 3 道高壓分岔寫實雷電疾速連劈閃爍 → 爆亮放電環＋10 道地表電弧四射＋微震擊
+      const cloud = makeEl('div', 'nf-thun-cloud');
+      const flash = makeEl('div', 'nf-thun-flash');
+      const ring1 = makeEl('div', 'nf-thun-ring');
+      const ring2 = makeEl('div', 'nf-thun-ring nf-thun-ring--outer');
+      const bolt1 = makeFractalBoltSvg(0);
+      const bolt2 = makeFractalBoltSvg(1);
+      const bolt3 = makeFractalBoltSvg(2);
+      anchor.append(cloud, ring2, ring1, flash, bolt1, bolt2, bolt3);
+
+      const jobs = [
+        // 頂部烏雲雷暴聚集與內部電光閃爍
+        wa(cloud, [
+          { transform: 'translate3d(0, -108px, 0) scale(.4)', opacity: 0 },
+          { transform: 'translate3d(0, -102px, 0) scale(1.08)', opacity: 0.96, offset: 0.14 },
+          { transform: 'translate3d(0, -102px, 0) scale(1.15)', opacity: 1, offset: 0.42 },
+          { transform: 'translate3d(0, -106px, 0) scale(1.02)', opacity: 0.78, offset: 0.72 },
+          { transform: 'translate3d(0, -114px, 0) scale(.8)', opacity: 0 },
+        ], { duration: 1850 }),
+        // 主閃電 1：極速高壓劈下＋真實閃爍重擊
+        wa(bolt1, [
+          { transform: 'translate3d(0, -24px, 0) scaleY(.12)', opacity: 0 },
+          { transform: 'translate3d(0, 0, 0) scaleY(1.04)', opacity: 1, offset: 0.08 },
+          { transform: 'translate3d(0, 0, 0) scaleY(1)', opacity: 0.12, offset: 0.16 },
+          { transform: 'translate3d(0, 0, 0) scaleY(1.06)', opacity: 1, offset: 0.24 },
+          { transform: 'translate3d(0, 0, 0) scaleY(1)', opacity: 0.25, offset: 0.36 },
+          { transform: 'translate3d(0, 0, 0) scaleY(1.02)', opacity: 0.92, offset: 0.46 },
+          { transform: 'translate3d(0, 0, 0) scaleY(.96)', opacity: 0 },
+        ], { duration: 860, delay: 90 }),
+        // 側分岔閃電 2（左切）
+        wa(bolt2, [
+          { transform: 'translate3d(-18px, -22px, 0) scaleY(.15)', opacity: 0 },
+          { transform: 'translate3d(-18px, 0, 0) scaleY(1.04)', opacity: 1, offset: 0.12 },
+          { transform: 'translate3d(-18px, 0, 0) scaleY(1)', opacity: 0.18, offset: 0.28 },
+          { transform: 'translate3d(-18px, 0, 0) scaleY(1.05)', opacity: 0.95, offset: 0.42 },
+          { transform: 'translate3d(-18px, 0, 0) scaleY(.95)', opacity: 0 },
+        ], { duration: 720, delay: 230 }),
+        // 側分岔閃電 3（右切補刀）
+        wa(bolt3, [
+          { transform: 'translate3d(18px, -22px, 0) scaleY(.15)', opacity: 0 },
+          { transform: 'translate3d(18px, 0, 0) scaleY(1.05)', opacity: 1, offset: 0.14 },
+          { transform: 'translate3d(18px, 0, 0) scaleY(1)', opacity: 0.15, offset: 0.32 },
+          { transform: 'translate3d(18px, 0, 0) scaleY(1.04)', opacity: 0.92, offset: 0.48 },
+          { transform: 'translate3d(18px, 0, 0) scaleY(.94)', opacity: 0 },
+        ], { duration: 760, delay: 430 }),
+        // 落雷點高壓藍白強光爆閃
+        wa(flash, [
+          { transform: 'scale(.2)', opacity: 0 },
+          { transform: 'scale(1.65)', opacity: 1, offset: 0.12 },
+          { transform: 'scale(.95)', opacity: 0.3, offset: 0.24 },
+          { transform: 'scale(1.85)', opacity: 0.98, offset: 0.4 },
+          { transform: 'scale(1.3)', opacity: 0.45, offset: 0.65 },
+          { transform: 'scale(.8)', opacity: 0 },
+        ], { duration: 1080, delay: 100 }),
+        // 雙道電漿衝擊波環
+        wa(ring1, [
+          { transform: 'scale(.2)', opacity: 1 },
+          { transform: 'scale(1.6)', opacity: 0.9, offset: 0.38 },
+          { transform: 'scale(2.35)', opacity: 0 },
+        ], { duration: 420, delay: 110, easing: 'cubic-bezier(.12,.86,.22,1)' }),
+        wa(ring2, [
+          { transform: 'scale(.22)', opacity: 0.9 },
+          { transform: 'scale(1.9)', opacity: 0.72, offset: 0.42 },
+          { transform: 'scale(2.65)', opacity: 0 },
+        ], { duration: 520, delay: 360, easing: 'cubic-bezier(.12,.86,.22,1)' }),
       ];
-      for (const d of drops) {
-        const node = d.kind === 'lantern' ? makeLanternSvg() : makeIngotSvg(false);
-        anchor.append(node);
-        jobs.push(wa(node, [
-          { transform: `translate3d(${d.x}px, -98px, 0) scale(.7)`, opacity: 0 },
-          { transform: `translate3d(${d.x}px, -70px, 0) scale(1)`, opacity: 1, offset: 0.18 },
-          { transform: `translate3d(${d.x}px, ${d.endY}px, 0) scale(1)`, opacity: 1, offset: 0.68 },
-          { transform: `translate3d(${d.x}px, ${d.endY - 5}px, 0) scale(1.05)`, opacity: 0.95, offset: 0.82 },
-          { transform: `translate3d(${d.x}px, ${d.endY + 10}px, 0) scale(.8)`, opacity: 0 },
-        ], { duration: 1550, delay: d.delay, easing: 'ease-out' }));
+
+      // 4 道在座位周圍劈啪亂竄的寫實細電弧
+      for (let i = 0; i < 4; i++) {
+        const arc = makeSparkArcSvg(i);
+        anchor.append(arc);
+        const deg = i * 90 + (i % 2 ? 22 : -18);
+        const rx = Math.cos((deg * Math.PI) / 180) * 36;
+        const ry = Math.sin((deg * Math.PI) / 180) * 28;
+        jobs.push(wa(arc, [
+          { transform: `translate3d(${rx.toFixed(1)}px, ${ry.toFixed(1)}px, 0) rotate(${deg}deg) scale(.4)`, opacity: 0 },
+          { transform: `translate3d(${rx.toFixed(1)}px, ${ry.toFixed(1)}px, 0) rotate(${(deg + 8)}deg) scale(1.1)`, opacity: 1, offset: 0.22 },
+          { transform: `translate3d(${rx.toFixed(1)}px, ${ry.toFixed(1)}px, 0) rotate(${(deg - 6)}deg) scale(.95)`, opacity: 0.2, offset: 0.48 },
+          { transform: `translate3d(${rx.toFixed(1)}px, ${ry.toFixed(1)}px, 0) rotate(${(deg + 10)}deg) scale(1.08)`, opacity: 0.95, offset: 0.72 },
+          { transform: `translate3d(${rx.toFixed(1)}px, ${ry.toFixed(1)}px, 0) rotate(${deg}deg) scale(.5)`, opacity: 0 },
+        ], { duration: 820, delay: 200 + i * 115 }));
       }
-      // 壓軸大金元寶停在大頭貼正上方綻放金色閃光
-      const heroGlow = makeEl('div', 'nf-ent-flash');
-      const heroIngot = makeIngotSvg(true);
-      anchor.append(heroGlow, heroIngot);
-      jobs.push(
-        wa(heroIngot, [
-          { transform: 'translate3d(0, -110px, 0) scale(.5)', opacity: 0 },
-          { transform: 'translate3d(0, -44px, 0) scale(1.22)', opacity: 1, offset: 0.28 },
-          { transform: 'translate3d(0, -48px, 0) scale(1.06)', opacity: 1, offset: 0.42 },
-          { transform: 'translate3d(0, -48px, 0) scale(1.16)', opacity: 1, offset: 0.82 },
-          { transform: 'translate3d(0, -56px, 0) scale(.7)', opacity: 0 },
-        ], { duration: 1700, delay: 380, easing: 'cubic-bezier(.2,.85,.3,1.1)' }),
-        wa(heroGlow, [
-          { transform: 'translate3d(0, -48px, 0) scale(.3)', opacity: 0 },
-          { transform: 'translate3d(0, -48px, 0) scale(1.9)', opacity: 0.95, offset: 0.36 },
-          { transform: 'translate3d(0, -48px, 0) scale(1.5)', opacity: 0.75, offset: 0.75 },
-          { transform: 'translate3d(0, -48px, 0) scale(.6)', opacity: 0 },
-        ], { duration: 1650, delay: 420 }),
-      );
+
+      // 10 顆高速迸飛的藍白高壓電火花
+      for (let i = 0; i < 10; i++) {
+        const ang = (i / 10) * Math.PI * 2 + 0.15;
+        const deg = (ang * 180) / Math.PI;
+        const dist = 50 + (i % 3) * 18;
+        const sp = makeEl('div', 'nf-thun-spark');
+        anchor.append(sp);
+        jobs.push(wa(sp, [
+          { transform: `translate3d(0, 0, 0) rotate(${deg.toFixed(0)}deg) scale(.4, 1)`, opacity: 1 },
+          { transform: `translate3d(${(Math.cos(ang) * dist).toFixed(1)}px, ${(Math.sin(ang) * dist).toFixed(1)}px, 0) rotate(${deg.toFixed(0)}deg) scale(1.25, .8)`, opacity: 0.95, offset: 0.45 },
+          { transform: `translate3d(${(Math.cos(ang) * dist * 1.25).toFixed(1)}px, ${(Math.sin(ang) * dist * 1.25 + 10).toFixed(1)}px, 0) rotate(${deg.toFixed(0)}deg) scale(.2, .4)`, opacity: 0 },
+        ], { duration: 480 + (i % 3) * 80, delay: 120 + (i % 4) * 70, easing: 'cubic-bezier(.15,.85,.3,1)' }));
+      }
+
+      if (targetEl) {
+        jobs.push(wa(targetEl, [
+          { transform: 'translate3d(0, 0, 0)' },
+          { transform: 'translate3d(-5px, 2px, 0)', offset: 0.18 },
+          { transform: 'translate3d(5px, -3px, 0)', offset: 0.38 },
+          { transform: 'translate3d(-4px, -2px, 0)', offset: 0.58 },
+          { transform: 'translate3d(3px, 2px, 0)', offset: 0.78 },
+          { transform: 'translate3d(0, 0, 0)' },
+        ], { duration: 240, delay: 110 }));
+      }
+      await Promise.all(jobs);
+    } else if (itemId === 'ent_wealthgod') {
+      // 6) 財神駕到（10,000 金幣壓軸旗艦）：旋轉萬道佛光金輪＋財神爺本尊乘金祥雲捧大元寶親臨＋「財神駕到」紅金聖旨橫幅＋雙宮廷紅燈籠＋金元寶與金幣滿天灑落！
+      preloadShopImage(WEALTHGOD_IMG);
+      preloadShopImage(COIN_IMG);
+
+      const sun = makeSunburstSvg();
+      const aura = makeEl('div', 'nf-wg-aura');
+      const god = makeEl('img', 'nf-wg-hero');
+      god.src = WEALTHGOD_IMG;
+      god.alt = '';
+      const banner = makeEl('div', 'nf-wg-banner', '✦ 財神駕到 ✦');
+      anchor.append(sun, aura, god, banner);
+
+      const jobs = [
+        // 背後旋轉萬道金光輪
+        wa(sun, [
+          { transform: 'translate3d(0, -34px, 0) scale(.2) rotate(0deg)', opacity: 0 },
+          { transform: 'translate3d(0, -34px, 0) scale(1.12) rotate(55deg)', opacity: 0.95, offset: 0.22 },
+          { transform: 'translate3d(0, -34px, 0) scale(1.06) rotate(145deg)', opacity: 0.9, offset: 0.78 },
+          { transform: 'translate3d(0, -34px, 0) scale(.7) rotate(200deg)', opacity: 0 },
+        ], { duration: 2150, easing: 'ease-out' }),
+        // 暖金聖光環
+        wa(aura, [
+          { transform: 'translate3d(0, -28px, 0) scale(.3)', opacity: 0 },
+          { transform: 'translate3d(0, -28px, 0) scale(1.25)', opacity: 0.95, offset: 0.2 },
+          { transform: 'translate3d(0, -28px, 0) scale(1.12)', opacity: 0.82, offset: 0.76 },
+          { transform: 'translate3d(0, -28px, 0) scale(.75)', opacity: 0 },
+        ], { duration: 2120 }),
+        // 財神爺本尊乘金祥雲從天而降，威風漂浮再金光消散
+        wa(god, [
+          { transform: 'translate3d(0, -118px, 0) scale(.42)', opacity: 0 },
+          { transform: 'translate3d(0, -36px, 0) scale(1.14)', opacity: 1, offset: 0.18 },
+          { transform: 'translate3d(0, -44px, 0) scale(1.02)', opacity: 1, offset: 0.3 },
+          { transform: 'translate3d(0, -38px, 0) scale(1.06)', opacity: 1, offset: 0.56 },
+          { transform: 'translate3d(0, -44px, 0) scale(1.04)', opacity: 1, offset: 0.78 },
+          { transform: 'translate3d(0, -68px, 0) scale(.78)', opacity: 0 },
+        ], { duration: 2180, delay: 40, easing: 'cubic-bezier(.18,.88,.3,1.08)' }),
+        // 紅金「✦ 財神駕到 ✦」橫幅展開
+        wa(banner, [
+          { transform: 'translate3d(0, 18px, 0) scaleX(.12) scaleY(.7)', opacity: 0 },
+          { transform: 'translate3d(0, 18px, 0) scaleX(1.08) scaleY(1.04)', opacity: 1, offset: 0.2 },
+          { transform: 'translate3d(0, 18px, 0) scaleX(1) scaleY(1)', opacity: 1, offset: 0.78 },
+          { transform: 'translate3d(0, 26px, 0) scaleX(.82) scaleY(.85)', opacity: 0 },
+        ], { duration: 2040, delay: 140, easing: 'cubic-bezier(.16,.86,.28,1)' }),
+      ];
+
+      // 兩盞喜氣紅金宮廷燈籠左右垂掛微晃
+      for (const [lx, delay, sw] of [[-62, 70, -7], [62, 110, 7]]) {
+        const lan = makeLanternSvg();
+        anchor.append(lan);
+        jobs.push(wa(lan, [
+          { transform: `translate3d(${lx}px, -110px, 0) scale(.65) rotate(${sw}deg)`, opacity: 0 },
+          { transform: `translate3d(${lx}px, -22px, 0) scale(1.08) rotate(${-sw}deg)`, opacity: 1, offset: 0.24 },
+          { transform: `translate3d(${lx}px, -24px, 0) scale(1.04) rotate(${(sw * 0.65).toFixed(1)}deg)`, opacity: 1, offset: 0.52 },
+          { transform: `translate3d(${lx}px, -22px, 0) scale(1.04) rotate(${(-sw * 0.5).toFixed(1)}deg)`, opacity: 1, offset: 0.78 },
+          { transform: `translate3d(${lx}px, -10px, 0) scale(.8) rotate(0deg)`, opacity: 0 },
+        ], { duration: 1960, delay, easing: 'ease-out' }));
+      }
+
+      // 6 顆立體金元寶向兩側華麗灑落彈跳
+      for (const [ix, iy, delay, rot] of [
+        [-48, 22, 240, -24], [48, 22, 280, 24],
+        [-30, 34, 380, -16], [30, 34, 420, 16],
+        [-64, 4,  520, -32], [64, 4,  560, 32],
+      ]) {
+        const ing = makeIngotSvg(false);
+        anchor.append(ing);
+        jobs.push(wa(ing, [
+          { transform: `translate3d(${(ix * 0.35).toFixed(1)}px, -24px, 0) scale(.35) rotate(0deg)`, opacity: 0 },
+          { transform: `translate3d(${ix}px, ${(iy - 16)}px, 0) scale(1.05) rotate(${rot}deg)`, opacity: 1, offset: 0.34 },
+          { transform: `translate3d(${(ix * 1.15).toFixed(1)}px, ${(iy + 16)}px, 0) scale(.95) rotate(${(rot * 1.4).toFixed(0)}deg)`, opacity: 0.92, offset: 0.74 },
+          { transform: `translate3d(${(ix * 1.24).toFixed(1)}px, ${(iy + 36)}px, 0) scale(.65) rotate(${(rot * 1.8).toFixed(0)}deg)`, opacity: 0 },
+        ], { duration: 1320, delay, easing: 'cubic-bezier(.22,.72,.35,1)' }));
+      }
+
+      // 10 枚旋轉金幣噴灑＋8 片紅金喜慶彩帶星芒
+      for (let i = 0; i < 10; i++) {
+        const c = makeEl('img', 'nf-ent-coin');
+        c.src = COIN_IMG; c.alt = '';
+        anchor.append(c);
+        const cxOut = ((i % 2 === 0 ? -1 : 1) * (22 + (i * 9) % 52));
+        const delay = 220 + i * 68;
+        jobs.push(wa(c, [
+          { transform: 'translate3d(0, -30px, 0) scale(.4) rotateY(0deg)', opacity: 0 },
+          { transform: `translate3d(${(cxOut * 0.65).toFixed(1)}px, -58px, 0) scale(.92) rotateY(180deg)`, opacity: 1, offset: 0.28 },
+          { transform: `translate3d(${cxOut}px, 28px, 0) scale(.86) rotateY(540deg)`, opacity: 0.95, offset: 0.76 },
+          { transform: `translate3d(${(cxOut * 1.15).toFixed(1)}px, 50px, 0) scale(.55) rotateY(720deg)`, opacity: 0 },
+        ], { duration: 1220, delay, easing: 'ease-out' }));
+      }
+      for (let i = 0; i < 8; i++) {
+        const cf = makeEl('div', i % 2 === 0 ? 'nf-wg-confetti nf-wg-confetti--gold' : 'nf-wg-confetti nf-wg-confetti--red');
+        anchor.append(cf);
+        const ax = (i - 3.5) * 20;
+        jobs.push(wa(cf, [
+          { transform: `translate3d(${(ax * 0.4).toFixed(1)}px, -60px, 0) rotate(0deg) scale(.5)`, opacity: 0 },
+          { transform: `translate3d(${ax}px, -18px, 0) rotate(${(i % 2 ? 160 : -160)}deg) scale(1.1)`, opacity: 1, offset: 0.32 },
+          { transform: `translate3d(${(ax * 1.25).toFixed(1)}px, 42px, 0) rotate(${(i % 2 ? 360 : -360)}deg) scale(.6)`, opacity: 0 },
+        ], { duration: 1380, delay: 260 + i * 75 }));
+      }
       await Promise.all(jobs);
     }
   } finally {
@@ -379,9 +764,9 @@ const entranceQueue = [];
 let entranceRunning = false;
 let queueGeneration = 0;
 
-export function enqueueEntranceFx({ itemId, getRect }) {
+export function enqueueEntranceFx({ itemId, getRect, targetEl } = {}) {
   if (!SHOP_ITEM_BY_ID[itemId] || SHOP_ITEM_BY_ID[itemId].category !== 'entrance') return;
-  entranceQueue.push({ itemId, getRect, gen: queueGeneration });
+  entranceQueue.push({ itemId, getRect, targetEl, gen: queueGeneration });
   if (!entranceRunning) void drainEntranceQueue();
 }
 
@@ -397,7 +782,7 @@ async function drainEntranceQueue() {
       if (!layer || !rect || (rect.width === 0 && rect.height === 0)) continue;
       const cx = rect.left + rect.width / 2;
       const cy = rect.top + rect.height / 2;
-      await runEntranceOnContainer(layer, cx, cy, job.itemId);
+      await runEntranceOnContainer(layer, cx, cy, job.itemId, job.targetEl || null);
       if (entranceQueue.length > 0 && job.gen === queueGeneration) {
         await wait(ENTRANCE_GAP_MS);
       }
@@ -420,8 +805,61 @@ export async function playStageEntrancePreview(stageFxEl, itemId) {
   if (token === stagePreviewToken) stageFxEl.replaceChildren();
 }
 
-// ---------- 5. 六種互動道具飛行＋打中特效（出手到完全消失 <= 2.15s，嚴格 < 2.5s，零殘影） ----------
-export async function playPropThrowFx({ propId, getFromRect, getToRect }) {
+let boomSvgUid = 0;
+function makeBombBlastSvg(kind) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 140 140');
+  svg.setAttribute('class', kind === 'inner' ? 'nf-boom-svg nf-boom-svg--inner' : 'nf-boom-svg nf-boom-svg--outer');
+  const defs = document.createElementNS(SVG_NS, 'defs');
+  const grad = document.createElementNS(SVG_NS, 'radialGradient');
+  const gid = `${kind === 'inner' ? 'nfBoomGradIn' : 'nfBoomGradOut'}_${++boomSvgUid}`;
+  grad.setAttribute('id', gid);
+  grad.setAttribute('cx', '50%'); grad.setAttribute('cy', '50%'); grad.setAttribute('r', '52%');
+  const stops = kind === 'inner'
+    ? [
+        ['0%', '#ffffff', '1'],
+        ['36%', '#fff6b0', '1'],
+        ['72%', '#ffae19', '0.96'],
+        ['100%', '#ff4d00', '0'],
+      ]
+    : [
+        ['0%', '#ffe26a', '1'],
+        ['38%', '#ff7a00', '0.98'],
+        ['74%', '#d62400', '0.92'],
+        ['92%', '#5c1509', '0.68'],
+        ['100%', '#24130f', '0'],
+      ];
+  for (const [off, col, op] of stops) {
+    const st = document.createElementNS(SVG_NS, 'stop');
+    st.setAttribute('offset', off);
+    st.setAttribute('stop-color', col);
+    st.setAttribute('stop-opacity', op);
+    grad.append(st);
+  }
+  defs.append(grad);
+  svg.append(defs);
+
+  const path = document.createElementNS(SVG_NS, 'path');
+  if (kind === 'inner') {
+    // 尖銳爆發內核火光（12 道不規則爆炸芒刺）
+    path.setAttribute(
+      'd',
+      'M70 10 L80 42 L106 22 L93 52 L128 48 L100 69 L126 92 L92 87 L104 120 L78 96 L70 130 L61 97 L34 118 L48 86 L14 91 L40 69 L13 46 L48 52 L36 20 L60 42 Z',
+    );
+  } else {
+    // 多瓣翻騰濃烈爆炸火團
+    path.setAttribute(
+      'd',
+      'M70 6 C84 8 92 22 98 20 C112 16 125 32 120 46 C134 54 136 74 122 86 C130 102 114 122 97 118 C92 132 72 136 60 124 C44 134 24 122 24 105 C10 100 6 80 18 68 C8 54 18 32 34 32 C38 16 56 10 70 6 Z',
+    );
+  }
+  path.setAttribute('fill', `url(#${gid})`);
+  svg.append(path);
+  return svg;
+}
+
+// ---------- 5. 六種互動道具飛行＋打中特效（出手到完全消失 <= 2.25s，嚴格 < 2.5s，零殘影） ----------
+export async function playPropThrowFx({ propId, getFromRect, getToRect, targetEl } = {}) {
   const prop = PROP_BY_ID[propId];
   const layer = ensureFxLayer();
   if (!prop || !layer) return;
@@ -456,26 +894,36 @@ export async function playPropThrowFx({ propId, getFromRect, getToRect }) {
     const flightMs = propId === 'bomb' ? 520 : 450;
 
     const flightJobs = [
-      wa(fly, [
-        { transform: `translate3d(${fx.toFixed(1)}px, ${fy.toFixed(1)}px, 0) scale(.68) rotate(0deg)`, opacity: 0.9 },
-        { transform: `translate3d(${midX.toFixed(1)}px, ${midY.toFixed(1)}px, 0) scale(1.06) rotate(${(rotEnd * 0.5).toFixed(0)}deg)`, opacity: 1, offset: 0.5 },
-        { transform: `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(.98) rotate(${rotEnd}deg)`, opacity: 1 },
-      ], { duration: flightMs, easing: 'cubic-bezier(.25,.55,.45,.95)' }),
+      wa(fly, propId === 'bomb'
+        ? [
+            { transform: `translate3d(${fx.toFixed(1)}px, ${fy.toFixed(1)}px, 0) scale(.66) rotate(-18deg)`, opacity: 0.92 },
+            { transform: `translate3d(${midX.toFixed(1)}px, ${midY.toFixed(1)}px, 0) scale(1.12) rotate(24deg)`, opacity: 1, offset: 0.48 },
+            { transform: `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(1.06) rotate(68deg)`, opacity: 1, offset: 0.9 },
+            { transform: `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(1.28) rotate(82deg)`, opacity: 1 },
+          ]
+        : [
+            { transform: `translate3d(${fx.toFixed(1)}px, ${fy.toFixed(1)}px, 0) scale(.68) rotate(0deg)`, opacity: 0.9 },
+            { transform: `translate3d(${midX.toFixed(1)}px, ${midY.toFixed(1)}px, 0) scale(1.06) rotate(${(rotEnd * 0.5).toFixed(0)}deg)`, opacity: 1, offset: 0.5 },
+            { transform: `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(.98) rotate(${rotEnd}deg)`, opacity: 1 },
+          ],
+      { duration: flightMs, easing: 'cubic-bezier(.25,.55,.45,.95)' }),
     ];
 
     if (propId === 'bomb' && !calmQuery.matches) {
-      // 炸彈飛行時引信冒火花
-      for (let i = 0; i < 6; i++) {
-        const u = (i + 1) / 7;
+      // 炸彈飛行時引信高速迸射亮橘白火花
+      for (let i = 0; i < 10; i++) {
+        const u = (i + 0.8) / 11;
         const sx = (1 - u) * (1 - u) * fx + 2 * (1 - u) * u * midX + u * u * tx + 10;
         const sy = (1 - u) * (1 - u) * fy + 2 * (1 - u) * u * midY + u * u * ty - 14;
         const sp = makeEl('div', 'nf-prop-spark');
         root.append(sp);
+        const dx = (i % 2 ? 1 : -1) * (10 + (i % 3) * 6);
+        const dy = -12 - (i % 3) * 7;
         flightJobs.push(wa(sp, [
-          { transform: `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) scale(.3)`, opacity: 0 },
-          { transform: `translate3d(${sx.toFixed(1)}px, ${(sy - 6).toFixed(1)}px, 0) scale(1.3)`, opacity: 1, offset: 0.3 },
-          { transform: `translate3d(${(sx + (i % 2 ? 8 : -8)).toFixed(1)}px, ${(sy - 14).toFixed(1)}px, 0) scale(.2)`, opacity: 0 },
-        ], { duration: 210, delay: Math.round(i * 68) }));
+          { transform: `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) scale(.4)`, opacity: 0 },
+          { transform: `translate3d(${(sx + dx * 0.35).toFixed(1)}px, ${(sy + dy * 0.35).toFixed(1)}px, 0) scale(1.45)`, opacity: 1, offset: 0.25 },
+          { transform: `translate3d(${(sx + dx).toFixed(1)}px, ${(sy + dy).toFixed(1)}px, 0) scale(.15)`, opacity: 0 },
+        ], { duration: 220, delay: Math.round(i * 42) }));
       }
     }
 
@@ -602,33 +1050,115 @@ export async function playPropThrowFx({ propId, getFromRect, getToRect }) {
         { transform: 'translate3d(0, 28px, 0) scale(.96, 1.22)', opacity: 0 },
       ], { duration: 1520, easing: 'ease-in-out' });
     } else if (propId === 'bomb') {
-      // 爆炸一團煙，大頭貼變黑、冒煙、頭上轉小星星
-      const boom = makeEl('div', 'nf-hit-boom');
+      // 高質感多層次「砰！」大爆炸：高熱白閃＋雙衝擊波環＋多瓣火焰爆發＋火星四濺＋翻騰濃煙＋焦黑冒煙轉星星
       const soot = makeEl('div', 'nf-hit-soot');
-      hit.append(soot, boom);
+      const fireOuter = makeBombBlastSvg('outer');
+      const fireInner = makeBombBlastSvg('inner');
+      const flash = makeEl('div', 'nf-boom-flash');
+      const ring1 = makeEl('div', 'nf-boom-ring');
+      const ring2 = makeEl('div', 'nf-boom-ring nf-boom-ring--outer');
+      hit.append(soot, ring2, ring1, fireOuter, fireInner, flash);
+
       const jobs = [
-        wa(boom, [
-          { transform: 'scale(.25)', opacity: 1 },
-          { transform: 'scale(1.32)', opacity: 0.95, offset: 0.24 },
-          { transform: 'scale(1.55)', opacity: 0 },
-        ], { duration: 540 }),
+        // 1. 0.09s 致盲高熱白金閃光
+        wa(flash, [
+          { transform: 'scale(.18)', opacity: 1 },
+          { transform: 'scale(1.65)', opacity: 0.98, offset: 0.24 },
+          { transform: 'scale(2.15)', opacity: 0 },
+        ], { duration: 260, easing: 'cubic-bezier(.1,.88,.2,1)' }),
+        // 2. 雙層衝擊波環向外炸開
+        wa(ring1, [
+          { transform: 'scale(.2)', opacity: 1 },
+          { transform: 'scale(1.55)', opacity: 0.85, offset: 0.38 },
+          { transform: 'scale(2.35)', opacity: 0 },
+        ], { duration: 360, easing: 'cubic-bezier(.12,.86,.22,1)' }),
+        wa(ring2, [
+          { transform: 'scale(.25)', opacity: 0.85 },
+          { transform: 'scale(1.85)', opacity: 0.6, offset: 0.45 },
+          { transform: 'scale(2.75)', opacity: 0 },
+        ], { duration: 460, delay: 45, easing: 'cubic-bezier(.12,.84,.24,1)' }),
+        // 3. 外層翻騰橘紅火團
+        wa(fireOuter, [
+          { transform: 'scale(.16) rotate(-18deg)', opacity: 0.96 },
+          { transform: 'scale(1.16) rotate(8deg)', opacity: 1, offset: 0.22 },
+          { transform: 'scale(1.38) rotate(22deg)', opacity: 0.88, offset: 0.56 },
+          { transform: 'scale(1.58) rotate(36deg)', opacity: 0 },
+        ], { duration: 640, easing: 'cubic-bezier(.12,.88,.26,1)' }),
+        // 4. 內核熾熱白金爆炸芒刺
+        wa(fireInner, [
+          { transform: 'scale(.15) rotate(12deg)', opacity: 1 },
+          { transform: 'scale(1.18) rotate(-10deg)', opacity: 1, offset: 0.24 },
+          { transform: 'scale(0.95) rotate(-24deg)', opacity: 0.72, offset: 0.62 },
+          { transform: 'scale(1.25) rotate(-38deg)', opacity: 0 },
+        ], { duration: 440, easing: 'cubic-bezier(.1,.9,.22,1)' }),
+        // 5. 焦黑煙燻覆蓋大頭貼
         wa(soot, [
-          { transform: 'scale(.8)', opacity: 0 },
-          { transform: 'scale(1.04)', opacity: 0.92, offset: 0.14 },
-          { transform: 'scale(1.02)', opacity: 0.88, offset: 0.74 },
+          { transform: 'scale(.55)', opacity: 0 },
+          { transform: 'scale(1.12)', opacity: 0.94, offset: 0.14 },
+          { transform: 'scale(1.04)', opacity: 0.9, offset: 0.74 },
           { transform: 'scale(1)', opacity: 0 },
-        ], { duration: 1560 }),
+        ], { duration: 1580, delay: 90 }),
       ];
-      for (let i = 0; i < 3; i++) {
+
+      // 6. 被炸對象頭貼微震動（只抖目標本身 0.28s，不影響整張牌桌與按鈕）
+      if (targetEl && !calmQuery.matches) {
+        jobs.push(wa(targetEl, [
+          { transform: 'translate3d(0, 0, 0) rotate(0deg) scale(1)' },
+          { transform: 'translate3d(-7px, 4px, 0) rotate(-6deg) scale(0.94)', offset: 0.16 },
+          { transform: 'translate3d(7px, -5px, 0) rotate(6deg) scale(1.05)', offset: 0.34 },
+          { transform: 'translate3d(-5px, -3px, 0) rotate(-4deg) scale(0.97)', offset: 0.54 },
+          { transform: 'translate3d(4px, 3px, 0) rotate(3deg) scale(1.02)', offset: 0.74 },
+          { transform: 'translate3d(-2px, 1px, 0) rotate(-1deg) scale(1)', offset: 0.9 },
+          { transform: 'translate3d(0, 0, 0) rotate(0deg) scale(1)' },
+        ], { duration: 290, easing: 'ease-out' }));
+      }
+
+      if (!calmQuery.matches) {
+        // 7. 6 團翻滾爆炸濃煙（由火光映紅轉深灰擴散上升）
+        for (let i = 0; i < 6; i++) {
+          const ang = (i / 6) * Math.PI * 2 + (i % 2 ? 0.25 : -0.18);
+          const dist = 28 + (i % 3) * 14;
+          const cx = Math.cos(ang) * dist;
+          const cy = Math.sin(ang) * dist;
+          const cl = makeEl('div', 'nf-boom-cloud');
+          hit.append(cl);
+          jobs.push(wa(cl, [
+            { transform: `translate3d(${(cx * 0.2).toFixed(1)}px, ${(cy * 0.2).toFixed(1)}px, 0) scale(.35) rotate(0deg)`, opacity: 0 },
+            { transform: `translate3d(${(cx * 0.78).toFixed(1)}px, ${(cy * 0.75).toFixed(1)}px, 0) scale(1.12) rotate(${(i % 2 ? 28 : -28)}deg)`, opacity: 0.92, offset: 0.26 },
+            { transform: `translate3d(${(cx * 1.18).toFixed(1)}px, ${(cy - 22).toFixed(1)}px, 0) scale(1.55) rotate(${(i % 2 ? 65 : -65)}deg)`, opacity: 0 },
+          ], { duration: 860 + (i % 3) * 110, delay: 40 + i * 24, easing: 'cubic-bezier(.16,.78,.28,1)' }));
+        }
+
+        // 8. 14 道高速飛濺火星碎片（依飛行角度拉長帶尾跡並受重力微下墜）
+        for (let i = 0; i < 14; i++) {
+          const ang = (i / 14) * Math.PI * 2 + ((i * 37) % 10 - 5) * 0.04;
+          const dist = 54 + (i % 4) * 16;
+          const ex = Math.cos(ang) * dist;
+          const ey = Math.sin(ang) * dist;
+          const deg = (ang * 180) / Math.PI;
+          const em = makeEl('div', i % 3 === 0 ? 'nf-boom-ember nf-boom-ember--hot' : 'nf-boom-ember');
+          hit.append(em);
+          jobs.push(wa(em, [
+            { transform: `translate3d(0, 0, 0) rotate(${deg.toFixed(0)}deg) scale(.4, .8)`, opacity: 1 },
+            { transform: `translate3d(${(ex * 0.58).toFixed(1)}px, ${(ey * 0.55).toFixed(1)}px, 0) rotate(${deg.toFixed(0)}deg) scale(1.4, 1)`, opacity: 1, offset: 0.34 },
+            { transform: `translate3d(${ex.toFixed(1)}px, ${(ey + 18).toFixed(1)}px, 0) rotate(${(deg + 14).toFixed(0)}deg) scale(.25, .4)`, opacity: 0 },
+          ], { duration: 480 + (i % 4) * 75, delay: 15 + (i % 3) * 18, easing: 'cubic-bezier(.14,.84,.28,1)' }));
+        }
+      }
+
+      // 9. 炸後焦黑冒煙（4 縷黑煙嫋嫋上升）
+      for (let i = 0; i < 4; i++) {
         const sm = makeEl('div', 'nf-hit-smoke');
         hit.append(sm);
-        const sx = (i - 1) * 16;
+        const sx = (i - 1.5) * 13;
         jobs.push(wa(sm, [
-          { transform: `translate3d(${sx}px, 4px, 0) scale(.5)`, opacity: 0 },
-          { transform: `translate3d(${sx}px, -16px, 0) scale(1.1)`, opacity: 0.85, offset: 0.3 },
-          { transform: `translate3d(${sx * 1.3}px, -44px, 0) scale(1.5)`, opacity: 0 },
-        ], { duration: 1380, delay: 100 + i * 110 }));
+          { transform: `translate3d(${sx}px, 2px, 0) scale(.45)`, opacity: 0 },
+          { transform: `translate3d(${(sx + (i % 2 ? 4 : -4))}px, -18px, 0) scale(1.15)`, opacity: 0.86, offset: 0.32 },
+          { transform: `translate3d(${(sx * 1.45).toFixed(1)}px, -50px, 0) scale(1.65)`, opacity: 0 },
+        ], { duration: 1320, delay: 180 + i * 95, easing: 'ease-out' }));
       }
+
+      // 10. 頭頂 4 顆亮金暈眩小星星繞圈轉
       for (let i = 0; i < 4; i++) {
         const star = makeEl('div', 'nf-hit-star');
         hit.append(star);
@@ -636,11 +1166,11 @@ export async function playPropThrowFx({ propId, getFromRect, getToRect }) {
         const a1 = a0 + Math.PI;
         const a2 = a0 + Math.PI * 2;
         jobs.push(wa(star, [
-          { transform: `translate3d(${(Math.cos(a0) * 22).toFixed(1)}px, ${(-28 + Math.sin(a0) * 7).toFixed(1)}px, 0) scale(.4)`, opacity: 0 },
-          { transform: `translate3d(${(Math.cos(a0 + 0.6) * 24).toFixed(1)}px, ${(-30 + Math.sin(a0 + 0.6) * 8).toFixed(1)}px, 0) scale(1)`, opacity: 1, offset: 0.2 },
-          { transform: `translate3d(${(Math.cos(a1) * 24).toFixed(1)}px, ${(-30 + Math.sin(a1) * 8).toFixed(1)}px, 0) scale(1.05)`, opacity: 1, offset: 0.56 },
-          { transform: `translate3d(${(Math.cos(a2) * 24).toFixed(1)}px, ${(-32 + Math.sin(a2) * 8).toFixed(1)}px, 0) scale(.5)`, opacity: 0 },
-        ], { duration: 1380, delay: 180 }));
+          { transform: `translate3d(${(Math.cos(a0) * 24).toFixed(1)}px, ${(-30 + Math.sin(a0) * 7).toFixed(1)}px, 0) scale(.35) rotate(0deg)`, opacity: 0 },
+          { transform: `translate3d(${(Math.cos(a0 + 0.6) * 26).toFixed(1)}px, ${(-32 + Math.sin(a0 + 0.6) * 8).toFixed(1)}px, 0) scale(1.08) rotate(90deg)`, opacity: 1, offset: 0.2 },
+          { transform: `translate3d(${(Math.cos(a1) * 26).toFixed(1)}px, ${(-32 + Math.sin(a1) * 8).toFixed(1)}px, 0) scale(1.12) rotate(220deg)`, opacity: 1, offset: 0.56 },
+          { transform: `translate3d(${(Math.cos(a2) * 26).toFixed(1)}px, ${(-34 + Math.sin(a2) * 8).toFixed(1)}px, 0) scale(.45) rotate(360deg)`, opacity: 0 },
+        ], { duration: 1340, delay: 230 }));
       }
       await Promise.all(jobs);
     }

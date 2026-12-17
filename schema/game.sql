@@ -35,6 +35,13 @@ CREATE TABLE IF NOT EXISTS coin_log (
 CREATE INDEX IF NOT EXISTS coin_log_player ON coin_log(player_id, at);
 
 -- 跨遊戲救濟金使用的桌上籌碼與底注。主帳本仍由各遊戲維護。
+CREATE TABLE IF NOT EXISTS wallet_hold_leases (
+  game TEXT NOT NULL,
+  hold_id TEXT NOT NULL,
+  touched_at INTEGER NOT NULL,
+  PRIMARY KEY (game, hold_id)
+);
+
 CREATE TABLE IF NOT EXISTS poker_holdings (
   holding_id TEXT PRIMARY KEY,
   player_id TEXT NOT NULL,
@@ -56,6 +63,13 @@ CREATE TABLE IF NOT EXISTS liar_dice_closures (
   winner_id TEXT,
   loser_id TEXT
 );
+
+-- 已有桌採用同一個切換基準。重跑不會延長已存在的紀錄。
+INSERT OR IGNORE INTO wallet_hold_leases
+SELECT 'poker', holding_id, unixepoch() * 1000 FROM poker_holdings WHERE closed = 0;
+INSERT OR IGNORE INTO wallet_hold_leases
+SELECT 'dice', h.round_id, unixepoch() * 1000 FROM liar_dice_holds h
+WHERE NOT EXISTS (SELECT 1 FROM liar_dice_closures c WHERE c.round_id = h.round_id);
 
 CREATE TABLE IF NOT EXISTS chess_ledger (
   match_id TEXT NOT NULL,

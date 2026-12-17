@@ -274,18 +274,34 @@ me = await (await g('me', { cookie: who })).json();
 assert.deepEqual([me.coins, me.relief.available], [30, true]);
 const reliefPlayer = sql.prepare('SELECT id FROM players WHERE name = ?').get(me.name).id;
 sql.prepare("INSERT INTO poker_holdings (holding_id, player_id, amount) VALUES ('relief-test', ?, 80)").run(reliefPlayer);
+const setLease = sql.prepare("INSERT OR REPLACE INTO wallet_hold_leases VALUES (?, 'relief-test', ?)");
+setLease.run('poker', clock);
 assert.equal((await (await g('me', { cookie: who })).json()).relief.available, false);
 assert.equal((await gpost('relief', { cookie: who })).status, 409);
 sql.prepare("DELETE FROM poker_holdings WHERE holding_id = 'relief-test'").run();
 for (const table of ['chess_ledger', 'werewolf_ledger']) {
-  sql.prepare(`INSERT INTO ${table} VALUES ('relief-test', ?, 'entry', -100, 0)`).run(reliefPlayer);
-  sql.prepare(`INSERT INTO ${table} VALUES ('relief-test', '', 'holding', 0, 0)`).run();
+  sql.prepare(`INSERT INTO ${table} VALUES ('relief-test', ?, 'entry', -100, ?)`).run(reliefPlayer, clock);
+  sql.prepare(`INSERT INTO ${table} VALUES ('relief-test', '', 'holding', 0, ?)`).run(clock);
+  setLease.run(table === 'chess_ledger' ? 'chess' : 'werewolf', clock);
   assert.equal((await gpost('relief', { cookie: who })).status, 409);
   sql.prepare(`INSERT INTO ${table} VALUES ('relief-test', '', 'settled', 0, 1)`).run();
 }
 sql.prepare("INSERT INTO liar_dice_holds VALUES ('relief-test', ?, 100)").run(reliefPlayer);
+setLease.run('dice', clock);
 assert.equal((await gpost('relief', { cookie: who })).status, 409);
 sql.prepare("INSERT INTO liar_dice_closures VALUES ('relief-test', NULL, NULL)").run();
+// 房間遺失或長期未結算時，已過期的資料只失去救濟金判斷效力。
+const expiredAt = clock - 48 * 60 * 60 * 1000;
+sql.prepare("INSERT INTO poker_holdings VALUES ('relief-test', ?, 80, 1, 0)").run(reliefPlayer);
+setLease.run('poker', expiredAt);
+for (const [table, game] of [['chess_ledger', 'chess'], ['werewolf_ledger', 'werewolf']]) {
+  sql.prepare(`DELETE FROM ${table} WHERE match_id = 'relief-test' AND action_type = 'settled'`).run();
+  setLease.run(game, expiredAt);
+}
+sql.prepare("DELETE FROM liar_dice_closures WHERE round_id = 'relief-test'").run();
+setLease.run('dice', expiredAt);
+assert.equal((await (await g('me', { cookie: who })).json()).relief.available, true);
+assert.equal(sql.prepare("SELECT amount FROM poker_holdings WHERE holding_id = 'relief-test'").get().amount, 80);
 const twice = await Promise.all([gpost('relief', { cookie: who }), gpost('relief', { cookie: who })]);
 assert.deepEqual(twice.map((r) => r.status).sort(), [200, 409]);
 me = await (await g('me', { cookie: who })).json();

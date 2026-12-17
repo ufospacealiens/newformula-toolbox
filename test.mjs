@@ -163,8 +163,26 @@ const stmt = (q, args = []) => ({
   first: async () => sql.prepare(q).get(...args) ?? null,
   all: async () => ({ results: sql.prepare(q).all(...args) }),
   run: async () => ({ meta: { changes: sql.prepare(q).run(...args).changes } }),
+  execute: () => {
+    const statement = sql.prepare(q);
+    if (statement.columns().length) return { results: statement.all(...args) };
+    return { results: [], meta: { changes: statement.run(...args).changes } };
+  },
 });
-const GAME_DB = { prepare: (q) => stmt(q), batch: async (list) => { sql.exec('BEGIN'); try { for (const s of list) await s.run(); sql.exec('COMMIT'); } catch (e) { sql.exec('ROLLBACK'); throw e; } } };
+const GAME_DB = {
+  prepare: (q) => stmt(q),
+  batch: async (list) => {
+    sql.exec('BEGIN');
+    try {
+      const results = list.map((s) => s.execute());
+      sql.exec('COMMIT');
+      return results;
+    } catch (error) {
+      sql.exec('ROLLBACK');
+      throw error;
+    }
+  },
+};
 const CID = 'test.apps.googleusercontent.com', SITE = 'https://newformula.pages.dev';
 const genv = { GAME_DB, GOOGLE_CLIENT_ID: CID };
 const keyPair = async () => crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
@@ -254,6 +272,20 @@ const lose = (n) => { const p = sql.prepare("UPDATE players SET coins = coins - 
 lose(me.coins - 30 + 100);
 me = await (await g('me', { cookie: who })).json();
 assert.deepEqual([me.coins, me.relief.available], [30, true]);
+const reliefPlayer = sql.prepare('SELECT id FROM players WHERE name = ?').get(me.name).id;
+sql.prepare("INSERT INTO poker_holdings (holding_id, player_id, amount) VALUES ('relief-test', ?, 80)").run(reliefPlayer);
+assert.equal((await (await g('me', { cookie: who })).json()).relief.available, false);
+assert.equal((await gpost('relief', { cookie: who })).status, 409);
+sql.prepare("DELETE FROM poker_holdings WHERE holding_id = 'relief-test'").run();
+for (const table of ['chess_ledger', 'werewolf_ledger']) {
+  sql.prepare(`INSERT INTO ${table} VALUES ('relief-test', ?, 'entry', -100, 0)`).run(reliefPlayer);
+  sql.prepare(`INSERT INTO ${table} VALUES ('relief-test', '', 'holding', 0, 0)`).run();
+  assert.equal((await gpost('relief', { cookie: who })).status, 409);
+  sql.prepare(`INSERT INTO ${table} VALUES ('relief-test', '', 'settled', 0, 1)`).run();
+}
+sql.prepare("INSERT INTO liar_dice_holds VALUES ('relief-test', ?, 100)").run(reliefPlayer);
+assert.equal((await gpost('relief', { cookie: who })).status, 409);
+sql.prepare("INSERT INTO liar_dice_closures VALUES ('relief-test', NULL, NULL)").run();
 const twice = await Promise.all([gpost('relief', { cookie: who }), gpost('relief', { cookie: who })]);
 assert.deepEqual(twice.map((r) => r.status).sort(), [200, 409]);
 me = await (await g('me', { cookie: who })).json();

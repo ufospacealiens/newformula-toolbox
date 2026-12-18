@@ -1,5 +1,5 @@
 import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=f89b1338';
-import { ALL, HEAVY } from './font-chars.js?v=d5029ca4';
+import { ALL, HEAVY } from './font-chars.js?v=ec85442e';
 import { setStatsUnlocked } from './private-stats.js?v=6ac7e895';
 import { initAccount, accountMode, passUrl } from './account.js?v=e717cbea';
 import { initMusic, setMusicUnlocked, setMusicActive } from './music.js?v=6fce46f3';

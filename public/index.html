@@ -12,19 +12,19 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="site.webmanifest">
-<link rel="stylesheet" href="styles.css?v=4601b350">
+<link rel="stylesheet" href="styles.css?v=8fc77a16">
 <link rel="stylesheet" href="level-frame.css?v=ebedc2e3">
 <link rel="stylesheet" href="shop-button.css?v=0d86f94b">
 <link rel="stylesheet" href="shop-closed.css?v=d3a74218">
 <!-- 要用的東西一起下載，不用一個等一個 -->
 <!--FONTS-->
-<link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-400.409dbb5d.woff2">
-<link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-500.0ae487e5.woff2">
-<link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-900.f284e921.woff2">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-400.ecaa767d.woff2">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-500.39e4bbe5.woff2">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-900.d31b77e1.woff2">
 <!--/FONTS-->
-<link rel="modulepreload" href="app.js?v=3ffa364e">
+<link rel="modulepreload" href="app.js?v=10848b0a">
 <link rel="modulepreload" href="tools-core.js?v=f89b1338">
-<link rel="modulepreload" href="font-chars.js?v=1f08fa4d">
+<link rel="modulepreload" href="font-chars.js?v=ec85442e">
 <link rel="modulepreload" href="levels.js?v=db0fb1ab">
 <link rel="modulepreload" href="nf-ui.js?v=5373a277">
 <link rel="modulepreload" href="account.js?v=e717cbea">
@@ -154,6 +154,7 @@
     <p class="pc-note" id="pc-note" hidden>這是電腦（Windows）用的軟體，手機和平板不能安裝，請用電腦開啟這個網站下載。</p>
     <a class="go" id="go"></a>
     <a class="go go-sub" id="go-extra" hidden></a>
+    <button class="dl-help" id="dl-help" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.4 9.3a2.7 2.7 0 0 1 5.2.9c0 1.8-2.6 2.3-2.6 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17.4" r="1.3" fill="currentColor"/></svg><span>下載時跳出警告？看這裡</span></button>
   </aside>
 </main>
 
@@ -176,6 +177,19 @@
   </form>
 </dialog>
 <!-- 遊戲區：每日禮包、帳號、領金幣的畫面（account.js） -->
+<!-- 下載說明：瀏覽器或 Windows 跳警告時怎麼辦（使用者 2026-12-18 選 A：每個下載工具都顯示） -->
+<dialog class="gdlg dl-dlg" id="dl-dlg" aria-labelledby="dl-title">
+  <button class="gdlg-x" id="dl-x" type="button" aria-label="關閉">×</button>
+  <h2 id="dl-title">下載跳出警告？這是正常的</h2>
+  <p class="dl-why">這些工具是新配方自己做的，還沒有付費買微軟的「開發者認證」，所以瀏覽器和 Windows 不認得它，會先提醒你小心。照下面三步就能用。</p>
+  <ol class="dl-steps">
+    <li><p class="dl-say"><b>1</b>Chrome 右上角說檔案可能有危險，點那則提示，按「下載可疑檔案」</p><p class="dl-alt">Edge 或舊版 Chrome 寫的是「保留」（Edge 要先按右邊的「…」）</p><img src="dl-step-1.svg" width="340" height="170" loading="lazy" decoding="async" alt="Chrome 的下載提示：這個檔案可能含有危險內容，圈起來的是「下載可疑檔案」按鈕"></li>
+    <li><p class="dl-say"><b>2</b>打開檔案，跳出藍色的「Windows 已保護您的電腦」，按「其他資訊」</p><img src="dl-step-2.svg" width="340" height="170" loading="lazy" decoding="async" alt="藍色的 Windows 已保護您的電腦視窗，圈起來的是「其他資訊」"></li>
+    <li><p class="dl-say"><b>3</b>按「仍要執行」，就能開始用了</p><img src="dl-step-3.svg" width="340" height="170" loading="lazy" decoding="async" alt="按了其他資訊之後，圈起來的是「仍要執行」按鈕"></li>
+  </ol>
+  <p class="dl-safe">只要是從這個網站下載的就可以放心。從別的地方拿到的同名檔案，請不要打開。</p>
+  <button class="dl-ok" id="dl-ok" type="button">我知道了</button>
+</dialog>
 <dialog class="gdlg" id="gift-dlg" aria-labelledby="gift-title">
   <button class="gdlg-x" id="gift-x" type="button" aria-label="關閉">×</button>
   <div class="gdlg-head"><h2 id="gift-title">每日禮包</h2><span class="round" id="gift-round"></span></div>
@@ -278,6 +292,6 @@
 </section>
 <noscript><p class="foot">這個網站需要開啟 JavaScript 才能顯示工具。</p></noscript>
 <!--/PAGE-->
-<script type="module" src="app.js?v=3ffa364e"></script>
+<script type="module" src="app.js?v=10848b0a"></script>
 </body>
 </html>

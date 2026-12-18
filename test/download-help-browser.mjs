@@ -6,10 +6,13 @@ import { createServer } from 'node:http';
 import { mkdir, readFile } from 'node:fs/promises';
 import { extname, join, resolve, sep } from 'node:path';
 import { chromium } from 'playwright-core';
+import { parseTools } from '../public/tools-core.js';
 
 const assetDir = resolve('public');
 const screenshots = process.argv[2] && resolve(process.argv[2]);
 const beforeRef = screenshots && process.argv[3];
+const listed = parseTools(await readFile(join(assetDir, 'tools.txt'), 'utf8'));
+assert.ok(listed.some((t) => t.type === '下載') && listed.some((t) => t.type === '網頁'), '工具清單要同時有下載和網頁工具才測得到');
 const policy = (await readFile(join(assetDir, '_headers'), 'utf8')).match(/^\s*Content-Security-Policy: (.+)$/m)[1];
 const type = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8', '.json': 'application/json', '.woff2': 'font/woff2', '.png': 'image/png', '.webp': 'image/webp' };
 let legacy = false;
@@ -77,12 +80,12 @@ try {
   for (const [width, mobile] of [[1440, false], [390, true], [320, true]]) {
     const page = await open(width, mobile);
     const help = page.locator('#dl-help'), dlg = page.locator('#dl-dlg');
-    for (const id of ['game-time', 'm3u8', 'typeless']) {
-      await pick(page, id);
-      assert.equal(await help.isVisible(), true, `${id} 是下載工具，要有說明連結（寬 ${width}）`);
+    // 固定規則（使用者 2026-12-18）：每個能下載檔案的工具都要有說明；清單新增工具時自動跟著檢查
+    for (const t of listed) {
+      await pick(page, t.id);
+      const want = t.type === '下載' && Boolean(await page.locator('#go').getAttribute('href'));
+      assert.equal(await help.isVisible(), want, want ? `${t.id} 能下載，要有說明連結（寬 ${width}）` : `${t.id} 不是下載檔案，不放說明連結`);
     }
-    await pick(page, 'stock');
-    assert.equal(await help.isVisible(), false, '網頁工具不放說明連結');
     await closeSheet(page);
     await page.locator('#tab-games').click();
     await page.locator('#slot-liar-dice').click();

@@ -802,6 +802,25 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
   assert.equal((await (await g('me', { cookie: tc })).json()).relief.available, true, '重來後可以再測救濟金');
   assert.equal((await (await gpost('test/login', { body: { tester: 1 }, e: tenv })).json()).coins, 50, '再登入同一個測試帳號不會重送金幣');
   assert.ok(sql.prepare("SELECT COUNT(*) n FROM coin_log WHERE reason = 'test-set'").get().n >= 2, '測試金幣有寫進金幣紀錄');
+  // 按鈕頁：給不能打指令的測試員用表單按
+  const form = (path, body, cookie = '', e = tenv) => handleGame(new Request(SITE + '/api/game/' + path, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...(cookie ? { Cookie: cookie } : {}) }, body }), e, path, clock);
+  const pageRes = await g('test/panel', { e: tenv });
+  const pageHtml = await pageRes.text();
+  assert.equal(pageRes.status, 200);
+  assert.ok(pageHtml.includes('測試入口') && pageHtml.includes('action="/api/game/test/login"') && !pageHtml.includes('<script'), '按鈕頁只有表單、沒有程式');
+  assert.match(pageRes.headers.get('Content-Security-Policy'), /default-src 'none'/);
+  assert.equal((await g('test/panel', { e: genv })).status, 404, '正式站沒有按鈕頁');
+  assert.ok(!(await (await g('test/panel?msg=<b>x</b>', { e: tenv })).text()).includes('<b>x</b>'), '網址上的字不會被印出來');
+  const fl = await form('test/login', 'tester=2');
+  assert.equal(fl.status, 302);
+  assert.equal(fl.headers.get('Location'), '/api/game/test/panel?msg=login-ok');
+  const fc = cookieOf(fl, 'nf_game').split(';')[0];
+  assert.equal((await form('test/coins', 'coins=12%2C345', fc)).headers.get('Location'), '/api/game/test/panel?msg=coins-ok');
+  assert.ok((await (await g('test/panel', { cookie: fc, e: tenv })).text()).includes('測試員2（t:2）・金幣 12,345'));
+  assert.equal((await form('test/coins', 'coins=abc', fc)).headers.get('Location'), '/api/game/test/panel?msg=bad-coins');
+  assert.equal((await form('test/coins', 'coins=5', who)).headers.get('Location'), '/api/game/test/panel?msg=need-login', '真人帳號用按鈕頁也不能設金幣');
+  assert.equal((await form('test/reset', 'items=1', fc)).headers.get('Location'), '/api/game/test/panel?msg=reset-all-ok');
+  assert.equal((await form('test/login', 'tester=2', '', genv)).status, 404, '正式站表單也打不開');
   sql.exec('DROP TABLE test_db_marker;');
   assert.equal((await gpost('test/coins', { body: { coins: 9 }, cookie: tc, e: tenv })).status, 404, '拿掉標記就關閉');
 }

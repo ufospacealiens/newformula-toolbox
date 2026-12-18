@@ -78,7 +78,8 @@
 
 - 四款遊戲的**預覽站**（`<遊戲>-preview.gametime-library-f5948618.workers.dev`）接的是**測試資料庫 `newformula-game-test`**，跟正式玩家的金幣完全分開，所以預覽站可以開下注桌、測金幣。
 - 測試入口要兩道鎖都過才打得開：預覽站設定 `TEST_MODE=on`，而且資料庫裡有 `test_db_marker` 表。**正式站和正式資料庫都不能加這兩樣**（測試會檢查）。
-- 用法：在遊戲預覽站的瀏覽器主控台執行（測試帳號 1～20，兩個瀏覽器用不同號碼就能一起玩）：
+- **最簡單：打開按鈕頁** `<遊戲預覽站>/api/game/test/panel`（例如 https://liar-dice-preview.gametime-library-f5948618.workers.dev/api/game/test/panel ），直接按「登入」「設定金幣」「重來」，不用打指令。每款遊戲網址不同、要各自登入一次。
+- 也可以在遊戲預覽站的瀏覽器主控台執行（測試帳號 1～20，兩個瀏覽器用不同號碼就能一起玩）：
   - 登入：`await fetch('/api/game/test/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tester: 1 }) }); location.reload();`
   - 設定金幣：`await fetch('/api/game/test/coins', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ coins: 50 }) });`（0～10,000,000）
   - 重來：`await fetch('/api/game/test/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: true }) });`（救濟金、免費改名恢復；`items: true` 連買過的東西也清掉）

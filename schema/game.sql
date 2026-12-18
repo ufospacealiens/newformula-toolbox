@@ -2,6 +2,13 @@
 -- 第一次建立：npx wrangler d1 execute newformula-game --remote --file schema/game.sql
 -- 可以重複執行，不會清掉資料。
 
+-- 四款遊戲共用的維護開關。重跑 schema 不覆寫操作員切換的狀態。
+CREATE TABLE IF NOT EXISTS game_controls (
+  name TEXT PRIMARY KEY,
+  enabled INTEGER NOT NULL CHECK (enabled IN (0, 1))
+);
+INSERT OR IGNORE INTO game_controls (name, enabled) VALUES ('pause_coin_rounds', 0);
+
 -- 玩家：只存 Google 帳號的編號和名字，不存 email
 CREATE TABLE IF NOT EXISTS players (
   id TEXT PRIMARY KEY,                 -- 'g:' + Google 帳號編號

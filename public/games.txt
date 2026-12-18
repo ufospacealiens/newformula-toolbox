@@ -16,42 +16,42 @@
 人數：2～8 人連線
 顏色：紫
 圖示：liar-dice-cup.webp
-版本：0.10.0
-更新日期：2026-12-11
+版本：0.10.1
+更新日期：2026-12-18
 網址：https://liar-dice.gametime-library-f5948618.workers.dev/
 
 代號：werewolf
 名稱：狼人殺
-說明：跟朋友開房連線，一起找出狼人。
+說明：跟朋友開房連線，一起找出狼人
 類型：遊戲
 系統：手機、電腦都能玩
 人數：6～12 人連線
 顏色：紫
 圖示：werewolf.webp
-版本：0.5.0
-更新日期：2026-12-11
+版本：0.5.1
+更新日期：2026-12-18
 網址：https://werewolf.gametime-library-f5948618.workers.dev/
 
 代號：chinese-chess
 名稱：決戰象棋
-說明：跟朋友開房連線，在標準大盤上對弈。
+說明：跟朋友開房連線，在標準大盤上對弈
 類型：遊戲
 系統：手機、電腦都能玩
 人數：2 人連線
 顏色：紫
 圖示：chinese-chess.webp
-版本：0.4.0
-更新日期：2026-12-11
+版本：0.4.1
+更新日期：2026-12-18
 網址：https://chinese-chess.gametime-library-f5948618.workers.dev/
 
 代號：texas-holdem
 名稱：德州撲克
-說明：跟朋友開房連線，由荷官發牌，照德州撲克規則對決。
+說明：跟朋友開房連線，由荷官發牌，照德州撲克規則對決
 類型：遊戲
 系統：手機、電腦都能玩
 人數：2～9 人連線
 顏色：紫
 圖示：texas-holdem-chip.webp
-版本：0.4.0
-更新日期：2026-12-11
+版本：0.4.1
+更新日期：2026-12-18
 網址：https://texas-holdem.gametime-library-f5948618.workers.dev/

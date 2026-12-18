@@ -4,6 +4,10 @@
 
 ## 接力紀錄（最新在上）
 
+- **2026-12-18｜Claude｜遊戲區修正上線＋測試資料庫**
+  - 接手 ChatGPT 的 21 項遊戲區修正，接上最新官網後發布（四款遊戲 0.10.1／0.4.1／0.4.1／0.5.1）；正式 D1 先跑 `schema/game.sql` 才部署。
+  - 新增測試資料庫 `newformula-game-test` 和預覽站專用的測試入口，用法見下面「測試入口」。
+
 - **2026-12-18｜Claude｜下載說明上線**
   - 每個下載工具的說明牌下面加「下載時跳出警告？看這裡」，點開是三步驟圖解（Chrome「下載可疑檔案」／Edge「保留」→ Windows「其他資訊」→「仍要執行」）。使用者定為固定規則，見下面「給 AI 助手」。
 
@@ -69,6 +73,17 @@
 5. **改壞了要退回**：Cloudflare → Workers & Pages → newformula → Deployments → 選前一個正式版本 → Rollback。
 
 需要的帳號：GitHub（改內容）、Cloudflare（只有退回或改設定時才需要）。密碼和驗證碼只由本人輸入。
+
+## 測試入口（給 AI 測試員，2026-12-18 使用者同意）
+
+- 四款遊戲的**預覽站**（`<遊戲>-preview.gametime-library-f5948618.workers.dev`）接的是**測試資料庫 `newformula-game-test`**，跟正式玩家的金幣完全分開，所以預覽站可以開下注桌、測金幣。
+- 測試入口要兩道鎖都過才打得開：預覽站設定 `TEST_MODE=on`，而且資料庫裡有 `test_db_marker` 表。**正式站和正式資料庫都不能加這兩樣**（測試會檢查）。
+- 用法：在遊戲預覽站的瀏覽器主控台執行（測試帳號 1～20，兩個瀏覽器用不同號碼就能一起玩）：
+  - 登入：`await fetch('/api/game/test/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tester: 1 }) }); location.reload();`
+  - 設定金幣：`await fetch('/api/game/test/coins', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ coins: 50 }) });`（0～10,000,000）
+  - 重來：`await fetch('/api/game/test/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: true }) });`（救濟金、免費改名恢復；`items: true` 連買過的東西也清掉）
+- 官網的預覽站（Pages）目前還接正式資料庫，沒有測試入口；要測商店畫面，在遊戲預覽站裡測。
+- 測試資料庫的表：正式資料庫的表結構＋商店 4 張表＋ `test_db_marker`。正式資料庫加了新表時，也要在測試資料庫跑一次（`npx wrangler d1 execute newformula-game-test --remote --file schema/game.sql`）。
 
 ## 給 AI 助手
 

@@ -777,6 +777,35 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
   assert.equal(sameArtistAdj, 0);
 }
 
+// ---------- 測試入口：只有「TEST_MODE=on」加上「測試資料庫標記」兩道鎖都過才打得開 ----------
+{
+  const tenv = { ...genv, TEST_MODE: 'on' };
+  assert.equal((await gpost('test/login', { body: { tester: 1 } })).status, 404, '正式站（沒有 TEST_MODE）不能有測試登入');
+  assert.equal((await gpost('test/login', { body: { tester: 1 }, e: tenv })).status, 404, '正式資料庫（沒有測試標記）不能有測試登入');
+  assert.equal((await gpost('test/coins', { body: { coins: 999 }, cookie: who, e: tenv })).status, 404);
+  sql.exec("CREATE TABLE test_db_marker (name TEXT PRIMARY KEY); INSERT INTO test_db_marker VALUES ('newformula-game-test');");
+  assert.equal((await gpost('test/login', { body: { tester: 1 } })).status, 404, '有標記但沒有 TEST_MODE 也不行');
+  assert.equal((await gpost('test/login', { body: { tester: 21 }, e: tenv })).status, 400);
+  const tr = await gpost('test/login', { body: { tester: 1 }, e: tenv });
+  const tme = await tr.json();
+  assert.deepEqual([tr.status, tme.name, tme.coins], [200, '測試員1', 1000]);
+  const tc = cookieOf(tr, 'nf_game').split(';')[0];
+  assert.equal((await gpost('test/coins', { body: { coins: 999 }, cookie: who, e: tenv })).status, 401, '真人帳號不能用測試金幣');
+  assert.equal((await gpost('test/coins', { body: { coins: -1 }, cookie: tc, e: tenv })).status, 400);
+  assert.equal((await gpost('test/coins', { body: { coins: 10_000_001 }, cookie: tc, e: tenv })).status, 400);
+  assert.equal((await (await gpost('test/coins', { body: { coins: 50 }, cookie: tc, e: tenv })).json()).coins, 50);
+  assert.equal((await (await g('me', { cookie: tc })).json()).relief.available, true);
+  assert.equal((await (await gpost('relief', { cookie: tc })).json()).coins, 500);
+  await gpost('test/coins', { body: { coins: 50 }, cookie: tc, e: tenv });
+  assert.equal((await (await g('me', { cookie: tc })).json()).relief.available, false, '今天領過就不再出現');
+  await gpost('test/reset', { cookie: tc, e: tenv });
+  assert.equal((await (await g('me', { cookie: tc })).json()).relief.available, true, '重來後可以再測救濟金');
+  assert.equal((await (await gpost('test/login', { body: { tester: 1 }, e: tenv })).json()).coins, 50, '再登入同一個測試帳號不會重送金幣');
+  assert.ok(sql.prepare("SELECT COUNT(*) n FROM coin_log WHERE reason = 'test-set'").get().n >= 2, '測試金幣有寫進金幣紀錄');
+  sql.exec('DROP TABLE test_db_marker;');
+  assert.equal((await gpost('test/coins', { body: { coins: 9 }, cookie: tc, e: tenv })).status, 404, '拿掉標記就關閉');
+}
+
 // ---------- 等級與大頭貼（門檻、上限、並發、突變、頭貼覆蓋與安全性） ----------
 await runLevelAvatarTests();
 await runPrivateStatsTests();

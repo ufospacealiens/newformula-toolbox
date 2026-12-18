@@ -1,5 +1,5 @@
 import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=f89b1338';
-import { ALL, HEAVY } from './font-chars.js?v=1f08fa4d';
+import { ALL, HEAVY } from './font-chars.js?v=d5029ca4';
 import { setStatsUnlocked } from './private-stats.js?v=6ac7e895';
 import { initAccount, accountMode, passUrl } from './account.js?v=e717cbea';
 import { initMusic, setMusicUnlocked, setMusicActive } from './music.js?v=6fce46f3';
@@ -204,6 +204,8 @@ function fillPanel(t) {
   }
   // 用手機或平板看 PC 軟體時，提醒不能安裝
   $('pc-note').hidden = !(kind.key === 'download' && (phone.matches || touchOnly.matches));
+  // 下載的工具都附上「跳警告怎麼辦」說明（使用者 2026-12-18 選 A）
+  $('dl-help').hidden = !(kind.key === 'download' && t.url);
   // 電腦版換內容時淡入；手機由說明牌自己滑出
   if (!phone.matches && !calm.matches) for (const e of [panel.querySelector('.p-head'), $('p-desc'), spec]) e.animate?.([{ transform: 'translateY(6px)', opacity: 0.2 }, { transform: 'none', opacity: 1 }], { duration: 220, easing: 'ease' });
 }
@@ -482,6 +484,15 @@ function showDialog() {
 }
 $('lock').onclick = showDialog;
 $('unlock-cancel').onclick = () => dialog.close();
+
+// 下載說明視窗：點「下載時跳出警告？看這裡」打開；按「我知道了」、×、視窗外面或 Esc 關閉
+const dlDlg = $('dl-dlg');
+$('dl-help').onclick = () => dlDlg.showModal();
+$('dl-x').onclick = $('dl-ok').onclick = () => dlDlg.close();
+dlDlg.addEventListener('click', (e) => {
+  const r = dlDlg.getBoundingClientRect(); // 只算真的點在視窗外面，點到視窗內的空白不關
+  if (e.target === dlDlg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) dlDlg.close();
+});
 dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); }); // 點視窗外面關閉
 $('unlock-form').addEventListener('submit', async (e) => {
   e.preventDefault();

@@ -28,7 +28,7 @@
 人數：6～12 人連線
 顏色：紫
 圖示：werewolf.webp
-版本：0.5.4
+版本：0.5.5
 更新日期：2026-12-18
 網址：https://werewolf.gametime-library-f5948618.workers.dev/
 
@@ -52,6 +52,6 @@
 人數：2～9 人連線
 顏色：紫
 圖示：texas-holdem-chip.webp
-版本：0.4.4
+版本：0.4.5
 更新日期：2026-12-18
 網址：https://texas-holdem.gametime-library-f5948618.workers.dev/

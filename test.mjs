@@ -336,6 +336,21 @@ assert.equal(sum, me.coins);
   assert.equal(d2.name, '七天後新名');
   assert.equal(d2.rename.canChange, false);
 }
+// 5c. 名字最多 6 個字（2026-12-20）：超過的切成 6 個；以前取的長名字免費改一次、不算改名次數
+{
+  clock += 60e3; // 時間往前走，改名若被記次數就抓得到
+  const changedBefore = sql.prepare("SELECT name_changed_at t FROM players WHERE id = 'g:1234567890'").get().t;
+  sql.prepare("UPDATE players SET name = '我是一個很長的名字' WHERE id = 'g:1234567890'").run();
+  const m = await (await g('me', { cookie: who })).json();
+  assert.deepEqual([m.rename.mustShorten, m.rename.canChange, m.rename.maxLen], [true, true, 6]);
+  const r = await gpost('rename', { cookie: who, body: { name: 'AB 一二三四五' } });
+  assert.equal(r.status, 200);
+  const d = await r.json();
+  assert.equal(d.name, 'AB 一二三');
+  assert.deepEqual([d.rename.mustShorten, d.rename.canChange], [false, false]); // 還在上一次改名的 7 天冷卻裡
+  assert.equal(sql.prepare("SELECT name_changed_at t FROM players WHERE id = 'g:1234567890'").get().t, changedBefore);
+  assert.equal((await gpost('rename', { cookie: who, body: { name: '再改一次' } })).status, 409);
+}
 // 6. 帳號只登一次：官網發通行證帶進遊戲；通行證 1 分鐘、只能用一次；登入狀態有回來就延長
 {
   const LIAR = 'https://liar-dice.gametime-library-f5948618.workers.dev';
@@ -388,7 +403,7 @@ assert.equal(sum, me.coins);
 // 5. 登出：這個瀏覽器的登入失效
 assert.match(cookieOf(await gpost('logout', { cookie: who }), 'nf_game'), /Max-Age=0/);
 assert.equal((await (await g('me', { cookie: who })).json()).logged, false);
-assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二三四五六七八九十一二三四')], ['玩家', 'Ab c', '一二三四五六七八九十一二']);
+assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二三四五六七八九十一二三四')], ['玩家', 'Ab c', '一二三四五六']);
 
 // ---------- 第三格私人音樂區（密碼隱藏解鎖 ＋ pCloud 雲端通道） ----------
 {

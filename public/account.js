@@ -8,6 +8,7 @@ const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 const fmt = (n) => Math.max(0, Math.round(n)).toLocaleString('en-US');
 const NEW_FLAG = 'nf-game-new';
 const AVATAR_UPLOAD_LIMIT = 60 * 1024;
+let shortenAsked = false;
 let me = null, inGames = false, busy = false, reliefTried = false, welcomePending = false, lastCheck = 0, flowRunning = false, lastLogged = null;
 // 官網登入後，點這些遊戲會帶著登入進去（伺服器 lib/game-server.js 的 GAMES 也要有）
 const PASS_GAMES = new Set(['liar-dice', 'werewolf', 'chinese-chess', 'texas-holdem']);
@@ -184,6 +185,12 @@ function render() {
   $('acct-name').textContent = me.name;
   renderLevelCard();
   renderRenameBox();
+  // 名字上限改成 6 個字以前取的長名字：打開帳號視窗請他重新取名（這次免費、不算次數）
+  if (me.rename?.mustShorten && !shortenAsked && !document.querySelector('dialog[open]')) {
+    shortenAsked = true;
+    $('acct-dlg').showModal();
+    setRenaming(true);
+  }
   drawDays();
   levelUpTracker.initFromAccount(me);
 }
@@ -195,8 +202,10 @@ function renderRenameBox() {
   inp.disabled = !r.canChange;
   btn.disabled = !r.canChange;
   msg.classList.remove('err');
-  msg.textContent = r.canChange
-    ? '最多 12 字，改完要等 7 天才能再改'
+  msg.textContent = r.mustShorten
+    ? `名字改成最多 6 個字了，你現在的名字「${me.name}」超過了，請重新取一個。這次改名不算次數`
+    : r.canChange
+    ? '最多 6 個字，改完要等 7 天才能再改'
     : fmtCooldown(r.nextAt);
 }
 // 帳號視窗：平常只看名字，按「改名」才換成輸入框
@@ -526,7 +535,7 @@ function wire() {
     msg.classList.add('err');
     msg.textContent = status === 409 && me.rename?.nextAt
       ? fmtCooldown(me.rename.nextAt)
-      : data.error === 'empty' ? '請輸入有效名稱（最多 12 字）'
+      : data.error === 'empty' ? '請輸入有效名稱（最多 6 個字）'
       : data.error === 'same' ? '新名稱跟現在一樣喔'
       : '改名失敗，請稍後再試';
   };

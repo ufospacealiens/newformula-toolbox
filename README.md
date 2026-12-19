@@ -4,6 +4,10 @@
 
 ## 接力紀錄（最新在上）
 
+- **2026-12-20｜Claude｜名字 6 個字＋測試對手**
+  - 共用名稱最多 6 個字（中英數都算 1 個，超過的切掉、不用「…」）；以前取的長名字登入時跳出來免費改短，不算改名次數。
+  - 測試入口加「測試對手」（見下面「測試入口」）；四款遊戲 0.10.3／0.4.5／0.4.4／0.5.4 同步上線。
+
 - **2026-12-18｜Claude｜遊戲區修正上線＋測試資料庫**
   - 接手 ChatGPT 的 21 項遊戲區修正，接上最新官網後發布（四款遊戲 0.10.1／0.4.1／0.4.1／0.5.1）；正式 D1 先跑 `schema/game.sql` 才部署。
   - 新增測試資料庫 `newformula-game-test` 和預覽站專用的測試入口，用法見下面「測試入口」。
@@ -83,6 +87,7 @@
   - 登入：`await fetch('/api/game/test/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tester: 1 }) }); location.reload();`
   - 設定金幣：`await fetch('/api/game/test/coins', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ coins: 50 }) });`（0～10,000,000）
   - 重來：`await fetch('/api/game/test/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: true }) });`（救濟金、免費改名恢復；`items: true` 連買過的東西也清掉）
+- **測試對手（2026-12-20）**：自己用測試員 1～10 坐進金幣桌（或開金幣房），在按鈕頁「4. 測試對手」輸入房號、選幾位，測試員 11～20 就會坐進來自己玩，真的扣底注、真的派彩（只在測試資料庫）。真人離開後它們也會離座。11～20 號留給測試對手用，自己不要登入這幾號。主控台寫法：`await fetch('/api/game/test/bot', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: '0101', count: 1 }) });`
 - 官網的預覽站（Pages）目前還接正式資料庫，沒有測試入口；要測商店畫面，在遊戲預覽站裡測。
 - 測試資料庫的表：正式資料庫的表結構＋商店 4 張表＋ `test_db_marker`。正式資料庫加了新表時，也要在測試資料庫跑一次（`npx wrangler d1 execute newformula-game-test --remote --file schema/game.sql`）。
 

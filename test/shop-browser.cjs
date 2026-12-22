@@ -323,6 +323,8 @@ async function testShopBrowser() {
     await page.waitForFunction(() => document.querySelector('#acct-fx .nf-fx-ent'));
     const padDiff = await page.evaluate(() => { const s = getComputedStyle(document.getElementById('acct-name')); return Math.abs(parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)); });
     assert.equal(padDiff, 0, '名牌名字要置中');
+    const offCenter = await page.evaluate(() => { const c = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return r.left + r.width / 2; }; return Math.abs(c('acct-name') - c('acct-av-frame')); });
+    assert.ok(offCenter < 1, `名牌要對齊大頭貼正中間（偏了 ${offCenter}）`);
     assert.equal(await page.locator('#acct-lv-name').textContent(), 'LV.6 不好意思又贏了');
     assert.equal(await page.evaluate(() => document.getElementById('acct-name')?.classList.contains('nf-np--np_casino')), true);
 

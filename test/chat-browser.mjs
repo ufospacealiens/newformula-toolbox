@@ -510,6 +510,7 @@ async function run() {
       await boss.locator('#ch-card-rep', { hasText: '檢舉 1' }).waitFor();
       await shot(boss, '電腦-卡片檢舉');
       // 沒輸入密碼的分頁：看得到件數，但打不開
+      { const real = Date.now; Date.now = () => real() + 6e3; } // 門口的答案會記 5 秒，剛檢舉完就開頁面會拿到舊的件數
       const locked = await open({ as: mia, width: 390, height: 844, phone: true });
       await locked.locator('#ch-bar-rep', { hasText: '檢舉 1' }).waitFor();
       await shot(locked, '手機-檢舉');

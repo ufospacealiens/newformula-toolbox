@@ -12,12 +12,12 @@ import {
   isNewShopItem,
   sortShopItems,
   SHOP_PAGE_SIZE,
-} from './shop-items.js?v=42a58367';
-import { playShopSfx, unlockShopAudio, startShopBgm, stopShopBgm } from './shop-audio.js?v=3242a565';
-import { playStageEntrancePreview, warmShopAssets } from './shop-fx.js?v=07ba0933';
+} from './shop-items.js?v=79e2ffb8';
+import { playShopSfx, unlockShopAudio, startShopBgm, stopShopBgm, stopShopSfx } from './shop-audio.js?v=51148b20';
+import { playStageEntrancePreview, warmShopAssets } from './shop-fx.js?v=35f64493';
 
-export * from './shop-items.js?v=42a58367';
-export { playShopSfx, unlockShopAudio, setShopAudioDuck, getShopAudioDebugState } from './shop-audio.js?v=3242a565';
+export * from './shop-items.js?v=79e2ffb8';
+export { playShopSfx, unlockShopAudio, setShopAudioDuck, getShopAudioDebugState } from './shop-audio.js?v=51148b20';
 export {
   preloadShopImage,
   warmShopAssets,
@@ -33,7 +33,7 @@ export {
   stopPropPick,
   isPropPicking,
   propFabHtml,
-} from './shop-fx.js?v=07ba0933';
+} from './shop-fx.js?v=35f64493';
 
 // ---------- 名字、稱號放不下時自動縮小字（主意大師 2026-12-21：不要「…」）----------
 // 名字最多 6 個字；座位放不下就把字縮小（最小 8px），稱號同樣只縮不切。以 Web Animations 設字級，不用行內樣式。
@@ -414,15 +414,16 @@ function ensureShopDialog() {
     + '<div id="nf-shop-stage" class="nf-shop-stage" hidden>'
     + '<div class="nf-shop-cone" aria-hidden="true"></div>'
     + '<div class="nf-shop-podium" aria-hidden="true"></div>'
-    + '<span class="nf-shop-cap" id="nf-shop-cap">試戴看看</span>'
+    + '<button type="button" class="nf-shop-restore" id="nf-shop-restore" disabled>恢復</button>'
     + '<button type="button" class="nf-shop-bag-btn" id="nf-shop-bag-btn">我的收藏</button>'
     + '<div class="nf-shop-me">'
     + '<span id="nf-shop-av"></span>'
     + '<div class="nf-shop-me-np" id="nf-shop-me-np">玩家</div>'
     + '<div class="nf-shop-me-tt" id="nf-shop-me-tt"></div>'
     + '</div>'
-    + '<div class="nf-shop-stage-fx" id="nf-shop-stage-fx" aria-hidden="true"></div>'
     + '</div>'
+    // 登場動畫放在整個商店最前面，屋簷、招牌、分頁都在它後面（2026-12-22 主意大師）
+    + '<div class="nf-shop-stage-fx" id="nf-shop-stage-fx" aria-hidden="true"></div>'
     + '<div id="nf-shop-tabs" class="nf-shop-tabs" role="tablist" hidden></div>'
     + '<div id="nf-shop-cab" class="nf-shop-cab" hidden></div>'
     + '<div id="nf-shop-confirm" class="nf-shop-confirm" hidden>'
@@ -589,6 +590,13 @@ function ensureShopDialog() {
     }
   });
 
+  dlg.querySelector('#nf-shop-restore').addEventListener('click', () => {
+    shopState.preview = { nameplate: null, title: null, entrance: null };
+    dlg.querySelector('#nf-shop-stage-fx').replaceChildren();
+    stopShopSfx('ent-');
+    renderShopDialog();
+  });
+
   // 確認購買取消／送出
   dlg.querySelector('#nf-shop-c-no').addEventListener('click', () => {
     if (shopState.buying) return;
@@ -620,28 +628,28 @@ function ensureShopDialog() {
   return dlg;
 }
 
+function playEntranceOnStage(itemId) {
+  const fx = shopDlg.querySelector('#nf-shop-stage-fx');
+  const f = fx.getBoundingClientRect(), s = shopDlg.querySelector('#nf-shop-stage').getBoundingClientRect();
+  return playStageEntrancePreview(fx, itemId, { x: s.left - f.left + s.width / 2, y: s.top - f.top + s.height * 0.42 });
+}
+
 function previewItemOnStage(item) {
   if (!item || !shopDlg) return;
   unlockShopAudio();
   if (item.category === 'nameplate') {
     shopState.preview.nameplate = item.id;
-    renderShopStage('試戴看看');
+    renderShopStage();
     highlightPreviewCard(item.id);
   } else if (item.category === 'title') {
     shopState.preview.title = item.id;
-    renderShopStage('試戴看看');
+    renderShopStage();
     highlightPreviewCard(item.id);
   } else if (item.category === 'entrance') {
     shopState.preview.entrance = item.id;
-    renderShopStage('播放中');
+    renderShopStage();
     highlightPreviewCard(item.id);
-    const fxEl = shopDlg.querySelector('#nf-shop-stage-fx');
-    playStageEntrancePreview(fxEl, item.id).then(() => {
-      if (shopState.preview.entrance === item.id && shopDlg?.open) {
-        const cap = shopDlg.querySelector('#nf-shop-cap');
-        if (cap && cap.textContent === '播放中') cap.textContent = '試戴看看';
-      }
-    });
+    void playEntranceOnStage(item.id);
   }
 }
 
@@ -776,7 +784,7 @@ async function toggleEquipItem(itemId) {
       notifyAccountChanged(merged);
       renderShopDialog();
       if (nextId && item.category === 'entrance' && shopDlg) {
-        void playStageEntrancePreview(shopDlg.querySelector('#nf-shop-stage-fx'), nextId);
+        void playEntranceOnStage(nextId);
       }
       showShopToast(nextId ? `已戴上「${item.name}」` : `已拿下「${item.name}」`);
     } else {
@@ -789,7 +797,7 @@ async function toggleEquipItem(itemId) {
   }
 }
 
-function renderShopStage(capLabel) {
+function renderShopStage() {
   if (!shopDlg || !shopState.acct?.logged) return;
   const acct = shopState.acct;
   const eq = acct.shop?.equipped || {};
@@ -813,9 +821,10 @@ function renderShopStage(capLabel) {
   const ttEl = shopDlg.querySelector('#nf-shop-me-tt');
   ttEl.innerHTML = titleBadgeHtml({ title: ttId, lv, size: 'lg', showFallback: true });
 
-  const cap = shopDlg.querySelector('#nf-shop-cap');
-  const isPreviewing = shopState.preview.nameplate !== null || shopState.preview.title !== null || shopState.preview.entrance !== null;
-  cap.textContent = capLabel || (shopState.mode === 'collection' ? '目前穿戴' : isPreviewing ? '試戴看看' : '試戴看看');
+  // 「恢復」：試戴過才能按，按了變回自己原本戴的樣子（2026-12-22 主意大師）；我的收藏點了就是真的換，不需要
+  const restore = shopDlg.querySelector('#nf-shop-restore');
+  restore.hidden = shopState.mode === 'collection';
+  restore.disabled = Object.values(shopState.preview).every((v) => v === null);
 }
 
 function renderShopDialog() {
@@ -896,7 +905,7 @@ function renderShopDialog() {
         + pagerBottomHtml(p, pages);
     }
     cab.innerHTML =
-      `<div class="nf-bag-bar"><span>目前穿戴</span><span class="nf-bag-chip">改名卡 ${renameCards} 張</span></div>`
+      `<div class="nf-bag-bar"><span>目前穿戴</span>${renameCards ? `<span class="nf-bag-chip">改名卡 ${renameCards} 張</span>` : ''}</div>`
       + `<div class="nf-bag-slots">${slotsHtml}</div>`
       + listHtml;
     return;
@@ -912,15 +921,6 @@ function renderShopDialog() {
   const { p: page, pages, items } = pageSlice(sortShopItems(SHOP_ITEMS.filter((it) => it.category === shopState.tab)), shopState.page);
   shopState.page = page;
   const gridHtml = items.map((it) => {
-    if (it.stackable) {
-      const freeNote = acct.rename?.freeAvailable ? '每個帳號第一次改名免費，之後每次改名用一張。' : '每次改名用掉一張，可買多張備用。';
-      return `<div class="nf-shop-card nf-shop-card--wide" data-preview-item="${esc(it.id)}">`
-        + `<div class="nf-shop-pic">${renderItemVisualHtml(it, acct)}</div>`
-        + `<div class="nf-shop-nm">${esc(it.name)}（目前剩 ${renameCards} 張）</div>`
-        + `<p class="nf-shop-desc">${esc(it.desc)}。${esc(freeNote)}</p>`
-        + `<button type="button" class="nf-shop-buy-btn" data-buy-item="${esc(it.id)}"><img src="${COIN_IMG}" alt="">${fmt(it.price)}</button>`
-        + '</div>';
-    }
     const isEq = equipped[it.category] === it.id;
     const isOwn = ownedSet.has(it.id);
     const previewId = shopState.preview[it.category];

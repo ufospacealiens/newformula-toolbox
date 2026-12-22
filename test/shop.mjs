@@ -168,7 +168,7 @@ export async function runShopTests() {
   // 0. 規格表品項、價格、冷卻與次數上限 100% 核對
   assert.deepEqual(
     SHOP_TABS.map((t) => t.label),
-    ['名牌底色', '登場動畫', '稱號', '改名卡'],
+    ['名牌底色', '登場動畫', '稱號'],
     '商店分頁名稱與順序必須完全一致',
   );
   assert.deepEqual(
@@ -502,6 +502,46 @@ export async function runShopTests() {
     assert.equal(second.status, 200);
     assert.equal(second.data.name, '第二次用卡改');
     assert.equal(second.data.shop.renameCards, 0);
+
+    // 沒有卡：直接付 5,000 改名
+    const coins = () => db.sql.prepare('SELECT coins FROM players WHERE id = ?').get('g:renamer').coins;
+    const setCoins = (n) => db.sql.prepare('UPDATE players SET coins = ? WHERE id = ?').run(n, 'g:renamer');
+    const ren = (body) => callGame(db, 'rename', { method: 'POST', cookie, body, now: now + 900 });
+    setCoins(4999);
+    const poor = await ren({ name: '錢不夠', pay: 5000, orderId: 'rn-poor-0001' });
+    assert.equal(poor.status, 402);
+    assert.equal(poor.data.error, 'insufficient-coins');
+    assert.equal(poor.data.name, '第二次用卡改');
+    assert.equal(coins(), 4999, '金幣不夠：不扣錢、不改名');
+    setCoins(12000);
+    assert.equal((await ren({ name: '價格不對', pay: 1, orderId: 'rn-bad-00001' })).status, 402, '價格不對不能改');
+    assert.equal((await ren({ name: '沒有單號', pay: 5000 })).status, 402, '沒有單號不能改');
+    assert.equal(coins(), 12000);
+    // 中途失敗：整筆退回
+    db.sql.exec("CREATE TRIGGER t_fail BEFORE INSERT ON coin_log BEGIN SELECT RAISE(ABORT, 'boom'); END");
+    assert.equal((await ren({ name: '中途斷掉', pay: 5000, orderId: 'rn-fail-0001' })).status, 500);
+    db.sql.exec('DROP TRIGGER t_fail');
+    assert.equal(coins(), 12000, '中途失敗不扣錢');
+    const paid = await ren({ name: '付錢改名', pay: 5000, orderId: 'rn-paid-0001' });
+    assert.equal(paid.status, 200);
+    assert.equal(paid.data.name, '付錢改名');
+    assert.equal(coins(), 7000);
+    // 同一張單號重送（回應斷掉）：當成功、不再扣；換名字也不能白改
+    assert.equal((await ren({ name: '付錢改名', pay: 5000, orderId: 'rn-paid-0001' })).data.idempotent, true);
+    assert.equal((await ren({ name: '重複單號', pay: 5000, orderId: 'rn-paid-0001' })).status, 409);
+    assert.equal(coins(), 7000, '重送不重複扣');
+    // 兩個分頁同時按、只夠付一次
+    const race = await Promise.all([ren({ name: '同時一', pay: 5000, orderId: 'rn-race-0001' }), ren({ name: '同時二', pay: 5000, orderId: 'rn-race-0002' })]);
+    assert.deepEqual(race.map((r) => r.status).sort(), [200, 402]);
+    assert.equal(coins(), 2000, '絕不扣成負的');
+    // 檢查完餘額、真的扣款前，金幣剛好在別處花掉：資料庫那一關也要擋住
+    setCoins(6000);
+    const spent = { ...db, batch: (list) => { setCoins(100); return db.batch(list); } };
+    const late = await callGame(spent, 'rename', { method: 'POST', cookie, body: { name: '瞬間沒錢', pay: 5000, orderId: 'rn-late-0001' }, now: now + 950 });
+    assert.equal(late.status, 402, '瞬間沒錢也不能改');
+    assert.equal(coins(), 100, '瞬間沒錢不會變負的');
+    const log = db.sql.prepare("SELECT COUNT(*) AS n, SUM(delta) AS d FROM coin_log WHERE player_id = 'g:renamer' AND reason LIKE 'shop:rename_card:rn-%'").get();
+    assert.deepEqual([log.n, log.d], [2, -10000], '金幣紀錄對得上');
   }
 
   // ==================== 流程 6-6：救濟金（< 100 且終身僅一次補到 500，隔天／隔月永不再出現） ====================

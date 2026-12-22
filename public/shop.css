@@ -425,7 +425,7 @@ dialog:not([open]) .nf-np--dynamic::after,
   inset: 0;
   pointer-events: none;
   overflow: hidden;
-  z-index: 3;
+  z-index: 15; /* 高過屋簷和分頁，低於確認購買的小框（20） */
 }
 .nf-shop-me {
   position: absolute;
@@ -470,22 +470,12 @@ dialog:not([open]) .nf-np--dynamic::after,
   color: #ffe28a;
   text-shadow: 0 1px 2px #000;
 }
-.nf-shop-cap {
+.nf-shop-restore { left: 10px; }
+.nf-shop-restore[hidden] { display: none; }
+.nf-shop-restore:disabled { opacity: .45; cursor: default; }
+.nf-shop-bag-btn { right: 10px; }
+.nf-shop-bag-btn, .nf-shop-restore {
   position: absolute;
-  left: 10px;
-  top: 14px;
-  z-index: 4;
-  font-size: 12px;
-  font-weight: 700;
-  color: #ffe9c0;
-  background: rgba(0, 0, 0, .52);
-  border: 1px solid rgba(255, 226, 138, .32);
-  border-radius: 99px;
-  padding: 3px 10px;
-}
-.nf-shop-bag-btn {
-  position: absolute;
-  right: 10px;
   top: 12px;
   z-index: 4;
   min-height: 34px;
@@ -511,7 +501,7 @@ dialog:not([open]) .nf-np--dynamic::after,
 .nf-shop-tabs {
   flex: none;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 4px;
   padding: 0 8px;
   background: #2c1308;

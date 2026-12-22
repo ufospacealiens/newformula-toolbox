@@ -10,7 +10,9 @@ import {
   titleBadgeHtml,
   playStageEntrancePreview,
   unlockShopAudio,
-} from './nf-ui.js?v=60e91090';
+  SHOP_ITEM_BY_ID,
+  RENAME_CARD_ID,
+} from './nf-ui.js?v=e06a2894';
 
 const $ = (id) => document.getElementById(id);
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -206,29 +208,32 @@ function render() {
   drawDays();
   levelUpTracker.initFromAccount(me);
 }
+const RENAME_PRICE = SHOP_ITEM_BY_ID[RENAME_CARD_ID].price;
+let renameOrder = ''; // 付金幣改名的單號：斷線重送用同一個，不會扣兩次
+let renameSure = false; // 付金幣要按兩下（第二下寫「確定付」）
+function renameMode() {
+  const r = me.rename || {};
+  if (r.mustShorten || r.freeAvailable) return 'free';
+  return Number(r.cards ?? me.shop?.renameCards) > 0 ? 'card' : 'pay';
+}
 function renderRenameBox() {
   const inp = $('rename-inp'), btn = $('rename-btn'), msg = $('rename-msg');
-  const formRow = $('rename-form-row'), goShopBtn = $('rename-go-shop');
   if (!inp || !btn || !msg || !me?.logged) return;
-  const r = me.rename || { freeAvailable: true, cards: 0, canChange: true };
-  const freeOk = Boolean(r.freeAvailable);
-  const cards = Math.max(0, Number(r.cards ?? me.shop?.renameCards) || 0);
-  const canEdit = Boolean(r.mustShorten) || freeOk || cards > 0;
+  const mode = renameMode(), poor = mode === 'pay' && me.coins < RENAME_PRICE;
+  renameSure = false;
   if (document.activeElement !== inp) inp.value = me.name || '';
-  if (formRow) formRow.hidden = !canEdit;
-  if (goShopBtn) goShopBtn.hidden = canEdit;
-  inp.disabled = !canEdit;
-  btn.disabled = !canEdit;
-  msg.classList.remove('err');
-  if (r.mustShorten) {
-    msg.textContent = `名字改成最多 6 個字了，你現在的名字「${me.name}」超過了，請重新取一個。這次改名免費`;
-  } else if (freeOk) {
-    msg.textContent = '第一次改名免費，之後要到商店買改名卡（最多 6 個字）';
-  } else if (cards > 0) {
-    msg.textContent = `第一次改名免費，之後要到商店買改名卡（目前剩 ${cards} 張，改完扣 1 張）`;
-  } else {
-    msg.textContent = '第一次改名免費，之後要到商店買改名卡（目前沒有改名卡）';
-  }
+  inp.disabled = poor;
+  btn.disabled = poor;
+  msg.classList.toggle('err', poor);
+  const price = fmt(RENAME_PRICE);
+  btn.classList.toggle('is-pay', mode === 'pay');
+  if (mode === 'pay') btn.innerHTML = `<img src="/shop-img/prop-coin.webp" alt="金幣">${price}`;
+  else btn.textContent = mode === 'free' ? '免費改名' : '用改名卡';
+  msg.textContent = me.rename?.mustShorten ? `名字改成最多 6 個字了，你現在的名字「${me.name}」超過了，請重新取一個。這次改名免費`
+    : mode === 'free' ? `第一次改名免費，之後每次 ${price} 金幣（最多 6 個字）`
+    : mode === 'card' ? `你還有 ${me.rename?.cards ?? me.shop?.renameCards} 張改名卡，這次用掉 1 張，不扣金幣`
+    : poor ? `改名一次要 ${price} 金幣，你現在有 ${fmt(me.coins)}，還不夠`
+    : `改名一次 ${price} 金幣（最多 6 個字）`;
 }
 // 帳號視窗：平常只看名字，按「改名」才換成輸入框
 function setRenaming(on) {
@@ -540,7 +545,6 @@ function wire() {
   $('p-shop-guest')?.addEventListener('click', () => { ac(); sfx.tap(); void openShopModal({ account: me }); });
   $('acct-open-shop')?.addEventListener('click', () => { ac(); sfx.tap(); void openShopModal({ account: me }); });
   $('acct-open-bag')?.addEventListener('click', () => { ac(); sfx.tap(); void openShopModal({ mode: 'collection', account: me }); });
-  $('rename-go-shop')?.addEventListener('click', () => { ac(); sfx.tap(); void openShopModal({ tab: 'rename', account: me }); });
   document.addEventListener('nf-shop-account', (ev) => {
     if (ev.detail) {
       me = { ...me, ...ev.detail };
@@ -551,24 +555,31 @@ function wire() {
   wireAvatarCropper();
   $('rename-open').onclick = () => {
     setRenaming(true);
-    if ($('rename-go-shop') && !$('rename-go-shop').hidden) {
-      $('rename-go-shop').focus({ preventScroll: true });
-    }
   };
   $('acct-dlg').addEventListener('close', () => { setRenaming(false); $('acct-fx')?.replaceChildren(); });
+  $('rename-inp').addEventListener('input', () => { renameOrder = ''; if (renameSure) renderRenameBox(); });
   $('rename-inp').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('rename-btn').click(); });
   $('rename-btn').onclick = async () => {
     const inp = $('rename-inp'), btn = $('rename-btn'), msg = $('rename-msg');
     if (!me?.logged || !inp || btn.disabled) return;
     const nextName = inp.value.trim();
     if (!nextName) { msg.classList.add('err'); msg.textContent = '請輸入新名稱'; return; }
-    if ([...nextName].length > 12) { msg.classList.add('err'); msg.textContent = '名稱最多 12 個字'; return; }
+    if ([...nextName].length > 6 && !(me.rename?.mustShorten && nextName === me.name)) { msg.classList.add('err'); msg.textContent = '名稱最多 6 個字'; return; }
     if (/[\u0000-\u001f\u007f<>&"'`]/.test(nextName)) { msg.classList.add('err'); msg.textContent = '名稱不能包含特殊符號'; return; }
     if (nextName === me.name) { msg.classList.add('err'); msg.textContent = '新名稱跟現在一樣喔'; return; }
+    const pay = renameMode() === 'pay';
+    if (pay && !renameSure) {
+      renameSure = true;
+      btn.textContent = `確定付 ${fmt(RENAME_PRICE)}`;
+      msg.classList.remove('err');
+      msg.textContent = `改成「${nextName}」，會扣 ${fmt(RENAME_PRICE)} 金幣`;
+      return;
+    }
+    if (pay && !renameOrder) renameOrder = `rn-${crypto.randomUUID()}`;
     btn.disabled = true;
-    btn.textContent = '儲存中…';
-    const { status, data } = await api('rename', true, { name: nextName });
-    btn.textContent = '儲存';
+    btn.textContent = '改名中…';
+    const { status, data } = await api('rename', true, pay ? { name: nextName, pay: RENAME_PRICE, orderId: renameOrder } : { name: nextName });
+    if (status) renameOrder = ''; // 有收到回應才換新單號；連不上時保留，再按一次不會重複扣
     if (status === 200 && data.name) {
       me = { ...me, ...data };
       if (snd.on) { ac(); sfx.ding(); }
@@ -579,17 +590,15 @@ function wire() {
     }
     if (data.name) me = { ...me, ...data };
     render();
+    renderRenameBox();
+    if (data.error === 'insufficient-coins') return; // 上面那行已經寫了還差多少
     msg.classList.add('err');
-    if (status === 402 || data.error === 'need-rename-card') {
-      msg.textContent = '第一次改名免費，之後要到商店買改名卡';
-      void openShopModal({ tab: 'rename', account: me });
-      return;
-    }
     msg.textContent = data.error === 'empty' ? '請輸入新名稱'
       : data.error === 'too-long' ? '名稱最多 6 個字'
       : data.error === 'invalid' ? '名稱不能包含特殊符號'
       : data.error === 'same' ? '新名稱跟現在一樣喔'
-      : '改名失敗，沒有扣改名卡，請稍後再試';
+      : status ? '改名失敗，沒有扣金幣，請再試一次'
+      : '連不上網站，再按一次不會重複扣金幣';
   };
   $('claim').onclick = claimGift;
   $('stage-btn').onclick = () => stageAction?.();

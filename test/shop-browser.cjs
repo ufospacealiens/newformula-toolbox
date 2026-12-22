@@ -221,7 +221,7 @@ async function testShopBrowser() {
 
     // 四個分頁名稱與順序
     const tabTexts = await page.locator('#nf-shop-tabs [data-shop-tab]').allTextContents();
-    assert.deepEqual(tabTexts, ['名牌底色', '登場動畫', '稱號', '改名卡']);
+    assert.deepEqual(tabTexts, ['名牌底色', '登場動畫', '稱號']);
 
     // 試戴名牌、登場動畫、稱號：只更新展示台，不扣錢，也不影響商店外的真實名牌
     await page.locator('[data-preview-item="np_flame"]').click();
@@ -233,6 +233,13 @@ async function testShopBrowser() {
     await page.locator('[data-preview-item="title_win_again"]').click();
     assert.match(await page.locator('#nf-shop-me-tt').textContent(), /不好意思又贏了/);
     assert.equal(await page.locator('#nf-shop-coins').textContent(), '2,000', '試戴不扣錢');
+    // 動畫在最前面，屋簷不能蓋住它
+    assert.equal(await page.evaluate(() => { const z = (s) => Number(getComputedStyle(document.querySelector(s)).zIndex) || 0; return document.getElementById('nf-shop-stage-fx').parentElement.id === 'nf-shop-dlg' && z('#nf-shop-stage-fx') > Math.max(z('.nf-shop-awn'), z('.nf-shop-top'), z('.nf-shop-tabs')) && z('#nf-shop-stage-fx') < z('#nf-shop-confirm'); }), true);
+    // 恢復：變回原本的樣子，恢復完不能再按
+    await page.locator('#nf-shop-restore').click();
+    assert.equal(await page.evaluate(() => document.getElementById('nf-shop-me-np').classList.contains('nf-np--np_flame')), false);
+    assert.doesNotMatch(await page.locator('#nf-shop-me-tt').textContent(), /不好意思又贏了/);
+    assert.equal(await page.locator('#nf-shop-restore').isDisabled(), true);
 
     // 按購買 → 確認視窗按「取消」：什麼都不發生、不扣錢
     await page.locator('[data-buy-item="title_win_again"]').click();
@@ -363,27 +370,32 @@ async function testShopBrowser() {
     await page.waitForFunction(() => document.getElementById('acct-name')?.textContent === '免費改名成功');
     assert.equal(await page.locator('#wallet-num').textContent(), '11,000');
 
-    // 立刻再按改名（沒有 7 天限制！）：因沒有改名卡，顯示去商店按鈕 -> 點擊直接帶到商店「改名卡」分頁
-    await page.locator('#rename-open').click();
-    await page.locator('#rename-go-shop:not([hidden])').waitFor({ state: 'visible' });
-    await page.locator('#rename-go-shop').click();
-    await page.locator('#nf-shop-dlg[open]').waitFor({ state: 'visible' });
-    await page.locator('[data-buy-item="rename_card"]').waitFor({ state: 'visible' });
-
-    // 買 1 張改名卡（扣 5,000 -> 剩 6,000）後關閉商店，回到帳號視窗改名成 12 字最長名字
-    await page.locator('[data-buy-item="rename_card"]').click();
-    await page.locator('#nf-shop-c-yes').click();
-    await page.waitForFunction(() => document.getElementById('nf-shop-coins')?.textContent === '6,000');
-    assert.equal(await page.locator('#nf-shop-got').isHidden(), true, '改名卡不能戴，不問');
-    await page.locator('#nf-shop-x').click();
-    await page.waitForFunction(() => !document.getElementById('nf-shop-dlg')?.open);
-
-    await page.locator('#rename-inp').waitFor({ state: 'visible' });
-    assert.match(await page.locator('#rename-msg').textContent(), /剩 1 張/);
+    // 再改一次：直接在這裡付 5,000，要按兩下；改字會重新確認
     const max12Name = '一二三四五六'; // 名字上限 6 個字（12/20）
+    await page.locator('#rename-open').click();
+    assert.match(await page.locator('#rename-msg').textContent(), /改名一次 5,000 金幣/);
+    assert.equal(await page.evaluate(() => { const d = document.getElementById('acct-dlg'); return d.scrollWidth <= d.clientWidth; }), true, '手機改名時視窗不能被撐寬');
+    await page.locator('#rename-inp').fill('先打一個');
+    await page.locator('#rename-btn').click();
+    assert.equal(await page.locator('#rename-btn').textContent(), '確定付 5,000');
+    assert.equal(await page.locator('#wallet-num').textContent(), '11,000', '第一下不扣錢');
     await page.locator('#rename-inp').fill(max12Name);
+    assert.notEqual(await page.locator('#rename-btn').textContent(), '確定付 5,000', '改了字要重新確認');
+    await page.locator('#rename-btn').click();
     await page.locator('#rename-btn').click();
     await page.waitForFunction((expected) => document.getElementById('acct-name')?.textContent === expected, max12Name);
+    assert.equal(db.sql.prepare('SELECT coins FROM players WHERE id = ?').get(playerId).coins, 6000, '只扣 5,000');
+    // 金幣不夠：按鈕不能按，寫清楚差多少
+    db.sql.prepare('UPDATE players SET coins = 4999 WHERE id = ?').run(playerId);
+    await page.reload();
+    await page.locator('#p-avatar').click();
+    await page.locator('#rename-open').click();
+    assert.match(await page.locator('#rename-msg').textContent(), /要 5,000 金幣，你現在有 4,999，還不夠/);
+    assert.equal(await page.locator('#rename-btn').isDisabled(), true);
+    db.sql.prepare('UPDATE players SET coins = 6000 WHERE id = ?').run(playerId);
+    await page.reload();
+    await page.locator('#p-avatar').click();
+    await page.locator('#acct-dlg[open]').waitFor({ state: 'visible' });
 
     // ==================== 4. 375 寬手機檢查：7 字稱號＋12 字最長名＋動態名牌沒被切掉、沒水平溢出 ====================
     await page.setViewportSize({ width: 375, height: 667 });
@@ -442,7 +454,7 @@ async function testShopBrowser() {
     await browser.close();
     server.close();
   }
-  console.log('PASS 官網商店購買／試戴／我的收藏穿戴／改名卡新規則／救濟金終身一次／375 手機排版嚴格 CSP 瀏覽器測試');
+  console.log('PASS 官網商店購買／試戴／我的收藏穿戴／直接付金幣改名／救濟金終身一次／375 手機排版嚴格 CSP 瀏覽器測試');
 }
 
 module.exports = testShopBrowser;

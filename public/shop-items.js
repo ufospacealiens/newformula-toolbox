@@ -6,8 +6,7 @@ export const EQUIP_CATEGORIES = ['nameplate', 'entrance', 'title'];
 export const SHOP_TABS = [
   { id: 'nameplate', label: '名牌底色' },
   { id: 'entrance', label: '登場動畫' },
-  { id: 'title', label: '稱號' },
-  { id: 'rename', label: '改名卡' },
+  { id: 'title', label: '稱號' }, // 改名改在帳號視窗直接付金幣，不佔一格（2026-12-22 主意大師）
 ];
 
 export const COLLECTION_TABS = [

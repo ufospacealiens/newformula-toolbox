@@ -179,6 +179,11 @@ async function syncShopBgm() {
     return;
   }
   const buf = await loadSfxBuffer('shop-bgm');
+  if (!buf && gen === bgmGen && bgmWant) { // 網路一時抓不到：等一下再試，不要整間店都沒音樂
+    bufferCache.delete('shop-bgm');
+    setTimeout(() => { if (gen === bgmGen) void syncShopBgm(); }, 1500);
+    return;
+  }
   if (!buf || gen !== bgmGen || bgmNow || !bgmWant || document.hidden || !ctx) return;
   const src = ctx.createBufferSource();
   const gain = ctx.createGain();
@@ -241,6 +246,9 @@ export function getShopAudioDebugState() {
     playCount,
     lastPlayedName,
     bgmPlaying: Boolean(bgmNow),
+    bgmWant,
+    bgmGen,
+    bgmCached: bufferCache.has('shop-bgm'),
     ctxState: ctx?.state || 'none',
   };
 }

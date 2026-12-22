@@ -3,7 +3,8 @@
 
 /* 右欄：聊天卡片在上，介紹或說明牌在下，一起停在畫面上 */
 .side { position: sticky; top: 20px; display: grid; gap: 18px; min-width: 0; }
-.side > .panel, .side > .intro { position: relative; top: auto; }
+/* 只給電腦：手機的說明牌要固定在螢幕下面滑上來，這條不能蓋到它 */
+@media not all and (max-width: 720px) { .side > .panel, .side > .intro { position: relative; top: auto; } }
 .ch-card, .ch-bar, .ch-dlg, .ch-admin { font-family: var(--ch-font); color: var(--ink); }
 body:not(.is-games) :is(.ch-card, .ch-bar) { display: none; }
 .ch-bub { flex: none; color: var(--game); }

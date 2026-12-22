@@ -360,6 +360,7 @@ async function testShopBrowser() {
     assert.equal(await page.evaluate(() => document.getElementById('acct-name')?.classList.contains('nf-np--np_casino')), true);
 
     // ==================== 3. 流程 6-3：改名 UI（第一次免費 -> 立即第二次無卡跳商店買卡 -> 用卡改名成 12 字最長名） ====================
+    assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('acct-dlg')).scrollbarWidth), 'none', '個人視窗不能露出捲軸');
     assert.equal(await page.locator('#rename-dlg').isVisible(), false, '平常只看到名字和小鉛筆');
     await page.locator('#rename-open').click();
     await page.locator('#rename-dlg[open]').waitFor({ state: 'visible' });

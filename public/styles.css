@@ -385,7 +385,7 @@ body:not(.is-games) .player { display: none; }
 .gdlg-head h2 { padding-right: 0; }
 .gdlg-x { position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 8px; background: none; font-size: 28px; line-height: 1; cursor: pointer; }
 .gdlg-note { color: var(--dim); font-size: 14px; }
-.acct-dlg { width: min(376px, calc(100vw - 32px)); padding: 34px 22px 22px; text-align: center; }
+.acct-dlg { width: min(376px, calc(100vw - 32px)); padding: 34px 22px 22px; text-align: center; scrollbar-width: none; }
 .acct-av-wrap { display: flex; justify-content: center; padding-top: 10px; }
 .acct-av-stage { position: relative; display: inline-block; }
 .acct-av-frame { display: inline-block; cursor: pointer; }

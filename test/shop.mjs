@@ -230,8 +230,9 @@ export async function runShopTests() {
     assert.ok(buf.length <= 60 * 1024, `${f} 須 <= 60KB，實際 ${buf.length}`);
   }
   const mp3s = fs.readdirSync(sfxDir).filter((f) => f.endsWith('.mp3'));
-  assert.equal(mp3s.length, 13, 'shop-sfx 13 個 MP3 音效齊全（6 道具＋6 登場＋1 購買）');
-  for (const f of mp3s) {
+  assert.equal(mp3s.length, 15, 'shop-sfx 15 個 MP3 齊全（6 道具＋6 登場＋1 購買＋1 點擊＋1 背景音樂）');
+  assert.ok(fs.statSync(path.join(sfxDir, 'shop-bgm.mp3')).size < 1.2 * 1024 * 1024, '背景音樂不要超過 1.2 MB');
+  for (const f of mp3s.filter((x) => x !== 'shop-bgm.mp3')) { // 背景音樂是立體聲，另外看大小
     assertValidMonoMp3(path.join(sfxDir, f));
   }
 

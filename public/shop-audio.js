@@ -103,6 +103,7 @@ export async function playShopSfx(name) {
     const live = { name, src };
     liveSources.add(live);
     src.onended = () => liveSources.delete(live);
+    if (name !== 'shop-click') yieldBgmFor(buf.duration);
     playCount += 1;
     lastPlayedName = name;
     return true;
@@ -145,6 +146,82 @@ export function setShopAudioDuck(speaking) {
   }, DUCK_RELEASE_MS);
 }
 
+// ---------- 商店背景音樂（2026-12-22）----------
+// 曲子：Cleyton Kauffman「Buy Something! (Shop Theme)」，CC0，https://opengameart.org/content/shop-theme
+// 很輕（清淡就好）；買到、登場動畫的音效響起時再壓低讓位。遊戲原本的音樂由各遊戲聽 nf-shop-open 事件自己暫停和接回。
+const BGM_GAIN = 0.16;
+const BGM_YIELD = 0.3;
+const BGM_LOOP = [1, 89]; // 檔尾多接了開頭 1.5 秒，循環點放中間才不會有空隙
+let bgmWant = false;
+let bgmNow = null; // { src, gain }
+let bgmGen = 0;
+let bgmYieldTimer = 0;
+
+function tellPage(open) {
+  const detail = { open, muted: false };
+  document.dispatchEvent(new CustomEvent('nf-shop-open', { detail }));
+  return detail;
+}
+
+async function syncShopBgm() {
+  const on = bgmWant && !document.hidden;
+  if (on === Boolean(bgmNow)) return;
+  const gen = ++bgmGen;
+  if (!on) {
+    const { src, gain } = bgmNow;
+    bgmNow = null;
+    try {
+      const t = ctx.currentTime;
+      gain.gain.cancelScheduledValues(t);
+      gain.gain.setTargetAtTime(0, t, 0.18);
+      src.stop(t + 0.9);
+    } catch { /* 已經停了 */ }
+    return;
+  }
+  const buf = await loadSfxBuffer('shop-bgm');
+  if (!buf || gen !== bgmGen || bgmNow || !bgmWant || document.hidden || !ctx) return;
+  const src = ctx.createBufferSource();
+  const gain = ctx.createGain();
+  src.buffer = buf;
+  src.loop = true;
+  [src.loopStart, src.loopEnd] = BGM_LOOP;
+  gain.gain.setValueAtTime(0, ctx.currentTime);
+  gain.gain.setTargetAtTime(BGM_GAIN, ctx.currentTime, 0.5);
+  src.connect(gain);
+  gain.connect(duckGain);
+  src.start(0, BGM_LOOP[0]);
+  bgmNow = { src, gain };
+}
+
+function yieldBgmFor(seconds) {
+  if (!bgmNow) return;
+  const set = (v, k) => { try { bgmNow?.gain.gain.cancelScheduledValues(ctx.currentTime); bgmNow?.gain.gain.setTargetAtTime(v, ctx.currentTime, k); } catch { /* ignore */ } };
+  set(BGM_GAIN * BGM_YIELD, 0.05);
+  clearTimeout(bgmYieldTimer);
+  bgmYieldTimer = setTimeout(() => set(BGM_GAIN, 0.4), Math.min(4000, seconds * 1000));
+}
+
+/** 商店打開：先請遊戲停自己的音樂；玩家把音樂關掉、或官網音樂區正在播歌，就不放 */
+export function startShopBgm() {
+  const { muted } = tellPage(true);
+  void loadSfxBuffer('shop-click');
+  bgmWant = !muted && navigator.mediaSession?.playbackState !== 'playing';
+  void syncShopBgm();
+}
+
+export function stopShopBgm() {
+  bgmWant = false;
+  bgmGen += 1;
+  clearTimeout(bgmYieldTimer);
+  void syncShopBgm();
+  bufferCache.delete('shop-bgm'); // 解開後很佔記憶體，關店就放掉
+  tellPage(false);
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener?.('visibilitychange', () => { void syncShopBgm(); });
+}
+
 function applyDuckGain(target) {
   if (!ctx || !duckGain) return;
   try {
@@ -163,6 +240,7 @@ export function getShopAudioDebugState() {
     currentDuckRatio: isDucked ? DUCK_RATIO : 1.0,
     playCount,
     lastPlayedName,
+    bgmPlaying: Boolean(bgmNow),
     ctxState: ctx?.state || 'none',
   };
 }

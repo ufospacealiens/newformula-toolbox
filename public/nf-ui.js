@@ -13,11 +13,11 @@ import {
   sortShopItems,
   SHOP_PAGE_SIZE,
 } from './shop-items.js?v=42a58367';
-import { playShopSfx, unlockShopAudio } from './shop-audio.js?v=30121a0e';
-import { playStageEntrancePreview, warmShopAssets } from './shop-fx.js?v=35ed8fa7';
+import { playShopSfx, unlockShopAudio, startShopBgm, stopShopBgm } from './shop-audio.js?v=10a899ab';
+import { playStageEntrancePreview, warmShopAssets } from './shop-fx.js?v=39ee1247';
 
 export * from './shop-items.js?v=42a58367';
-export { playShopSfx, unlockShopAudio, setShopAudioDuck, getShopAudioDebugState } from './shop-audio.js?v=30121a0e';
+export { playShopSfx, unlockShopAudio, setShopAudioDuck, getShopAudioDebugState } from './shop-audio.js?v=10a899ab';
 export {
   preloadShopImage,
   warmShopAssets,
@@ -33,7 +33,7 @@ export {
   stopPropPick,
   isPropPicking,
   propFabHtml,
-} from './shop-fx.js?v=35ed8fa7';
+} from './shop-fx.js?v=39ee1247';
 
 // ---------- 名字、稱號放不下時自動縮小字（主意大師 2026-12-21：不要「…」）----------
 // 名字最多 6 個字；座位放不下就把字縮小（最小 8px），稱號同樣只縮不切。以 Web Animations 設字級，不用行內樣式。
@@ -468,6 +468,15 @@ function ensureShopDialog() {
     }
   };
 
+  // 商店專用點擊聲；登場動畫一點就有自己的聲音，不疊
+  dlg.addEventListener('click', (ev) => {
+    const hit = ev.target instanceof Element && ev.target.closest('button, a, [data-preview-item]');
+    if (!hit) return;
+    const id = hit.getAttribute('data-preview-item');
+    if (id && SHOP_ITEM_BY_ID[id]?.category === 'entrance') return;
+    void playShopSfx('shop-click');
+  }, true);
+  dlg.addEventListener('close', () => stopShopBgm());
   dlg.querySelector('#nf-shop-x').addEventListener('click', () => closeShop(false));
   dlg.addEventListener('click', (ev) => {
     if (ev.target === dlg) closeShop(false);
@@ -976,6 +985,7 @@ export async function openShopModal(opts = {}) {
     }
     renderShopDialog();
     dlg.showModal();
+    startShopBgm();
     dlg.querySelector('#nf-shop-x')?.focus({ preventScroll: true });
   } else {
     renderShopDialog();

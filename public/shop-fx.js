@@ -2,7 +2,7 @@
 // 全程只用 transform（translate3d / scale / rotate）與 opacity，無任何行內 style="…"，符合嚴格 CSP 與舊手機順暢要求。
 
 import { SHOP_ITEM_BY_ID, PROPS, PROP_BY_ID } from './shop-items.js?v=42a58367';
-import { playShopSfx, stopShopSfx, unlockShopAudio } from './shop-audio.js?v=30121a0e';
+import { playShopSfx, stopShopSfx, unlockShopAudio } from './shop-audio.js?v=10a899ab';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const COIN_IMG = '/shop-img/prop-coin.webp';

@@ -10,7 +10,7 @@ import {
   titleBadgeHtml,
   playStageEntrancePreview,
   unlockShopAudio,
-} from './nf-ui.js?v=6ac6055d';
+} from './nf-ui.js?v=0b42bd6d';
 
 const $ = (id) => document.getElementById(id);
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');

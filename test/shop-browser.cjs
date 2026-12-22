@@ -95,6 +95,7 @@ async function testShopBrowser() {
   let failNextBuyNetwork = false;
 
   const server = createServer(async (req, res) => {
+    res.shouldKeepAlive = false; // 每次都用新連線，避免偶發 ERR_INVALID_HTTP_RESPONSE
     try {
       const u = new URL(req.url, `http://${req.headers.host}`);
       if (u.pathname === '/api/live') {
@@ -199,6 +200,24 @@ async function testShopBrowser() {
     await page.locator('#p-shop').click();
     await page.locator('#nf-shop-dlg[open]').waitFor({ state: 'visible' });
     assert.equal(await page.locator('#nf-shop-sign').textContent(), '商店');
+
+    // 開店有背景音樂；點分頁有點擊聲；點登場動畫只有動畫自己的聲音
+    const audio = () => page.evaluate(async () => (await import(document.querySelector('script[src*="app.js"]') ? performance.getEntriesByType('resource').map((r) => r.name).find((n) => /shop-audio\.js/.test(n)) : '')).getShopAudioDebugState());
+    const waitAudio = async (ok, msg) => { for (let i = 0; i < 120; i++) { if (ok(await audio())) return; await page.waitForTimeout(100); } assert.fail(`${msg} ${JSON.stringify(await audio())}`); };
+    await waitAudio((a) => a.bgmPlaying, '開店要有背景音樂');
+    await page.locator('[data-shop-tab="entrance"]').click();
+    await waitAudio((a) => a.lastPlayedName === 'shop-click', '點分頁要有點擊聲');
+    const before = (await audio()).playCount;
+    await page.locator('[data-preview-item="ent_coinrain"]').click();
+    await waitAudio((a) => a.lastPlayedName === 'ent-coinrain', '登場動畫要有自己的聲音');
+    assert.equal((await audio()).playCount, before + 1, '點登場動畫不疊點擊聲');
+    await page.locator('#nf-shop-x').click();
+    await waitAudio((a) => !a.bgmPlaying, '關店音樂要停');
+    await page.waitForFunction(() => !document.getElementById('nf-shop-dlg')?.open);
+    await page.waitForTimeout(200);
+    await page.locator('#p-shop').click();
+    await page.locator('#nf-shop-dlg[open]').waitFor({ state: 'visible' });
+    await page.locator('[data-shop-tab="nameplate"]').click();
 
     // 四個分頁名稱與順序
     const tabTexts = await page.locator('#nf-shop-tabs [data-shop-tab]').allTextContents();

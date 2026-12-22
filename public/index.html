@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="styles.css?v=e7e2e370">
 <link rel="stylesheet" href="level-frame.css?v=ebedc2e3">
 <link rel="stylesheet" href="shop-button.css?v=0d86f94b">
+<link rel="stylesheet" href="chat.css?v=c8a64f72">
 <link rel="stylesheet" href="shop.css?v=aec3ba2f">
 <!-- 要用的東西一起下載，不用一個等一個 -->
 <!--FONTS-->
@@ -22,7 +23,7 @@
 <link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-500.de3d29b2.woff2">
 <link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-900.4b921e3d.woff2">
 <!--/FONTS-->
-<link rel="modulepreload" href="app.js?v=b9d98e79">
+<link rel="modulepreload" href="app.js?v=d5705ccc">
 <link rel="modulepreload" href="tools-core.js?v=f89b1338">
 <link rel="modulepreload" href="font-chars.js?v=a28ee656">
 <link rel="modulepreload" href="levels.js?v=db0fb1ab">
@@ -30,7 +31,10 @@
 <link rel="modulepreload" href="shop-audio.js?v=51148b20">
 <link rel="modulepreload" href="shop-fx.js?v=35f64493">
 <link rel="modulepreload" href="nf-ui.js?v=e06a2894">
-<link rel="modulepreload" href="account.js?v=20eafc9f">
+<link rel="modulepreload" href="account.js?v=b574bf22">
+<link rel="modulepreload" href="chat.js?v=ea39ece7">
+<link rel="modulepreload" href="chat-admin.js?v=bdbd55ee">
+<link rel="modulepreload" href="private-stats.js?v=36d65837">
 <link rel="modulepreload" href="music.js?v=6fce46f3">
 <link rel="modulepreload" href="music-engine.js?v=7c706196">
 <link rel="preload" as="fetch" crossorigin href="tools.txt">
@@ -138,10 +142,18 @@
   </div>
 </section>
 </div>
+<!-- 聊天大廳：手機是這一條，電腦是右欄的卡片（chat.js）。data-private-content：聊天內容不送去補字型 -->
+<button class="ch-bar" id="ch-bar" type="button" aria-haspopup="dialog" data-private-content hidden><svg class="ch-bub" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" fill="currentColor"/></svg><b>聊天大廳</b><small id="ch-bar-last"></small><span class="ch-n" id="ch-bar-n" hidden></span></button>
 
 <main class="bench">
   <h1 class="sr">新配方的工具箱</h1>
   <section class="rack" id="rack" aria-label="工具欄位"></section>
+  <div class="side">
+  <section class="ch-card" id="ch-card" aria-labelledby="ch-card-title" data-private-content hidden>
+    <svg class="ch-bub" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" fill="currentColor"/></svg>
+    <div class="ch-card-in"><h2><span id="ch-card-title">聊天大廳</span><span class="ch-n" id="ch-card-n" hidden></span></h2><div id="ch-card-last"></div></div>
+    <button class="ch-enter" id="ch-enter" type="button" aria-haspopup="dialog">進去聊</button>
+  </section>
   <!-- 介紹：沒有選工具時顯示。改文字直接改這一段；一個 span 是一行，行尾不加標點 -->
   <section class="intro" id="intro" aria-labelledby="intro-title">
     <div class="intro-art" id="art" role="img" aria-label="一個人加上 AI，等於一個團隊"><svg viewBox="0 0 77 20" aria-hidden="true" shape-rendering="crispEdges"><path d="M21 8h1v1h-1zM21 9h1v1h-1zM19 10h5v1h-5zM21 11h1v1h-1zM21 12h1v1h-1zM41 9h5v1h-5zM41 11h5v1h-5zM49 7h5v1h-5zM55 7h5v1h-5zM61 7h5v1h-5zM67 7h1v1h-1zM71 7h1v1h-1zM51 8h1v1h-1zM55 8h1v1h-1zM61 8h1v1h-1zM65 8h1v1h-1zM67 8h2v1h-2zM70 8h2v1h-2zM51 9h1v1h-1zM55 9h1v1h-1zM61 9h1v1h-1zM65 9h1v1h-1zM67 9h1v1h-1zM69 9h1v1h-1zM71 9h1v1h-1zM51 10h1v1h-1zM55 10h4v1h-4zM61 10h5v1h-5zM67 10h1v1h-1zM71 10h1v1h-1zM51 11h1v1h-1zM55 11h1v1h-1zM61 11h1v1h-1zM65 11h1v1h-1zM67 11h1v1h-1zM71 11h1v1h-1zM51 12h1v1h-1zM55 12h1v1h-1zM61 12h1v1h-1zM65 12h1v1h-1zM67 12h1v1h-1zM71 12h1v1h-1zM51 13h1v1h-1zM55 13h5v1h-5zM61 13h1v1h-1zM65 13h1v1h-1zM67 13h1v1h-1zM71 13h1v1h-1z"/></svg><svg class="bob" viewBox="0 0 77 20" aria-hidden="true" shape-rendering="crispEdges"><path d="M8 4h5v1h-5zM7 5h7v1h-7zM7 6h2v1h-2zM12 6h2v1h-2zM7 7h1v1h-1zM9 7h1v1h-1zM11 7h1v1h-1zM13 7h1v1h-1zM7 8h1v1h-1zM13 8h1v1h-1zM8 9h5v1h-5zM7 10h7v1h-7zM6 11h1v1h-1zM8 11h5v1h-5zM14 11h1v1h-1zM6 12h1v1h-1zM8 12h5v1h-5zM14 12h1v1h-1zM8 13h5v1h-5zM8 14h2v1h-2zM11 14h2v1h-2zM7 15h3v1h-3zM11 15h3v1h-3z"/></svg><svg class="bob bob-2" viewBox="0 0 77 20" aria-hidden="true" shape-rendering="crispEdges"><path d="M32 4h1v1h-1zM32 5h1v1h-1zM29 6h7v1h-7zM29 7h1v1h-1zM35 7h1v1h-1zM28 8h2v1h-2zM31 8h1v1h-1zM33 8h1v1h-1zM35 8h2v1h-2zM29 9h1v1h-1zM35 9h1v1h-1zM29 10h7v1h-7zM30 11h5v1h-5zM28 12h9v1h-9zM28 13h1v1h-1zM30 13h5v1h-5zM36 13h1v1h-1zM30 14h2v1h-2zM33 14h2v1h-2zM29 15h3v1h-3zM33 15h3v1h-3z"/></svg></div>
@@ -169,6 +181,7 @@
     <a class="go go-sub" id="go-extra" hidden></a>
     <button class="dl-help" id="dl-help" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.4 9.3a2.7 2.7 0 0 1 5.2.9c0 1.8-2.6 2.3-2.6 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17.4" r="1.3" fill="currentColor"/></svg><span>下載時跳出警告？看這裡</span></button>
   </aside>
+  </div>
 </main>
 
 <!-- 第三格：私人音樂區（未輸入密碼解鎖前完全隱藏，由 music.js 渲染） -->
@@ -270,6 +283,22 @@
     <button type="button" class="crop-ok" id="crop-ok">用這張</button>
   </div>
 </dialog>
+<!-- 聊天大廳視窗（chat.js）和管理（chat-admin.js） -->
+<dialog class="ch-dlg" id="ch-dlg" aria-labelledby="ch-title" data-private-content>
+  <div class="ch-main" id="ch-main">
+    <header class="ch-top"><h2 id="ch-title">聊天大廳</h2><span class="ch-n" id="ch-n"></span><span class="ch-top-r"><button class="ch-manage" id="ch-manage" type="button" hidden>管理</button><button class="ch-x" id="ch-x" type="button" aria-label="關閉">×</button></span></header>
+    <div class="ch-login" id="ch-login" hidden><p>要先登入才能聊天</p><a class="p-login" href="/api/game/auth/start"><svg class="coin" aria-hidden="true"><use href="#coin"/></svg><span class="p-login-txt">用 Google 登入<small>首次登入領 1,000 金幣</small></span></a></div>
+    <div class="ch-body" id="ch-body"><ul class="ch-list" id="ch-list" role="log" aria-label="聊天訊息" tabindex="-1"></ul><button class="ch-new" id="ch-new" type="button" hidden>有新訊息 ↓</button></div>
+    <div class="ch-note" id="ch-note" role="status" hidden></div>
+    <form class="ch-foot" id="ch-foot" novalidate><button class="ch-go" id="ch-go" type="button">＋揪團</button><input class="ch-in" id="ch-in" type="text" maxlength="100" autocomplete="off" enterkeyhint="send" placeholder="說點什麼…" aria-label="說點什麼"><button class="ch-send" id="ch-send" type="submit" aria-label="送出"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.500 21 3l-6 18-3.500-7.500z" fill="currentColor"/></svg></button></form>
+  </div>
+  <div class="ch-veil" id="ch-veil" hidden></div>
+  <div class="ch-sheet" id="ch-sheet" role="group" hidden></div>
+</dialog>
+<dialog class="ch-admin" id="ch-admin" aria-labelledby="ch-admin-title" data-private-content>
+  <header class="ch-admin-top"><h2 id="ch-admin-title">大廳管理<small>（只有你看得到）</small></h2><button class="ch-x" id="ch-admin-x" type="button" aria-label="關閉">×</button></header>
+  <div class="ch-admin-in" id="ch-admin-in"></div>
+</dialog>
 <dialog class="stage" id="stage" aria-labelledby="stage-title">
   <div class="stage-in" id="stage-in">
     <span class="wallet" id="stage-wallet"><svg class="coin" id="stage-coin" aria-hidden="true"><use href="#coin"/></svg><span id="stage-num">0</span></span>
@@ -302,6 +331,12 @@
       <p class="stats-note" id="stats-reset"></p>
       <p class="stats-note">Cloudflare 分析數字可能延遲。</p>
     </section>
+    <section class="stats-section" aria-labelledby="stats-chat-heading">
+      <h3 id="stats-chat-heading">聊天大廳今天的用量</h3>
+      <ul class="stats-list" id="stats-chat"></ul>
+      <p class="stats-note" id="stats-chat-note"></p>
+      <button class="stats-more" id="stats-chat-admin" type="button">打開大廳管理</button>
+    </section>
     <section class="stats-section" aria-labelledby="stats-sites-heading">
       <h3 id="stats-sites-heading">各網站今天被開的次數</h3>
       <ul class="stats-list" id="stats-sites"></ul>
@@ -315,6 +350,6 @@
 </section>
 <noscript><p class="foot">這個網站需要開啟 JavaScript 才能顯示工具。</p></noscript>
 <!--/PAGE-->
-<script type="module" src="app.js?v=b9d98e79"></script>
+<script type="module" src="app.js?v=d5705ccc"></script>
 </body>
 </html>

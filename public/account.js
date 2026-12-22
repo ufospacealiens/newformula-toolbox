@@ -867,6 +867,8 @@ export function accountMode(on) {
   if (on) enterFlow().then(() => levelUpTracker.flush());
 }
 
+export const myAccount = () => me; // 聊天大廳要知道是誰
+
 export async function initAccount() {
   if (!$('player')) return;
   wire();

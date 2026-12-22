@@ -1,5 +1,5 @@
 // 在程式和樣式的網址後面加上內容代碼（?v=…），瀏覽器就能放心快取，內容一改就抓新的。
-// 改過 app.js、account.js、nf-ui.js、shop-*.js、levels.js、styles.css、shop.css、tools-core.js、font-chars.js 之後執行：node scripts/stamp.mjs
+// 改過 app.js、account.js、nf-ui.js、shop-*.js、chat*.js、levels.js、styles.css、shop.css、chat.css、tools-core.js、font-chars.js 之後執行：node scripts/stamp.mjs
 // 只檢查：node scripts/stamp.mjs --check
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -11,7 +11,9 @@ const ver = (text) => createHash('sha256').update(text.replace(/\r?\n/g, '\r\n')
 const stamp = (text, file, v) => text.replace(new RegExp(file.replaceAll('.', '\\.') + '(\\?v=[0-9a-f]+)?(?=["\'])', 'g'), file + '?v=' + v);
 
 let app = load('app.js'), html = load('index.html'), music = load('music.js'), acct = load('account.js'), nfui = load('nf-ui.js'), shopFx = load('shop-fx.js');
-const before = app + html + music + acct + nfui + shopFx;
+let chat = load('chat.js'), chatAdmin = load('chat-admin.js'), stats = load('private-stats.js');
+const all = () => app + html + music + acct + nfui + shopFx + chat + chatAdmin + stats;
+const before = all();
 
 const levelsVer = ver(load('levels.js'));
 const shopItemsVer = ver(load('shop-items.js'));
@@ -39,23 +41,35 @@ const acctVer = ver(acct);
 app = stamp(app, 'account.js', acctVer);
 html = stamp(html, 'account.js', acctVer);
 
+chat = stamp(stamp(chat, 'account.js', acctVer), 'nf-ui.js', nfuiVer);
+const chatVer = ver(chat);
+chatAdmin = stamp(chatAdmin, 'chat.js', chatVer);
+const chatAdminVer = ver(chatAdmin);
+stats = stamp(stats, 'chat-admin.js', chatAdminVer);
+const statsVer = ver(stats);
+app = stamp(stamp(app, 'chat.js', chatVer), 'private-stats.js', statsVer);
+html = stamp(stamp(stamp(html, 'chat.js', chatVer), 'chat-admin.js', chatAdminVer), 'private-stats.js', statsVer);
+
 const engineVer = ver(load('music-engine.js'));
 music = stamp(music, 'music-engine.js', engineVer);
 html = stamp(html, 'music-engine.js', engineVer);
-for (const f of ['tools-core.js', 'font-chars.js', 'private-stats.js']) { const v = ver(load(f)); app = stamp(app, f, v); html = stamp(html, f, v); }
+for (const f of ['tools-core.js', 'font-chars.js']) { const v = ver(load(f)); app = stamp(app, f, v); html = stamp(html, f, v); }
 const musicVer = ver(music);
 app = stamp(app, 'music.js', musicVer);
 html = stamp(html, 'music.js', musicVer);
 html = stamp(html, 'app.js', ver(app));
-for (const css of ['styles.css', 'level-frame.css', 'shop-button.css', 'shop.css']) {
+for (const css of ['styles.css', 'level-frame.css', 'shop-button.css', 'chat.css', 'shop.css']) {
   html = stamp(html, css, ver(load(css)));
 }
-const same = before === app + html + music + acct + nfui + shopFx;
+const same = before === all();
 if (check) { console.log(same ? 'PASS 網址代碼正確' : 'FAIL 請執行 node scripts/stamp.mjs'); process.exit(same ? 0 : 1); }
 fs.writeFileSync(new URL('shop-fx.js', PUB), shopFx);
 fs.writeFileSync(new URL('nf-ui.js', PUB), nfui);
 fs.writeFileSync(new URL('account.js', PUB), acct);
 fs.writeFileSync(new URL('music.js', PUB), music);
+fs.writeFileSync(new URL('chat.js', PUB), chat);
+fs.writeFileSync(new URL('chat-admin.js', PUB), chatAdmin);
+fs.writeFileSync(new URL('private-stats.js', PUB), stats);
 fs.writeFileSync(new URL('app.js', PUB), app);
 fs.writeFileSync(new URL('index.html', PUB), html);
 console.log(same ? '沒有變動' : '已更新網址代碼');

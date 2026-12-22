@@ -95,6 +95,11 @@ for (const g of presentGames) {
   }
 }
 
+// 聊天大廳要自己算等級，用同一份等級表
+if (fs.existsSync(path.join(WORK_ROOT, 'newformula-chat', 'package.json'))) {
+  syncOrCheck(path.join(TOOLBOX, 'public', 'levels.js'), path.join(WORK_ROOT, 'newformula-chat', 'src', 'levels.js'), 'newformula-chat/src/levels.js');
+}
+
 // liar-dice 的 schema/game.sql 與官網同步
 if (presentGames.includes('liar-dice')) {
   syncOrCheck(

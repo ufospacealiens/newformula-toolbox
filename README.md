@@ -4,6 +4,9 @@
 
 ## 接力紀錄（最新在上）
 
+- **2026-12-22｜Claude｜聊天大廳上線**
+  - 遊戲區加「聊天大廳」：電腦在右欄最上面，手機是帳號列下面一條；要登入才能聊。伺服器是私人專案 `newformula-chat`，見下面「聊天大廳」。
+
 - **2026-12-20｜Claude｜名字 6 個字＋測試對手**
   - 共用名稱最多 6 個字（中英數都算 1 個，超過的切掉、不用「…」）；以前取的長名字登入時跳出來免費改短，不算改名次數。
   - 測試入口加「測試對手」（見下面「測試入口」）；四款遊戲 0.10.3／0.4.5／0.4.4／0.5.4 同步上線。
@@ -70,6 +73,16 @@
 - 還沒設定好資料庫或用戶端 ID 時，登入那一條不會顯示，網站其他部分照常。
 - **帳號只登一次**：官網是登入中心。遊戲區的「開始遊玩」和遊戲裡的「登入」都經過 `/api/game/pass?to=遊戲代號`：官網已登入就發一張 1 分鐘、只能用一次的通行證（表格 `tickets`）帶到遊戲的 `/api/game/ticket`；還沒登入就先 Google 登入再帶過去。可以帶過去的遊戲網址寫在 `lib/game-server.js` 的 `GAMES`，遊戲代號也要加進 `public/account.js` 的 `PASS_GAMES`。登入狀態 60 天，剩不到 30 天時有回來就自動延長。
 - 其他遊戲（例如吹牛骰子）要用同一個 `newformula-game` 資料庫，玩家用 `g:` 加 Google 帳號編號辨認，才會是同一個錢包。
+
+## 聊天大廳
+
+- 畫面：`public/chat.js`（卡片、聊天視窗、揪團）、`public/chat-admin.js`（管理、用量）、`public/chat.css`。伺服器和規則在私人專案 `newformula-chat`。
+- 通行證：`functions/api/chat/[kind].js`（登入的人）、`functions/api/private/chat.js`（輸入過私人區密碼的人），共用 `lib/chat-pass.js`。
+- 管理：先按頁尾鎖頭輸入密碼，聊天視窗右上角會出現「管理」，數據面板也有「打開大廳管理」。
+- 揪團的遊戲或金幣選項要改時，`public/chat.js` 的 `CHAT_GAMES` 和 `newformula-chat/src/rules.js` 的 `GAMES` 一起改。
+- 放聊天內容的地方都要有 `data-private-content`，不然字會被送去 Google 補字型。
+- 大廳只接受正式站，預覽站看得到樣子但不能聊。聊天伺服器的網址寫在 `CHAT_HOST`，換網址時 `public/_headers` 的 `connect-src` 也要改。
+- 測試：`node test/chat-browser.mjs`（隔壁要有 `newformula-chat`）。
 
 ## 換一台電腦或手機操作
 

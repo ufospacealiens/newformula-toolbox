@@ -1,0 +1,429 @@
+// 聊天大廳：真的官網頁面＋真的大廳程式（隔壁的私人專案 newformula-chat）接起來，用真的瀏覽器跑。
+// 只跑這一份：node test/chat-browser.mjs；要截圖：CHAT_SHOTS=資料夾 node test/chat-browser.mjs
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createHash, randomBytes } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { chromium } from 'playwright-core';
+import { handleGame } from '../lib/game-server.js';
+import { onRequestPost as chatApi } from '../functions/api/chat/[kind].js';
+import { onRequestPost as adminApi } from '../functions/api/private/chat.js';
+import { onRequest as privateApi } from '../functions/api/private/[[path]].js';
+import { onRequestGet as session } from '../functions/api/private/session.js';
+import { statsFixture, statsTestEnv } from './private-stats.mjs';
+import { makeStatsLoader } from '../lib/private-stats.js';
+import { makeStatsHandler } from '../functions/api/private/stats.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), PUB = path.join(ROOT, 'public');
+const CHAT = path.resolve(ROOT, '../newformula-chat/test-kit.mjs'), SHOTS = process.env.CHAT_SHOTS || '';
+const HOST = 'newformula-chat.gametime-library-f5948618.workers.dev', SITE = 'https://newformula.pages.dev';
+const headers = fs.readFileSync(path.join(PUB, '_headers'), 'utf8');
+const CSP = headers.match(/Content-Security-Policy: (.+)/)[1].trim();
+
+// 連線網址要在安全設定裡放行，不然正式站會連不上（測試用的假連線不會被擋，所以另外查）
+const src = fs.readFileSync(path.join(PUB, 'chat.js'), 'utf8');
+assert.ok(src.includes(`CHAT_HOST = '${HOST}'`));
+for (const s of ['https://', 'wss://']) assert.ok(CSP.match(/connect-src ([^;]+)/)[1].split(' ').includes(s + HOST), `安全設定沒有放行 ${s}${HOST}`);
+
+if (!fs.existsSync(CHAT)) console.log('提醒：隔壁沒有 newformula-chat，這次沒測聊天大廳的畫面。');
+else await run();
+
+async function run() {
+  const { makeHall, makeStore, fakeSocket, worker, rules } = await import(pathToFileURL(CHAT));
+  const { mkdirSync } = fs;
+  if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+
+  // ---------- 資料庫、玩家 ----------
+  const sql = new DatabaseSync(':memory:');
+  sql.exec(fs.readFileSync(path.join(ROOT, 'schema/game.sql'), 'utf8'));
+  const stmt = (q, args = []) => ({
+    q, args, bind: (...a) => stmt(q, a), first: async () => sql.prepare(q).get(...args) ?? null,
+    all: async () => ({ results: sql.prepare(q).all(...args) }), run: async () => ({ meta: { changes: sql.prepare(q).run(...args).changes } }),
+  });
+  const db = { prepare: (q) => stmt(q), batch: async (l) => l.map((s) => (/RETURNING/i.test(s.q) ? { results: sql.prepare(s.q).all(...s.args) } : { meta: { changes: sql.prepare(s.q).run(...s.args).changes } })) };
+  const sha = (t) => createHash('sha256').update(t).digest('hex');
+  const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+  function player(id, name, points, np = '') {
+    const token = randomBytes(32).toString('hex');
+    sql.prepare('INSERT INTO players (id, name, coins, gift_pos, gift_count, gift_day, created_at) VALUES (?, ?, 12300, 0, 1, ?, 1)').run(id, name, today);
+    sql.prepare('INSERT INTO player_levels (player_id, points, daily_day, daily_points, avatar_slug, avatar_v, updated_at) VALUES (?, ?, ?, 0, ?, 0, 1)').run(id, points, today, sha(id).slice(0, 16));
+    if (np) {
+      sql.prepare('INSERT INTO player_shop (player_id, rename_cards, free_rename_used, eq_nameplate, updated_at) VALUES (?, 0, 1, ?, 1)').run(id, np);
+      sql.prepare('INSERT INTO player_items (player_id, item_id, bought_at) VALUES (?, ?, 1)').run(id, np);
+    }
+    sql.prepare('INSERT INTO sessions (token_hash, player_id, expires_at) VALUES (?, ?, ?)').run(sha(token), id, Date.now() + 50 * 86400e3);
+    return { id, name, token };
+  }
+  const arco = player('g:1', 'Arco', 4000, 'np_flame'), cher = player('g:2', '阿哲', 400), mia = player('g:3', 'Mia', 9000, 'np_gold'), fish = player('g:4', '小魚乾', 3000, 'np_sakura'), king = player('g:5', '大胃王', 1800, 'np_neon'), wang = player('g:6', '老王賣瓜', 150);
+
+  // ---------- 真的大廳 ----------
+  const game = { reply: { code: '4321' }, status: 200, info: { exists: true, playerCount: 2, maxPlayers: 8, phase: 'waiting' }, asked: [] };
+  const gameBind = { fetch: async (url, init) => { game.asked.push([url, init]); return Response.json(String(url).endsWith('/api/new') ? game.reply : game.info, { status: String(url).endsWith('/api/new') ? game.status : 200 }); } };
+  const hallEnv = { GAME_DB: db, ...Object.fromEntries(Object.values(rules.GAMES).map((g) => [g.bind, gameBind])) };
+  const h = makeHall(makeStore(), hallEnv);
+  let shift = 0;
+  h.hall.clock = () => Date.now() + shift;
+  let who = null;
+  const env = { ...hallEnv, ORIGINS: SITE, HALL: { idFromName: (x) => x, get: () => ({ fetch: async (r) => { const u = typeof r === 'string' ? r : r.url; if (!u.endsWith('/ws')) return h.hall.fetch(new Request(u)); who = JSON.parse(decodeURIComponent(r.headers.get('X-Chat-Who'))); return new Response(null); } }) } };
+  const viaDoor = (url, up) => worker.default.fetch(new Request(url, { headers: { Origin: SITE, ...(up && { Upgrade: 'websocket' }) } }), env);
+  const join = async (p) => { const ws = fakeSocket(); await h.hall.join(ws, p); return ws; };
+  const talk = async (ws, x) => { await h.do(ws, { type: 'say', x, id: randomBytes(6).toString('hex') }); };
+  const prof = (p, lv, np) => ({ pid: p.id, n: p.name, lv, np });
+
+  // ---------- 瀏覽器 ----------
+  const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/json', '.mp3': 'audio/mpeg' };
+  const statsHandler = makeStatsHandler(makeStatsLoader({ clock: () => Date.now(), fetcher: statsFixture({ workerRequests: 100 }) }));
+  const privateEnv = { ...statsTestEnv, GAME_DB: db, PRIVATE: { get: () => null } };
+  const browser = await chromium.launch({ channel: 'chrome', ignoreDefaultArgs: ['--hide-scrollbars'] }).catch(() => chromium.launch({ channel: 'msedge' })).catch(() => chromium.launch());
+  const errors = [], fontAsked = [], calls = [];
+  let net = true, sockets = [];
+
+  async function open({ as = null, width = 1280, height = 800, phone = false, unlocked = false, go = '/#games' } = {}) {
+    const ctx = await browser.newContext({ viewport: { width, height }, isMobile: phone, hasTouch: phone, deviceScaleFactor: phone ? 2 : 1, reducedMotion: 'reduce' });
+    let cookie = '';
+    await ctx.route('**/*', async (route) => {
+      const q = route.request(), url = new URL(q.url());
+      if (url.hostname === 'fonts.googleapis.com') { fontAsked.push(url.searchParams.get('text') || ''); return route.fulfill({ contentType: 'text/css', body: '' }); }
+      if (url.hostname === HOST) {
+        if (!net) return route.abort();
+        const res = await viaDoor(url.href);
+        return route.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: await res.text() });
+      }
+      if (url.origin !== SITE) return route.abort();
+      if (url.pathname.startsWith('/api/')) {
+        if (!net) return route.abort();
+        calls.push(q.method() + ' ' + url.pathname);
+        const request = new Request(url, { method: q.method(), body: q.postData() || undefined, headers: { 'Content-Type': 'application/json', Origin: SITE, Cookie: [as && 'nf_game=' + as.token, cookie].filter(Boolean).join('; ') } });
+        const [, , area, name = ''] = url.pathname.split('/');
+        let res = new Response('{}', { status: 404 });
+        if (area === 'game') res = await handleGame(request, { GAME_DB: db, GOOGLE_CLIENT_ID: 'test' }, url.pathname.slice(10), Date.now());
+        else if (area === 'chat') res = await chatApi({ request, env: { GAME_DB: db }, params: { kind: name } });
+        else if (area === 'private') {
+          const arg = { request, env: privateEnv, params: { path: name } };
+          res = name === 'chat' ? await adminApi(arg) : name === 'session' ? await session(arg) : name === 'stats' ? await statsHandler(arg) : await privateApi(arg);
+          const set = res.headers.getSetCookie?.()[0];
+          if (set) cookie = set.split(';')[0];
+        } else if (area === 'live') res = Response.json({});
+        const out = Object.fromEntries(res.headers);
+        delete out['set-cookie'];
+        return route.fulfill({ status: res.status, headers: out, body: Buffer.from(await res.arrayBuffer()) });
+      }
+      const file = path.join(PUB, url.pathname === '/' ? 'index.html' : url.pathname.slice(1));
+      if (!file.startsWith(PUB) || !fs.existsSync(file)) return route.fulfill({ status: 404 });
+      return route.fulfill({ status: 200, body: fs.readFileSync(file), headers: { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Content-Security-Policy': CSP } });
+    });
+    await ctx.routeWebSocket((u) => u.hostname === HOST, async (page) => {
+      if (!net) { page.close({ code: 1011 }); return; }
+      const url = page.url().replace('wss:', 'https:');
+      const early = [];
+      let ws = null;
+      page.onMessage((m) => { if (m === 'ping') page.send('pong'); else if (ws) h.hall.webSocketMessage(ws, m); else early.push(m); });
+      who = null;
+      const res = await viaDoor(url, true);
+      if (res.status !== 200) { page.close({ code: 1011 }); return; }
+      const mine = who;
+      ws = fakeSocket();
+      ws.onsend = (t) => page.send(t);
+      ws.onclosed = (code) => page.close({ code });
+      page.onClose(() => { if (ws.readyState === 1) { ws.readyState = 3; h.hall.webSocketClose(ws, 1000); } });
+      sockets.push({ page, ws });
+      await h.hall.join(ws, mine);
+      for (const m of early) h.hall.webSocketMessage(ws, m);
+    });
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(8000);
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => { if (/Content Security Policy|Refused/i.test(m.text())) errors.push(m.text()); });
+    await page.goto(SITE + go);
+    await page.locator('#rack .slot').first().waitFor();
+    if (unlocked) {
+      await page.locator('#lock').click();
+      await page.locator('#unlock-pw').fill(statsTestEnv.PRIVATE_PASSWORD);
+      await page.locator('#unlock-ok').click();
+      await page.locator('#lock.open').waitFor();
+    }
+    return page;
+  }
+  const shot = async (page, name) => { if (SHOTS) { await page.waitForTimeout(250); await page.screenshot({ path: path.join(SHOTS, name + '.png') }); } };
+  const texts = (page) => page.locator('#ch-list .ch-m:not(.wait) .ch-t').allTextContents();
+  const until = async (fn, what) => { for (let i = 0; i < 100; i++) { if (await fn()) return; await new Promise((r) => setTimeout(r, 50)); } assert.fail('等不到：' + what); };
+  const enter = async (page, id = '#ch-enter') => { await page.locator(id).click(); await page.locator('#ch-n:not(.off)').waitFor(); };
+  const speak = async (page, x) => { await page.locator('#ch-in').fill(x); await page.locator('#ch-in').press('Enter'); };
+  const cut = async (page, x) => { shift += 11e3; await speak(page, x); }; // 大廳時間往前跳，不會算成講太快
+  const step = async (name, fn) => { await fn(); console.log('✓ ' + name); };
+
+  try {
+    const seed = {};
+    for (const [p, lv, np] of [[cher, 4], [fish, 7, 'np_sakura'], [mia, 9, 'np_gold'], [wang, 3], [king, 6, 'np_neon']]) seed[p.name] = await join(prof(p, lv, np));
+
+    await step('沒登入：看得到人數、看不到內容，要先登入', async () => {
+      await talk(seed['阿哲'], '有人要玩骰子嗎，缺兩個');
+      await talk(seed['小魚乾'], '我可以！');
+      const page = await open();
+      await page.locator('#ch-card-n', { hasText: '5 人在線' }).waitFor();
+      assert.equal(await page.locator('#ch-card-last').textContent(), '登入後就能一起聊');
+      assert.ok(!(await page.content()).includes('缺兩個'));
+      await page.locator('#ch-enter').click();
+      await page.locator('#ch-login').waitFor();
+      assert.equal(await page.locator('#ch-foot').isVisible(), false);
+      assert.equal(await page.locator('#ch-login a').getAttribute('href'), '/api/game/auth/start');
+      assert.ok(!calls.includes('POST /api/chat/enter'));
+      await shot(page, '電腦-沒登入');
+      await page.context().close();
+      // 直接打後端也拿不到
+      const res = await chatApi({ request: new Request(SITE + '/api/chat/enter', { method: 'POST' }), env: { GAME_DB: db }, params: { kind: 'enter' } });
+      assert.equal(res.status, 401);
+      const other = await chatApi({ request: new Request(SITE + '/api/chat/enter', { method: 'POST', headers: { Origin: 'https://evil.com', Cookie: 'nf_game=' + arco.token } }), env: { GAME_DB: db }, params: { kind: 'enter' } });
+      assert.equal(other.status, 403);
+      assert.equal((await adminApi({ request: new Request(SITE + '/api/private/chat', { method: 'POST', headers: { Cookie: 'nf_game=' + arco.token } }), env: privateEnv })).status, 401);
+    });
+
+    const pc = await open({ as: arco });
+    await step('卡片：在線人數和最新兩句；工具箱那一區不出現', async () => {
+      await pc.locator('#ch-card-last p').nth(1).waitFor();
+      assert.deepEqual(await pc.locator('#ch-card-last p').allTextContents(), ['阿哲有人要玩骰子嗎，缺兩個', '小魚乾我可以！']);
+      await pc.locator('#tab-tools').click();
+      assert.equal(await pc.locator('#ch-card').isVisible(), false);
+      await pc.locator('#tab-games').click();
+      const [card, intro] = [await pc.locator('#ch-card').boundingBox(), await pc.locator('#intro-games').boundingBox()];
+      assert.ok(intro.y >= card.y + card.height + 10, '介紹要在卡片下面');
+      await shot(pc, '電腦-平常');
+    });
+
+    const mobile = await open({ as: cher, width: 390, height: 844, phone: true });
+    await step('兩個人對話；別人打的程式碼只是文字；自己的不會重複', async () => {
+      await enter(pc);
+      await mobile.locator('#ch-bar-n').waitFor();
+      await shot(mobile, '手機-平常');
+      await enter(mobile, '#ch-bar');
+      const picks = await pc.evaluate(async () => Object.entries((await import(document.querySelector('link[href*="/chat.js"], link[href^="chat.js"]').href)).CHAT_GAMES).map(([id, g]) => [id, g.name, g.opts]));
+      assert.deepEqual(picks, JSON.parse(JSON.stringify(Object.entries(rules.GAMES).map(([id, g]) => [id, g.name, g.opts]))), '揪團選項要和伺服器一樣');
+      await cut(pc, '+1，再 3 個就開');
+      await until(async () => (await texts(mobile)).at(-1) === '+1，再 3 個就開', '手機收到');
+      await cut(mobile, '<img src=x onerror=alert(1)> <b>哈</b>');
+      await until(async () => (await texts(pc)).at(-1) === '<img src=x onerror=alert(1)> <b>哈</b>', '原樣顯示');
+      assert.equal(await pc.locator('#ch-list .ch-t *').count(), 0);
+      assert.equal(await pc.locator('#ch-list .wait').count(), 0);
+      assert.equal((await texts(pc)).filter((t) => t.startsWith('+1')).length, 1);
+      assert.equal(await pc.locator('#ch-list b.nf-np--np_flame').count(), 1, '名牌要顯示');
+      assert.equal(await pc.locator('#ch-n').textContent(), '6 人在線', '同一個人不重複算');
+    });
+
+    await step('選字時按 Enter 不會送出；網址送不出去，字會還給你', async () => {
+      await pc.locator('#ch-in').fill('ㄋㄧ');
+      await pc.evaluate(() => document.getElementById('ch-in').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, isComposing: true, bubbles: true, cancelable: true })));
+      assert.equal(await pc.locator('#ch-in').inputValue(), 'ㄋㄧ');
+      await cut(pc, '來 www.abc.com 看');
+      await pc.locator('#ch-note', { hasText: '這裡不能貼網址' }).waitFor();
+      assert.equal(await pc.locator('#ch-in').inputValue(), '來 www.abc.com 看');
+      assert.ok(!(await texts(mobile)).some((t) => t.includes('abc')));
+    });
+
+    await step('揪團：開房、貼卡片、加入連結、滿了', async () => {
+      shift += 61e3;
+      await mobile.locator('#ch-go').click();
+      await shot(mobile, '手機-揪團');
+      assert.deepEqual(await mobile.locator('.ch-games span').allTextContents(), ['吹牛骰子', '狼人殺', '決戰象棋', '德州撲克']);
+      await mobile.locator('.ch-games label', { hasText: '德州撲克' }).click();
+      assert.deepEqual(await mobile.locator('.ch-opts span').allTextContents(), Object.values(rules.GAMES['texas-holdem'].opts));
+      await mobile.locator('.ch-games label', { hasText: '吹牛骰子' }).click();
+      await mobile.locator('.ch-opts label', { hasText: '底注 100' }).first().click();
+      Object.assign(game, { status: 402, reply: { error: '這桌需要 1,000 金幣' } });
+      await mobile.locator('.ch-sheet .main').click();
+      await mobile.locator('.ch-err', { hasText: '這桌需要 1,000 金幣' }).waitFor();
+      Object.assign(game, { status: 200, reply: { code: '4321' } });
+      await mobile.locator('.ch-sheet .main').click();
+      await mobile.locator('#ch-note', { hasText: '房間開好了' }).waitFor();
+      assert.deepEqual(JSON.parse(game.asked.filter(([u]) => u.endsWith('/api/new')).at(-1)[1].body), { bet: 100 });
+      const join = pc.locator('.ch-room a.ch-join');
+      assert.equal(await join.getAttribute('href'), '/api/game/pass?to=liar-dice&r=4321');
+      assert.equal(await join.getAttribute('target'), '_blank');
+      await h.hall.pollRooms();
+      await pc.locator('.ch-room small', { hasText: '2／8 人・底注 100' }).waitFor();
+      game.info.playerCount = 8;
+      await h.hall.pollRooms();
+      await pc.locator('.ch-room.off', { hasText: '滿了' }).waitFor();
+      assert.equal(await pc.locator('.ch-room a').count(), 0);
+      game.info.playerCount = 2;
+      await h.hall.pollRooms();
+      await mobile.locator('#ch-note a').evaluate((a) => { a.addEventListener('click', (e) => e.preventDefault()); });
+      await mobile.locator('#ch-note a').click();
+      assert.equal(await mobile.locator('#ch-note').isVisible(), false);
+    });
+
+    await step('檢舉、不看這個人、恢復', async () => {
+      shift += 11e3;
+      await talk(seed['老王賣瓜'], '加我 LINE 送金幣，私訊拿連結');
+      const bad = pc.locator('.ch-m', { hasText: '加我 LINE' });
+      await bad.click();
+      await shot(pc, '電腦-點訊息');
+      await pc.locator('.ch-sheet button', { hasText: '檢舉這則訊息' }).click();
+      await pc.locator('#ch-note', { hasText: '收到檢舉了' }).waitFor();
+      await bad.click();
+      await pc.locator('.ch-sheet button', { hasText: '不看這個人的訊息' }).click();
+      assert.equal(await bad.count(), 0);
+      await pc.locator('.ch-hidden button').click();
+      assert.equal(await bad.count(), 1);
+      await bad.click();
+      await pc.keyboard.press('Escape');
+      assert.equal(await pc.locator('#ch-sheet').isVisible(), false);
+      assert.equal(await pc.locator('#ch-dlg').getAttribute('open'), '', 'Esc 先關選單，不是整個關掉');
+      await pc.locator('.ch-m', { hasText: '+1，再 3 個就開' }).click();
+      assert.equal(await pc.locator('#ch-sheet').isVisible(), false, '自己的訊息沒有選單');
+    });
+
+    await step('往上看舊訊息時不會被拉走，有新訊息會提醒', async () => {
+      for (let i = 0; i < 30; i++) { shift += 11e3; await talk(seed[['阿哲', '小魚乾', '大胃王'][i % 3]], `第 ${i + 1} 句`); }
+      await until(async () => (await texts(pc)).at(-1) === '第 30 句', '30 句');
+      await until(() => pc.evaluate(() => { const l = document.getElementById('ch-list'); return l.scrollHeight - l.scrollTop - l.clientHeight < 2; }), '停在最下面');
+      await pc.locator('#ch-list').evaluate((l) => { l.scrollTop = 0; });
+      await pc.waitForTimeout(80);
+      shift += 11e3;
+      await talk(seed['大胃王'], '狼人殺算我一個');
+      await pc.locator('#ch-new').waitFor();
+      assert.equal(await pc.locator('#ch-list').evaluate((l) => l.scrollTop), 0);
+      await pc.locator('#ch-new').click();
+      assert.equal(await pc.locator('#ch-new').isVisible(), false);
+    });
+
+    await step('斷線：打的字先留著，連回來自動送、不會貼兩次', async () => {
+      net = false;
+      for (const s of sockets.splice(0)) { s.ws.readyState = 3; await s.page.close({ code: 1012 }); }
+      await pc.locator('#ch-n.off').waitFor();
+      await cut(pc, '斷線時講的話');
+      assert.equal(await pc.locator('.ch-m.wait').count(), 1);
+      net = true;
+      await pc.locator('#ch-n:not(.off)').waitFor({ timeout: 15e3 });
+      await until(async () => (await texts(pc)).filter((t) => t === '斷線時講的話').length === 1 && !(await pc.locator('.ch-m.wait').count()), '補送');
+      await mobile.locator('#ch-n:not(.off)').waitFor({ timeout: 15e3 });
+      await until(async () => (await texts(mobile)).filter((t) => t === '斷線時講的話').length === 1, '手機也收到一次');
+    });
+
+    await step('洗版：禁言倒數、不能打字，時間到自動恢復', async () => {
+      shift += 61e3;
+      for (const x of ['一', '二', '三', '四', '五']) await speak(mobile, x);
+      await until(async () => (await texts(pc)).at(-1) === '五', '五句');
+      for (const x of ['六', '七', '八']) { await speak(mobile, x); await mobile.waitForTimeout(60); }
+      await mobile.locator('#ch-note', { hasText: '你講太快了，先休息一下' }).waitFor();
+      assert.match(await mobile.locator('#ch-note').textContent(), /0[01]:\d\d 後可以繼續講話/);
+      assert.equal(await mobile.locator('#ch-in').isDisabled(), true);
+      assert.equal(await mobile.locator('#ch-go').isDisabled(), true);
+      await shot(mobile, '手機-禁言');
+      // 重新整理、重新打開也還在禁言
+      await mobile.locator('#ch-x').click();
+      await mobile.locator('#ch-bar').click();
+      await mobile.locator('#ch-note', { hasText: '你講太快了' }).waitFor();
+      await mobile.evaluate(() => { const real = Date.now; Date.now = () => real() + 61e3; });
+      shift += 61e3;
+      await until(async () => !(await mobile.locator('#ch-in').isDisabled()), '恢復');
+      assert.equal(await mobile.locator('#ch-note').isVisible(), false);
+    });
+
+    await step('管理：沒解鎖看不到；處理檢舉、禁言、解除、翻紀錄', async () => {
+      assert.equal(await pc.locator('#ch-manage').isVisible(), false);
+      const boss = await open({ as: mia, unlocked: true });
+      const line = h.hall.live.find((m) => m.x?.startsWith('加我 LINE'));
+      for (const n of ['小魚乾', '大胃王']) await h.do(seed[n], { type: 'report', s: line.s });
+      await until(async () => !(await texts(pc)).some((t) => t.startsWith('加我 LINE')), '三人檢舉藏起來');
+      await enter(boss);
+      await boss.locator('#ch-manage').click();
+      await boss.locator('.ch-box', { hasText: '3 人檢舉，已先藏起來' }).waitFor();
+      await shot(boss, '電腦-管理');
+      await boss.locator('.ch-box', { hasText: '3 人檢舉' }).locator('button', { hasText: '禁言' }).click();
+      await boss.locator('.ch-act', { hasText: '7 天' }).click();
+      await boss.locator('.ch-row', { hasText: '老王賣瓜' }).waitFor();
+      assert.equal(seed['老王賣瓜'].take('mute').length, 1);
+      await boss.locator('.ch-row', { hasText: '老王賣瓜' }).locator('button').click();
+      await boss.locator('.ch-empty', { hasText: '沒有人被禁言' }).waitFor();
+      await boss.locator('button', { hasText: '看紀錄' }).click();
+      await boss.locator('.ch-log li').first().waitFor();
+      const hit = boss.locator('.ch-log li', { hasText: '狼人殺算我一個' });
+      await hit.locator('.ch-line').click();
+      await hit.locator('button', { hasText: '刪訊息' }).click();
+      await boss.locator('.ch-line.gone', { hasText: '狼人殺算我一個' }).waitFor();
+      await until(async () => !(await texts(pc)).includes('狼人殺算我一個'), '大家都看不到');
+      await boss.locator('#ch-admin-x').click();
+      await boss.locator('#ch-x').click();
+      await boss.locator('#stats-toggle').click();
+      await boss.locator('#stats-chat li').nth(2).waitFor();
+      assert.match(await boss.locator('#stats-chat').textContent(), /今天的連線訊息數[\d,]+ \/ 100,000 次今天存資料筆數[\d,]+ \/ 100,000 筆存放空間<?[\d.]+ \/ 1 GB/);
+      assert.match(await boss.locator('#stats-chat-note').textContent(), /今天聊了 \d+ 句/);
+      await boss.setViewportSize({ width: 390, height: 844 });
+      await until(() => boss.evaluate(() => { const r = document.getElementById('private-stats').getBoundingClientRect(); return r.right <= document.documentElement.clientWidth && document.documentElement.scrollWidth <= document.documentElement.clientWidth; }), '數據面板不能超出手機寬度');
+      if (SHOTS) { await boss.locator('#private-stats').screenshot({ path: path.join(SHOTS, '手機-數據.png') }); }
+      await boss.context().close();
+    });
+
+    await step('捲軸不能露出來；各種寬度不會超出畫面', async () => {
+      for (const page of [pc, mobile]) assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#ch-dlg, #ch-list')].map((e) => [e.offsetWidth - e.clientWidth <= 4, e.scrollWidth <= e.clientWidth]).flat()), [true, true, true, true]);
+      for (const [w, hh] of [[320, 568], [390, 600], [844, 390], [1024, 640], [1440, 1000]]) {
+        const page = w < 720 ? mobile : pc;
+        await page.setViewportSize({ width: w, height: hh });
+        await page.waitForTimeout(60);
+        const b = await page.locator('#ch-dlg').boundingBox();
+        assert.ok(b, `${w}×${hh} 視窗不見了`);
+        assert.ok(b.x >= 8 && b.y >= 0 && b.x + b.width <= w - 8 && b.y + b.height <= hh, `${w}×${hh} ${JSON.stringify(b)}`);
+        assert.ok((await page.locator('#ch-send').boundingBox()).x + 30 < w);
+        if (w === 320) await shot(page, '手機-320');
+        await page.locator('#ch-go').click();
+        const go = await page.locator('.ch-sheet .main').boundingBox();
+        await page.locator('.ch-sheet .main').scrollIntoViewIfNeeded();
+        assert.ok(go, '開房按鈕按得到');
+        if (w === 320) await shot(page, '手機-320-揪團');
+        await page.keyboard.press('Escape');
+      }
+      await mobile.setViewportSize({ width: 390, height: 844 });
+      await pc.setViewportSize({ width: 1280, height: 800 });
+      await shot(pc, '電腦-聊天');
+      await shot(mobile, '手機-聊天');
+    });
+
+    await step('關掉視窗就離線，卡片接著更新；聊天內容沒有送去補字型', async () => {
+      await pc.locator('#ch-x').click();
+      await until(() => !h.hall.sockets('chat').some((s) => h.hall.who(s).pid === arco.id), '離線');
+      await pc.locator('#ch-card-last p').first().waitFor();
+      await mobile.context().close();
+      assert.deepEqual(await pc.evaluate(() => ['ch-list', 'ch-note', 'ch-sheet', 'ch-card-last', 'ch-bar-last', 'ch-admin-in'].filter((id) => !document.getElementById(id).closest('[data-private-content]'))), [], '放聊天內容的地方都要標記，才不會送去補字型');
+      for (const t of fontAsked) assert.ok(!/[缺哲瓜]/.test(t), '聊天內容不能送到 Google 字型');
+    });
+
+    if (SHOTS) {
+      // 對照用：和定案示意圖同樣的對話
+      const h2 = makeHall(makeStore(), hallEnv);
+      h2.hall.clock = () => Date.now();
+      for (const ws of h.store.sockets) ws.readyState = 3;
+      h.hall = h2.hall; h.store = h2.store;
+      const s2 = {};
+      for (const [p, lv, np] of [[cher, 4], [fish, 7, 'np_sakura'], [mia, 9, 'np_gold'], [wang, 3], [king, 6, 'np_neon'], [arco, 8, 'np_flame']]) { s2[p.name] = fakeSocket(); await h2.hall.join(s2[p.name], prof(p, lv, np)); }
+      for (let i = 0; i < 6; i++) await h2.hall.join(fakeSocket(), { pid: 'g:x' + i, n: '客' + i, lv: 1 });
+      const say = (n, x) => h2.hall.webSocketMessage(s2[n], JSON.stringify({ type: 'say', x, id: x }));
+      const room = async (n, g, o, info) => { game.info = info; await h2.hall.webSocketMessage(s2[n], JSON.stringify({ type: 'room', g, o, id: g })); await h2.hall.pollRooms(); };
+      await say('阿哲', '有人要玩骰子嗎，缺兩個'); await say('小魚乾', '我可以！');
+      await room('老王賣瓜', 'texas-holdem', 50, { exists: true, playerCount: 6, maxPlayers: 6, phase: 'playing' });
+      h2.hall.live.at(-1).r.st = 'full';
+      const keep = h2.hall.pollRooms; h2.hall.live.at(-1).r.g = 'texas-holdem';
+      await room('阿哲', 'liar-dice', 100, { exists: true, playerCount: 2, maxPlayers: 8, phase: 'waiting' });
+      Object.assign(h2.hall.live.find((m) => m.r?.g === 'texas-holdem').r, { n: 6, m: 6, st: 'full' }); h2.hall.pollRooms = async () => {}; void keep;
+      await say('Mia', '等一下有人想開狼人殺嗎？人夠就開'); await say('大胃王', '狼人殺算我一個'); await say('Arco', '+1，再 3 個就開');
+      env.HALL.get = () => ({ fetch: async (r) => { const u = typeof r === 'string' ? r : r.url; if (!u.endsWith('/ws')) return h2.hall.fetch(new Request(u)); who = JSON.parse(decodeURIComponent(r.headers.get('X-Chat-Who'))); return new Response(null); } });
+      await new Promise((r) => setTimeout(r, 5200));
+      const a = await open({ as: arco, width: 1240, height: 720 });
+      await a.locator('#ch-card-last p').nth(1).waitFor();
+      await shot(a, '對照-電腦-平常');
+      await enter(a);
+      await a.locator('.ch-m').nth(6).waitFor();
+      await shot(a, '對照-電腦-打開');
+      const m = await open({ as: arco, width: 390, height: 720, phone: true });
+      await m.locator('#ch-bar-last', { hasText: '：' }).waitFor();
+      await shot(m, '對照-手機-平常');
+      await enter(m, '#ch-bar');
+      await m.locator('.ch-m').nth(6).waitFor();
+      await shot(m, '對照-手機-打開');
+      await a.locator('#ch-x').click();
+    }
+    assert.deepEqual(errors, []);
+    console.log('PASS 聊天大廳畫面');
+  } finally { await browser.close(); }
+}

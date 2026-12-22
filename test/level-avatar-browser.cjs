@@ -79,6 +79,14 @@ async function testLevelAvatarBrowser() {
 
     let isLogged = true;
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 } });
+    // 網站檔案直接從硬碟給瀏覽器，不經過本機連線：本機連線偶爾會斷，讓測試誤報（12/22，和 shop-browser 一樣）
+    await ctx.route((u) => u.origin === origin && !u.pathname.startsWith('/api/'), (route) => {
+      const name = new URL(route.request().url()).pathname.slice(1) || 'index.html';
+      const type = contentTypes[path.extname(name)];
+      const file = path.resolve(site, name);
+      if (!type || !file.startsWith(site + path.sep) || !fs.existsSync(file)) return route.fulfill({ status: 404 });
+      return route.fulfill({ status: 200, body: fs.readFileSync(file), headers: { 'Content-Type': type, 'Content-Security-Policy': originalCsp } });
+    });
     await ctx.route('https://fonts.googleapis.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/css', body: '' }));
     await ctx.route(`${origin}/api/**`, async (route) => {
       const req = route.request();

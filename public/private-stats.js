@@ -1,3 +1,5 @@
+import { chatUsage, openChatAdmin, setChatAdmin } from './chat-admin.js?v=bdbd55ee';
+
 const $ = (id) => document.getElementById(id);
 const button = $('stats-toggle');
 const panel = $('private-stats');
@@ -78,7 +80,17 @@ function updateAge() {
   age.textContent = minutes ? `${minutes} 分鐘前更新` : '剛剛更新';
 }
 
-function render(data) {
+// 聊天大廳自己用了多少（數字由聊天伺服器自己算，不會延遲）
+function renderChat(use) {
+  $('stats-chat').replaceChildren(...[
+    ['今天的連線訊息數', use?.calls, 100000, '次'], ['今天存資料筆數', use?.rows, 100000, '筆'], ['存放空間', use ? use.bytes / 1e9 : null, 1, 'GB'],
+  ].map(([label, used, limit, unit]) => quotaRow({ label, used, limit, unit })));
+  $('stats-chat-note').textContent = use
+    ? `今天聊了 ${format(use.messages)} 句，現在 ${format(use.online)} 人在線，留著 ${format(use.kept)} 句（滿 30 天自動刪）。前兩項和遊戲共用額度，已經算在上面的「遊戲房間」裡。`
+    : `聊天大廳的用量${unavailable}。`;
+}
+
+function render(data, chat) {
   const { level, red, yellow, incomplete } = data.summary;
   const warnings = [red.length ? `需注意：${red.map(plainName).join('、')}` : '', yellow.length ? `接近上限：${yellow.map(plainName).join('、')}` : '', incomplete ? '部分數據暫時讀不到' : ''].filter(Boolean);
   showSummary(warnings.join('。') || '一切正常，免費額度都還很夠', level);
@@ -111,6 +123,7 @@ function render(data) {
     row.append(el('small', 'stats-note', updated ? `${updateFormat.format(new Date(updated))} 更新（雪梨）` : `最後更新 ${unavailable}`));
     return row;
   }));
+  renderChat(chat);
   content.hidden = false;
   updatedAt = data.updatedAt;
   updateAge();
@@ -130,15 +143,17 @@ function clear() {
   updateAge();
   showSummary('');
   content.hidden = true;
-  for (const id of ['stats-cards', 'stats-quotas', 'stats-d1-quotas', 'stats-rooms-quotas', 'stats-reset', 'stats-sites', 'stats-projects']) $(id).replaceChildren();
+  for (const id of ['stats-cards', 'stats-quotas', 'stats-d1-quotas', 'stats-rooms-quotas', 'stats-reset', 'stats-chat', 'stats-chat-note', 'stats-sites', 'stats-projects']) $(id).replaceChildren();
 }
 
 export function setStatsUnlocked(unlocked) {
   if (!button) return;
   button.hidden = !unlocked;
+  setChatAdmin(unlocked);
   if (!unlocked) { setOpen(false); clear(); }
 }
 
+$('stats-chat-admin').onclick = openChatAdmin;
 button?.addEventListener('click', async () => {
   if (button.hidden) return;
   if (!panel.hidden) { setOpen(false); clear(); return; }
@@ -147,12 +162,12 @@ button?.addEventListener('click', async () => {
   const request = new AbortController();
   pending = request;
   try {
-    const response = await fetch('/api/private/stats', { cache: 'no-store', signal: request.signal });
+    const [response, chat] = await Promise.all([fetch('/api/private/stats', { cache: 'no-store', signal: request.signal }), chatUsage()]);
     if (pending !== request) return;
     if (response.status === 401) { setStatsUnlocked(false); return; }
     if (!response.ok) throw new Error();
     const data = await response.json();
-    if (pending === request) render(data);
+    if (pending === request) render(data, chat);
   } catch {
     if (pending === request) showSummary(`數據${unavailable}，請收起後再打開。`, 'red');
   }

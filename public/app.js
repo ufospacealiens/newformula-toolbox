@@ -1,7 +1,8 @@
 import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=f89b1338';
 import { ALL, HEAVY } from './font-chars.js?v=a28ee656';
-import { setStatsUnlocked } from './private-stats.js?v=6ac7e895';
-import { initAccount, accountMode, passUrl } from './account.js?v=20eafc9f';
+import { setStatsUnlocked } from './private-stats.js?v=36d65837';
+import { initAccount, accountMode, passUrl } from './account.js?v=b574bf22';
+import { initChat, chatMode } from './chat.js?v=ea39ece7';
 import { initMusic, setMusicUnlocked, setMusicActive } from './music.js?v=6fce46f3';
 
 const $ = (id) => document.getElementById(id);
@@ -239,7 +240,7 @@ const frame = () => new Promise((r) => requestAnimationFrame(r));
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 let sheetTurn = 0; // 每次開關加一，中途反悔時舊的動作就失效
 function lockPage(on) {
-  [$('top'), $('mode-bar'), $('player'), $('rack'), $('intro'), $('intro-games')].forEach((e) => { if (e) e.inert = on; });
+  [$('top'), $('mode-bar'), $('player'), $('ch-bar'), $('rack'), $('intro'), $('intro-games')].forEach((e) => { if (e) e.inert = on; });
   sheetPanel.inert = phone.matches && !on; // 手機關著時先放在畫面外備好，但不能操作
   if (on) { sheetPanel.setAttribute('role', 'dialog'); sheetPanel.setAttribute('aria-modal', 'true'); } else { sheetPanel.removeAttribute('role'); sheetPanel.removeAttribute('aria-modal'); }
 }
@@ -377,6 +378,7 @@ function updateModeUI() {
   if ($('cnt-games')) $('cnt-games').textContent = pad(games.length);
   accountMode(mode === 'games'); // 遊戲區的金幣、禮包、救濟金
   setMusicActive(mode === 'music');
+  chatMode(mode === 'games');
 }
 function switchMode(next, { keepId = '', updateHash = true } = {}) {
   const target = next === 'music' && musicUnlocked
@@ -581,6 +583,7 @@ function redraw(keepId) {
 }
 async function start() {
   // 所有清單同時讀，不用一個等一個
+  initChat();
   initAccount();
   initMusic({
     onCount: (n) => { if ($('cnt-music')) $('cnt-music').textContent = pad(n); },

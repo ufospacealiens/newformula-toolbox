@@ -161,7 +161,7 @@ try {
   assert.equal(await panel.locator('.stats-project .stats-note').count(), 5);
   assert.doesNotMatch(await panel.innerText(), /無檢查紀錄/);
   assert.match(await panel.innerText(), /遊戲裡每個動作都會算一次/);
-  assert.equal(await panel.locator('.stats-value').filter({ hasText: /筆/ }).count(), 4);
+  assert.equal(await panel.locator('.stats-value').filter({ hasText: /筆/ }).count(), 5); // 含聊天大廳那一列
   assert.deepEqual(await panel.locator('.stats-tag').allTextContents(), ['〔R2〕', '〔R2 A 類〕', '〔R2 B 類〕', '〔D1〕', '〔D1〕', '〔D1〕']);
   await page.setViewportSize({ width: 320, height: 720 });
   assert.ok(await panel.locator('.stats-tag').evaluateAll((tags) => tags.every((tag) => {

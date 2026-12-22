@@ -1,5 +1,5 @@
 import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=f89b1338';
-import { ALL, HEAVY } from './font-chars.js?v=a28ee656';
+import { ALL, HEAVY } from './font-chars.js?v=f6a4f21f';
 import { setStatsUnlocked } from './private-stats.js?v=42d6431d';
 import { initAccount, accountMode, passUrl } from './account.js?v=b574bf22';
 import { initChat, chatMode } from './chat.js?v=19a48d20';

@@ -12,6 +12,17 @@
 #
 # 私人軟體不寫在這裡（這份清單誰都看得到），寫在 Cloudflare R2 私人空間的 tools.txt，見 README。
 
+代號：trip-planner
+名稱：揪旅（JoTrip）
+說明：多人同步旅行規劃\n和朋友一起排行程、看地圖、算分帳
+類型：網頁
+系統：手機、電腦都能用
+顏色：紫
+圖示：trip-planner.webp
+版本：1.0.0
+更新日期：2026-12-22
+網址：https://trip-planner.gametime-library-f5948618.workers.dev/
+
 代號：game-time
 名稱：遊戲時光管理器
 說明：收藏遊戲時光，留下每段遊玩足跡

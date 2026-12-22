@@ -13,7 +13,7 @@ import { runShopTests } from './test/shop.mjs';
 
 const text = fs.readFileSync(new URL('./public/tools.txt', import.meta.url), 'utf8');
 const tools = parseTools(text);
-assert.deepEqual(tools.map((t) => t.id), ['game-time', 'stock', 'm3u8', 'typeless', 'gofile']);
+assert.deepEqual(tools.map((t) => t.id), ['trip-planner', 'game-time', 'stock', 'm3u8', 'typeless', 'gofile']);
 // 私人軟體不能出現在公開的地方。名單不寫在這裡（這個檔案是公開的），測試時從 Cloudflare R2 私人空間的 tools.txt 讀；
 // 軟體改成公開時，把它那段從私人 tools.txt 搬到公開的 tools.txt，這裡就自動放行。
 // 讀不到（GitHub 自動更新、沒登入 Cloudflare、沒網路）只提醒、不擋。
@@ -31,7 +31,8 @@ assert.deepEqual(tools.map((t) => t.id), ['game-time', 'stock', 'm3u8', 'typeles
     for (const f of files) assert.ok(!t.name || !read('./' + f).includes(t.name), `私人軟體（代號 ${t.id}）的名稱寫進了公開的 ${f}`);
   }
 }
-assert.equal(tools[0].source.startsWith('https://'), true);
+const gameTime = tools.find((t) => t.id === 'game-time'); // 排第幾個會變，用代號找
+assert.equal(gameTime.source.startsWith('https://'), true);
 assert.equal(new Set(tools.map((t) => t.colorValue)).size, tools.length);
 for (const t of tools) assert.ok(fs.existsSync(new URL('./public/icons/' + t.icon, import.meta.url)), t.icon);
 
@@ -69,8 +70,8 @@ assert.deepEqual(Object.keys(onlyListed(r, [{ release: 'demo' }, { id: 'x' }])),
 assert.deepEqual(onlyListed(r, []), {});
 assert.deepEqual(Object.keys(onlyListed(readReleases([rel('m3u8-1.1.0', 'a.exe'), rel('typeless-2.1.0', 'b.exe'), rel('secret-1.0.0', 'c.exe')]), tools)).sort(), ['m3u8']);
 assert.ok(compareVersions('1.10', '1.9') > 0 && compareVersions('2.0', '2.0.0') === 0);
-assert.equal(mergeTool(tools[0], undefined), tools[0]);
-assert.deepEqual([mergeTool(tools[0], r.tool).url, mergeTool(tools[0], { version: '9.9', size: null }).size], ['https://github.com/x/m.exe', 152470735]);
+assert.equal(mergeTool(gameTime, undefined), gameTime);
+assert.deepEqual([mergeTool(gameTime, r.tool).url, mergeTool(gameTime, { version: '9.9', size: null }).size], ['https://github.com/x/m.exe', 152470735]);
 assert.equal(formatSize(152374808), '145 MB');
 assert.equal(formatSize(89600), '88 KB');
 const typelessTool = tools.find((t) => t.id === 'typeless');
@@ -94,7 +95,7 @@ const run = async (impl) => {
   const saved = globalThis.fetch; globalThis.fetch = impl;
   try { return await (await onRequestGet({ request: new Request('https://site.test/api/live'), env: { ASSETS: { fetch: async () => new Response(text) } } })).json(); } finally { globalThis.fetch = saved; }
 };
-const host = new URL(tools[0].source).origin;
+const host = new URL(gameTime.source).origin;
 const ok = await run(async () => new Response('﻿' + JSON.stringify({ version: '7.0.0', downloadUrl: host + '/r/7.exe', fileSize: 9 })));
 assert.deepEqual([ok['game-time'].version, ok['game-time'].url], ['7.0.0', host + '/r/7.exe']);
 assert.deepEqual(await run(async () => new Response('not json')), {});

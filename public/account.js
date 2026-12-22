@@ -210,36 +210,40 @@ function render() {
 }
 const RENAME_PRICE = SHOP_ITEM_BY_ID[RENAME_CARD_ID].price;
 let renameOrder = ''; // 付金幣改名的單號：斷線重送用同一個，不會扣兩次
-let renameSure = false; // 付金幣要按兩下（第二下寫「確定付」）
 function renameMode() {
   const r = me.rename || {};
   if (r.mustShorten || r.freeAvailable) return 'free';
   return Number(r.cards ?? me.shop?.renameCards) > 0 ? 'card' : 'pay';
 }
 function renderRenameBox() {
-  const inp = $('rename-inp'), btn = $('rename-btn'), msg = $('rename-msg');
+  const inp = $('rename-inp'), btn = $('rename-btn'), msg = $('rename-msg'), price = $('rename-price'), have = $('rename-have');
   if (!inp || !btn || !msg || !me?.logged) return;
   const mode = renameMode(), poor = mode === 'pay' && me.coins < RENAME_PRICE;
-  renameSure = false;
+  btn.dataset.mode = poor ? 'poor' : mode; // 按下去照畫面上寫的做，不會看到免費卻扣錢
   if (document.activeElement !== inp) inp.value = me.name || '';
-  inp.disabled = poor;
-  btn.disabled = poor;
-  msg.classList.toggle('err', poor);
-  const price = fmt(RENAME_PRICE);
-  btn.classList.toggle('is-pay', mode === 'pay');
-  if (mode === 'pay') btn.innerHTML = `<img src="/shop-img/prop-coin.webp" alt="金幣">${price}`;
-  else btn.textContent = mode === 'free' ? '免費改名' : '用改名卡';
-  msg.textContent = me.rename?.mustShorten ? `名字改成最多 6 個字了，你現在的名字「${me.name}」超過了，請重新取一個。這次改名免費`
-    : mode === 'free' ? `第一次改名免費，之後每次 ${price} 金幣（最多 6 個字）`
-    : mode === 'card' ? `你還有 ${me.rename?.cards ?? me.shop?.renameCards} 張改名卡，這次用掉 1 張，不扣金幣`
-    : poor ? `改名一次要 ${price} 金幣，你現在有 ${fmt(me.coins)}，還不夠`
-    : `改名一次 ${price} 金幣（最多 6 個字）`;
+  inp.hidden = msg.hidden = $('rename-no').hidden = poor;
+  msg.classList.remove('err');
+  msg.textContent = me.rename?.mustShorten ? `名字改成最多 6 個字了，「${me.name}」超過了，請重新取一個` : '最多 6 個字';
+  price.classList.toggle('is-free', mode !== 'pay');
+  if (mode === 'pay') price.innerHTML = `<img src="/shop-img/prop-coin.webp" alt="金幣">${fmt(RENAME_PRICE)}`;
+  else price.textContent = mode === 'card' ? '用改名卡，不扣金幣' : me.rename?.mustShorten ? '這次免費' : '第一次免費';
+  have.hidden = mode === 'free';
+  have.classList.toggle('err', poor);
+  have.textContent = mode === 'card' ? `你還有 ${me.rename?.cards ?? me.shop?.renameCards} 張改名卡`
+    : poor ? `你有 ${fmt(me.coins)} 金幣，還差 ${fmt(RENAME_PRICE - me.coins)}`
+    : `你有 ${fmt(me.coins)} 金幣`;
+  btn.disabled = false;
+  btn.classList.toggle('is-pay', mode === 'pay' && !poor);
+  btn.textContent = poor ? '知道了' : mode === 'pay' ? `確定付 ${fmt(RENAME_PRICE)}` : mode === 'card' ? '用改名卡' : '免費改名';
 }
-// 帳號視窗：平常只看名字，按「改名」才換成輸入框
+// 按名字旁的小鉛筆，另外跳出改名視窗
 function setRenaming(on) {
-  $('acct-head').hidden = on;
-  $('rename-box').hidden = !on;
-  if (on) { renderRenameBox(); if (!$('rename-inp').disabled) { $('rename-inp').focus(); $('rename-inp').select(); } }
+  const dlg = $('rename-dlg');
+  if (!on) { if (dlg.open) dlg.close(); return; }
+  $('rename-inp').value = me.name || '';
+  renderRenameBox();
+  if (!dlg.open) dlg.showModal();
+  if (!$('rename-inp').hidden) { $('rename-inp').focus(); $('rename-inp').select(); }
 }
 // 打開自己的帳號視窗：在大頭貼上播一次目前戴的登場動畫（主意大師 2026-12-22）
 function playMyEntrance() {
@@ -557,24 +561,20 @@ function wire() {
     setRenaming(true);
   };
   $('acct-dlg').addEventListener('close', () => { setRenaming(false); $('acct-fx')?.replaceChildren(); });
-  $('rename-inp').addEventListener('input', () => { renameOrder = ''; if (renameSure) renderRenameBox(); });
-  $('rename-inp').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('rename-btn').click(); });
+  $('rename-no').onclick = () => setRenaming(false);
+  $('rename-inp').addEventListener('input', () => { renameOrder = ''; });
+  // 要付金幣時一定要按到「確定付」，按 Enter 選字不會扣錢
+  $('rename-inp').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && $('rename-btn').dataset.mode !== 'pay') $('rename-btn').click(); });
   $('rename-btn').onclick = async () => {
     const inp = $('rename-inp'), btn = $('rename-btn'), msg = $('rename-msg');
     if (!me?.logged || !inp || btn.disabled) return;
+    if (btn.dataset.mode === 'poor') { setRenaming(false); return; }
     const nextName = inp.value.trim();
     if (!nextName) { msg.classList.add('err'); msg.textContent = '請輸入新名稱'; return; }
     if ([...nextName].length > 6 && !(me.rename?.mustShorten && nextName === me.name)) { msg.classList.add('err'); msg.textContent = '名稱最多 6 個字'; return; }
     if (/[\u0000-\u001f\u007f<>&"'`]/.test(nextName)) { msg.classList.add('err'); msg.textContent = '名稱不能包含特殊符號'; return; }
     if (nextName === me.name) { msg.classList.add('err'); msg.textContent = '新名稱跟現在一樣喔'; return; }
-    const pay = renameMode() === 'pay';
-    if (pay && !renameSure) {
-      renameSure = true;
-      btn.textContent = `確定付 ${fmt(RENAME_PRICE)}`;
-      msg.classList.remove('err');
-      msg.textContent = `改成「${nextName}」，會扣 ${fmt(RENAME_PRICE)} 金幣`;
-      return;
-    }
+    const pay = btn.dataset.mode === 'pay';
     if (pay && !renameOrder) renameOrder = `rn-${crypto.randomUUID()}`;
     btn.disabled = true;
     btn.textContent = '改名中…';

@@ -533,10 +533,12 @@ dialog:not([open]) .nf-np--dynamic::after,
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: none; /* 電腦版不露出白色捲軸；滾輪照樣能捲 */
   background: linear-gradient(180deg, #3a1c0d 0%, #210f07 100%);
   border-top: 4px solid #e9b02e;
   padding: 12px 10px 20px;
 }
+.nf-shop-cab::-webkit-scrollbar { display: none; }
 .nf-shop-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

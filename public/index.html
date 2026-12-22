@@ -12,17 +12,17 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="site.webmanifest">
-<link rel="stylesheet" href="styles.css?v=969eca4d">
+<link rel="stylesheet" href="styles.css?v=f37e4f47">
 <link rel="stylesheet" href="level-frame.css?v=ebedc2e3">
 <link rel="stylesheet" href="shop-button.css?v=0d86f94b">
-<link rel="stylesheet" href="shop.css?v=ccb58143">
+<link rel="stylesheet" href="shop.css?v=aec3ba2f">
 <!-- 要用的東西一起下載，不用一個等一個 -->
 <!--FONTS-->
 <link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-400.6657a966.woff2">
 <link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-500.ddc1221e.woff2">
 <link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-900.af11107b.woff2">
 <!--/FONTS-->
-<link rel="modulepreload" href="app.js?v=59176cce">
+<link rel="modulepreload" href="app.js?v=4fcea756">
 <link rel="modulepreload" href="tools-core.js?v=f89b1338">
 <link rel="modulepreload" href="font-chars.js?v=74aad620">
 <link rel="modulepreload" href="levels.js?v=db0fb1ab">
@@ -30,7 +30,7 @@
 <link rel="modulepreload" href="shop-audio.js?v=51148b20">
 <link rel="modulepreload" href="shop-fx.js?v=35f64493">
 <link rel="modulepreload" href="nf-ui.js?v=e06a2894">
-<link rel="modulepreload" href="account.js?v=8340b538">
+<link rel="modulepreload" href="account.js?v=20eafc9f">
 <link rel="modulepreload" href="music.js?v=6fce46f3">
 <link rel="modulepreload" href="music-engine.js?v=7c706196">
 <link rel="preload" as="fetch" crossorigin href="tools.txt">
@@ -224,14 +224,6 @@
   </div>
   <div class="acct-head" id="acct-head"><div class="acct-nm"><h2 id="acct-name">玩家</h2><button type="button" class="acct-edit" id="rename-open" aria-label="改名" title="改名"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4a2 2 0 0 1 3 0l.5.5a2 2 0 0 1 0 3L8.5 19z M14.5 6l3.5 3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg></button></div></div>
   <div class="acct-title-row" id="acct-title-row"></div>
-  <!-- 平常收起來，按「改名」才出現（第一次免費，之後直接在這裡付金幣） -->
-  <div class="u-rename" id="rename-box" hidden>
-    <div class="u-rename-row" id="rename-form-row">
-      <input id="rename-inp" type="text" maxlength="6" autocomplete="off" placeholder="輸入新名稱" aria-label="新的共用名稱" />
-      <button type="button" id="rename-btn">儲存</button>
-    </div>
-    <p class="u-rename-msg" id="rename-msg"></p>
-  </div>
   <div class="acct-lv-card" id="acct-lv-card">
     <div class="acct-lv-top">
       <strong class="acct-lv-name" id="acct-lv-name">LV.1 路過看看</strong>
@@ -249,6 +241,18 @@
   </div>
   <p class="gdlg-note">名稱、大頭貼、等級和金幣所有遊戲共用。<a href="/privacy">隱私權說明</a></p>
   <button type="button" class="acct-logout" id="logout-btn">登出</button>
+</dialog>
+<!-- 按名字旁的小鉛筆跳出來：第一次免費，之後付金幣（主意大師 2026-12-22） -->
+<dialog class="gdlg rename-dlg" id="rename-dlg" aria-labelledby="rename-title">
+  <h2 id="rename-title">改名</h2>
+  <input id="rename-inp" type="text" maxlength="6" autocomplete="off" placeholder="輸入新名字" aria-label="新的共用名稱" />
+  <p class="rename-msg" id="rename-msg" aria-live="polite"></p>
+  <p class="rename-price" id="rename-price"></p>
+  <p class="rename-have" id="rename-have"></p>
+  <div class="rename-btns">
+    <button type="button" id="rename-no">取消</button>
+    <button type="button" id="rename-btn">免費改名</button>
+  </div>
 </dialog>
 <dialog class="gdlg crop-dlg" id="avatar-crop-dlg" aria-labelledby="crop-title">
   <h2 id="crop-title">調整大頭貼</h2>
@@ -311,6 +315,6 @@
 </section>
 <noscript><p class="foot">這個網站需要開啟 JavaScript 才能顯示工具。</p></noscript>
 <!--/PAGE-->
-<script type="module" src="app.js?v=59176cce"></script>
+<script type="module" src="app.js?v=4fcea756"></script>
 </body>
 </html>

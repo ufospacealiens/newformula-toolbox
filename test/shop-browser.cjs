@@ -132,19 +132,12 @@ async function testShopBrowser() {
           outHeaders['Set-Cookie'] = setCookies.map((c) => c.replace(/;\s*Secure/gi, ''));
         }
         const buf = Buffer.from(await webRes.arrayBuffer());
+        outHeaders['Content-Length'] = buf.length;
         res.writeHead(webRes.status, outHeaders).end(buf);
         return;
       }
 
-      const name = u.pathname.slice(1) || 'index.html';
-      const type = CONTENT_TYPES[path.extname(name)];
-      const file = path.resolve(SITE, name);
-      if (!type || !file.startsWith(SITE + path.sep) || !fs.existsSync(file)) {
-        res.writeHead(404).end();
-        return;
-      }
-      res.writeHead(200, { 'Content-Type': type, 'Content-Security-Policy': ORIGINAL_CSP });
-      fs.createReadStream(file).pipe(res);
+      res.writeHead(404).end();
     } catch (err) {
       res.writeHead(500).end(String(err));
     }
@@ -153,6 +146,14 @@ async function testShopBrowser() {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const port = server.address().port;
   const origin = `http://127.0.0.1:${port}`;
+  // 網站檔案直接從硬碟給瀏覽器，不經過本機連線：本機連線偶爾會斷，讓測試誤報（12/22）
+  const serveFiles = (context) => context.route((u) => u.origin === origin && !u.pathname.startsWith('/api/'), async (route) => {
+    const name = new URL(route.request().url()).pathname.slice(1) || 'index.html';
+    const type = CONTENT_TYPES[path.extname(name)];
+    const file = path.resolve(SITE, name);
+    if (!type || !file.startsWith(SITE + path.sep) || !fs.existsSync(file)) return route.fulfill({ status: 404 });
+    return route.fulfill({ status: 200, body: fs.readFileSync(file), headers: { 'Content-Type': type, 'Content-Security-Policy': ORIGINAL_CSP } });
+  });
   const browser = await chromium.launch({ channel: 'chrome' })
     .catch(() => chromium.launch({ channel: 'msedge' }))
     .catch(() => chromium.launch());
@@ -163,6 +164,7 @@ async function testShopBrowser() {
 
     // ==================== 1. 未登入：點商店顯示「登入後才能逛商店」，舊整修中視窗不存在 ====================
     const guestCtx = await browser.newContext({ viewport: { width: 1280, height: 820 }, reducedMotion: 'reduce' });
+    await serveFiles(guestCtx);
     const guestPage = await guestCtx.newPage();
     guestPage.on('pageerror', (e) => pageErrors.push(e.message));
     guestPage.on('console', (m) => {
@@ -182,6 +184,7 @@ async function testShopBrowser() {
 
     // ==================== 2. 已登入：試戴、取消購買、錢不夠、斷線重試冪等、購買與我的收藏穿戴 ====================
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+    await serveFiles(ctx);
     await ctx.addCookies([{ name: 'nf_game', value: rawToken, domain: '127.0.0.1', path: '/', httpOnly: true }]);
     const page = await ctx.newPage();
     page.setDefaultTimeout(12000);
@@ -336,6 +339,8 @@ async function testShopBrowser() {
     await page.waitForFunction(() => document.getElementById('p-av-lv')?.textContent === 'LV.6 不好意思又贏了');
     assert.equal(await page.locator('#nf-shop-coins').textContent(), '11,000', '穿戴切換免費不扣金幣');
 
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.nf-shop-cab')).scrollbarWidth), 'none', '電腦版不能露出白色捲軸');
+
     // 重新整理頁面：戴的名牌與稱號依然保留，且取代等級稱號
     await page.reload();
     await page.locator('#p-avatar').waitFor({ state: 'visible' });
@@ -355,9 +360,15 @@ async function testShopBrowser() {
     assert.equal(await page.evaluate(() => document.getElementById('acct-name')?.classList.contains('nf-np--np_casino')), true);
 
     // ==================== 3. 流程 6-3：改名 UI（第一次免費 -> 立即第二次無卡跳商店買卡 -> 用卡改名成 12 字最長名） ====================
+    assert.equal(await page.locator('#rename-dlg').isVisible(), false, '平常只看到名字和小鉛筆');
     await page.locator('#rename-open').click();
-    await page.locator('#rename-box:not([hidden])').waitFor({ state: 'visible' });
-    assert.match(await page.locator('#rename-msg').textContent(), /第一次改名免費/);
+    await page.locator('#rename-dlg[open]').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#rename-price').textContent(), '第一次免費');
+    // 取消就關掉，帳號視窗還在
+    await page.locator('#rename-no').click();
+    assert.equal(await page.locator('#rename-dlg').isVisible(), false);
+    assert.equal(await page.locator('#acct-dlg').isVisible(), true);
+    await page.locator('#rename-open').click();
 
     // 輸入跟現在一樣的名字：提示錯誤且不消耗免費次數
     await page.locator('#rename-inp').fill('小配方測試');
@@ -369,29 +380,32 @@ async function testShopBrowser() {
     await page.locator('#rename-btn').click();
     await page.waitForFunction(() => document.getElementById('acct-name')?.textContent === '免費改名成功');
     assert.equal(await page.locator('#wallet-num').textContent(), '11,000');
+    await page.locator('#rename-dlg').waitFor({ state: 'hidden' });
 
-    // 再改一次：直接在這裡付 5,000，要按兩下；改字會重新確認
+    // 再改一次：視窗寫清楚 5,000 和現在有多少，按「確定付」才扣；按 Enter 不扣
     const max12Name = '一二三四五六'; // 名字上限 6 個字（12/20）
     await page.locator('#rename-open').click();
-    assert.match(await page.locator('#rename-msg').textContent(), /改名一次 5,000 金幣/);
-    assert.equal(await page.evaluate(() => { const d = document.getElementById('acct-dlg'); return d.scrollWidth <= d.clientWidth; }), true, '手機改名時視窗不能被撐寬');
-    await page.locator('#rename-inp').fill('先打一個');
-    await page.locator('#rename-btn').click();
+    assert.match(await page.locator('#rename-price').textContent(), /5,000/);
+    assert.equal(await page.locator('#rename-have').textContent(), '你有 11,000 金幣');
     assert.equal(await page.locator('#rename-btn').textContent(), '確定付 5,000');
-    assert.equal(await page.locator('#wallet-num').textContent(), '11,000', '第一下不扣錢');
+    assert.equal(await page.evaluate(() => ['acct-dlg', 'rename-dlg'].every((id) => { const d = document.getElementById(id); return d.scrollWidth <= d.clientWidth; })), true, '手機改名時視窗不能被撐寬');
     await page.locator('#rename-inp').fill(max12Name);
-    assert.notEqual(await page.locator('#rename-btn').textContent(), '確定付 5,000', '改了字要重新確認');
-    await page.locator('#rename-btn').click();
+    await page.locator('#rename-inp').press('Enter');
+    await page.waitForTimeout(300);
+    assert.equal(db.sql.prepare('SELECT coins FROM players WHERE id = ?').get(playerId).coins, 11000, '按 Enter 選字不能扣錢');
     await page.locator('#rename-btn').click();
     await page.waitForFunction((expected) => document.getElementById('acct-name')?.textContent === expected, max12Name);
     assert.equal(db.sql.prepare('SELECT coins FROM players WHERE id = ?').get(playerId).coins, 6000, '只扣 5,000');
-    // 金幣不夠：按鈕不能按，寫清楚差多少
+    // 金幣不夠：只寫差多少，按「知道了」關掉，不能改名
     db.sql.prepare('UPDATE players SET coins = 4999 WHERE id = ?').run(playerId);
     await page.reload();
     await page.locator('#p-avatar').click();
     await page.locator('#rename-open').click();
-    assert.match(await page.locator('#rename-msg').textContent(), /要 5,000 金幣，你現在有 4,999，還不夠/);
-    assert.equal(await page.locator('#rename-btn').isDisabled(), true);
+    assert.equal(await page.locator('#rename-have').textContent(), '你有 4,999 金幣，還差 1');
+    assert.equal(await page.locator('#rename-inp').isVisible(), false);
+    await page.locator('#rename-btn').click();
+    assert.equal(await page.locator('#rename-dlg').isVisible(), false);
+    assert.equal(await page.locator('#acct-name').textContent(), max12Name);
     db.sql.prepare('UPDATE players SET coins = 6000 WHERE id = ?').run(playerId);
     await page.reload();
     await page.locator('#p-avatar').click();

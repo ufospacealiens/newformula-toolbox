@@ -28,6 +28,7 @@
 - **2026-12-22｜Claude｜揪旅（JoTrip）上線，放在工具箱 01**
   - 主意大師要強推，排第一；其他工具順序不變，往後一格。程式在私人儲存庫 `trip-planner`，是另一個 Cloudflare Worker。
   - 揪旅用同一個 Google 帳號認人：`lib/game-server.js` 的 `GAMES` 加了兩個網址（四款遊戲的 `src/account.js` 已同步）。隱私權說明補上揪旅會記的資料。
+  - 同一天換網址：`jotrip.pages.dev`（預覽 `preview.jotrip.pages.dev`），舊網址會自動轉。`GAMES`、`tools.txt` 已改。
 
 ## 自己改文字、新增工具
 

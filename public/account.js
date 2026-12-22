@@ -8,7 +8,9 @@ import {
   applyNameplateEl,
   displayTitleOf,
   titleBadgeHtml,
-} from './nf-ui.js?v=a9472e19';
+  playStageEntrancePreview,
+  unlockShopAudio,
+} from './nf-ui.js?v=6ac6055d';
 
 const $ = (id) => document.getElementById(id);
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -233,6 +235,15 @@ function setRenaming(on) {
   $('acct-head').hidden = on;
   $('rename-box').hidden = !on;
   if (on) { renderRenameBox(); if (!$('rename-inp').disabled) { $('rename-inp').focus(); $('rename-inp').select(); } }
+}
+// 打開自己的帳號視窗：在大頭貼上播一次目前戴的登場動畫（主意大師 2026-12-22）
+function playMyEntrance() {
+  const id = me?.shop?.equipped?.entrance;
+  const fx = $('acct-fx'), av = $('acct-av-frame');
+  if (!id || !fx || !av) return;
+  unlockShopAudio();
+  const f = fx.getBoundingClientRect(), a = av.getBoundingClientRect();
+  void playStageEntrancePreview(fx, id, { x: a.left - f.left + a.width / 2, y: a.top - f.top + a.height / 2 });
 }
 function drawDays() {
   const g = me.gift, full = g.claimed && g.pos === 0 && g.count > 0;
@@ -536,7 +547,7 @@ function wire() {
       render();
     }
   });
-  $('p-avatar').onclick = () => { setRenaming(false); renderLevelCard(); $('acct-dlg').showModal(); };
+  $('p-avatar').onclick = () => { setRenaming(false); renderLevelCard(); $('acct-dlg').showModal(); playMyEntrance(); };
   wireAvatarCropper();
   $('rename-open').onclick = () => {
     setRenaming(true);
@@ -544,7 +555,7 @@ function wire() {
       $('rename-go-shop').focus({ preventScroll: true });
     }
   };
-  $('acct-dlg').addEventListener('close', () => setRenaming(false));
+  $('acct-dlg').addEventListener('close', () => { setRenaming(false); $('acct-fx')?.replaceChildren(); });
   $('rename-inp').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('rename-btn').click(); });
   $('rename-btn').onclick = async () => {
     const inp = $('rename-inp'), btn = $('rename-btn'), msg = $('rename-msg');

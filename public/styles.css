@@ -395,6 +395,8 @@ body:not(.is-games) .player { display: none; }
 .acct-head { display: flex; align-items: center; justify-content: center; gap: 10px; }
 .acct-head[hidden], .u-rename[hidden], .u-rename-row[hidden], .acct-shop-jump[hidden] { display: none; }
 .gdlg .acct-head h2 { padding-right: 0; overflow-wrap: anywhere; font-size: clamp(17px, 4.5vw, 20px); }
+.gdlg .acct-head h2.nf-np-pill { padding: 2px 12px; }
+.acct-fx { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
 .acct-title-row { display: flex; align-items: center; justify-content: center; min-height: 22px; margin-top: -8px; }
 .acct-lv-sub { font-size: 13.5px; font-weight: 700; color: var(--dim); }
 .acct-edit { flex: none; min-height: 32px; padding: 0 11px; border: 2px solid var(--ink); border-radius: 8px; background: var(--slot); color: var(--ink); font-size: 14px; font-weight: 700; cursor: pointer; }

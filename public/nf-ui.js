@@ -14,7 +14,7 @@ import {
   SHOP_PAGE_SIZE,
 } from './shop-items.js?v=42a58367';
 import { playShopSfx, unlockShopAudio } from './shop-audio.js?v=30121a0e';
-import { playStageEntrancePreview, warmShopAssets } from './shop-fx.js?v=d4600fa5';
+import { playStageEntrancePreview, warmShopAssets } from './shop-fx.js?v=35ed8fa7';
 
 export * from './shop-items.js?v=42a58367';
 export { playShopSfx, unlockShopAudio, setShopAudioDuck, getShopAudioDebugState } from './shop-audio.js?v=30121a0e';
@@ -33,7 +33,7 @@ export {
   stopPropPick,
   isPropPicking,
   propFabHtml,
-} from './shop-fx.js?v=d4600fa5';
+} from './shop-fx.js?v=35ed8fa7';
 
 // ---------- 名字、稱號放不下時自動縮小字（主意大師 2026-12-21：不要「…」）----------
 // 名字最多 6 個字；座位放不下就把字縮小（最小 8px），稱號同樣只縮不切。以 Web Animations 設字級，不用行內樣式。
@@ -437,11 +437,24 @@ function ensureShopDialog() {
     + '</div>'
     + '</div>'
     + '</div>'
+    // 買完馬上問要不要戴（主意大師 2026-12-22 選 A）；改名卡不能戴，不會跳這個
+    + '<div id="nf-shop-got" class="nf-shop-confirm" hidden>'
+    + '<div class="nf-shop-confirm-box" role="alertdialog" aria-labelledby="nf-shop-g-title">'
+    + '<h3 id="nf-shop-g-title">買到了！</h3>'
+    + '<div class="nf-shop-got-art" id="nf-shop-g-art"></div>'
+    + '<p class="nf-shop-confirm-item" id="nf-shop-g-item"></p>'
+    + '<div class="nf-shop-confirm-btns">'
+    + '<button type="button" class="nf-shop-c-no" id="nf-shop-g-no">先不要</button>'
+    + '<button type="button" class="nf-shop-c-yes" id="nf-shop-g-yes">直接戴上</button>'
+    + '</div>'
+    + '</div>'
+    + '</div>'
     + '<div id="nf-shop-toast" class="nf-shop-toast" role="status" hidden></div>';
 
   document.body.append(dlg);
 
   const closeShop = (fromPopState = false) => {
+    closeGotBox();
     shopState.pendingOrder = null;
     shopState.buying = false;
     const fxEl = dlg.querySelector('#nf-shop-stage-fx');
@@ -460,6 +473,11 @@ function ensureShopDialog() {
     if (ev.target === dlg) closeShop(false);
   });
   dlg.addEventListener('cancel', (ev) => {
+    if (!dlg.querySelector('#nf-shop-got').hidden) {
+      ev.preventDefault();
+      closeGotBox();
+      return;
+    }
     const cf = dlg.querySelector('#nf-shop-confirm');
     if (cf && !cf.hidden) {
       ev.preventDefault();
@@ -577,6 +595,17 @@ function ensureShopDialog() {
   dlg.querySelector('#nf-shop-c-yes').addEventListener('click', () => {
     void confirmBuyNow();
   });
+  dlg.querySelector('#nf-shop-g-no').addEventListener('click', closeGotBox);
+  dlg.querySelector('#nf-shop-got').addEventListener('click', (ev) => {
+    if (ev.target === ev.currentTarget) closeGotBox();
+  });
+  dlg.querySelector('#nf-shop-g-yes').addEventListener('click', () => {
+    const itemId = shopState.gotItemId;
+    closeGotBox();
+    // 已經戴著就不要再切一次（toggle 會變成拿下）
+    const item = SHOP_ITEM_BY_ID[itemId];
+    if (item && shopState.acct?.shop?.equipped?.[item.category] !== itemId) void toggleEquipItem(itemId);
+  });
 
   shopDlg = dlg;
   return dlg;
@@ -612,6 +641,20 @@ function highlightPreviewCard(itemId) {
   shopDlg.querySelectorAll('.nf-shop-card').forEach((el) => {
     el.classList.toggle('is-previewing', el.getAttribute('data-preview-item') === itemId);
   });
+}
+
+function closeGotBox() {
+  shopState.gotItemId = '';
+  const box = shopDlg?.querySelector('#nf-shop-got');
+  if (box) box.hidden = true;
+}
+
+function openGotBox(item) {
+  shopState.gotItemId = item.id;
+  shopDlg.querySelector('#nf-shop-g-art').innerHTML = renderItemVisualHtml(item, shopState.acct);
+  shopDlg.querySelector('#nf-shop-g-item').textContent = item.category === 'title' ? '新稱號' : item.name;
+  shopDlg.querySelector('#nf-shop-got').hidden = false;
+  shopDlg.querySelector('#nf-shop-g-yes').focus({ preventScroll: true });
 }
 
 function openConfirmPurchase(item) {
@@ -660,7 +703,8 @@ async function confirmBuyNow() {
       notifyAccountChanged(merged);
       void playShopSfx('shop-buy');
       renderShopDialog();
-      showShopToast(item.stackable ? `已買到 1 張改名卡（共 ${merged.shop?.renameCards || 1} 張）` : `已購買「${item.name}」`);
+      if (item.stackable) showShopToast(`已買到 1 張改名卡（共 ${merged.shop?.renameCards || 1} 張）`);
+      else if (shopDlg.open) openGotBox(item);
       return;
     }
     if (data.name) notifyAccountChanged({ ...shopState.acct, ...data, logged: true, ready: true });
@@ -917,6 +961,7 @@ export async function openShopModal(opts = {}) {
   shopState.page = 1;
   shopState.bagPage = 1;
   dlg.querySelector('#nf-shop-confirm').hidden = true;
+  closeGotBox();
 
   if (opts.account) {
     shopState.acct = opts.account;

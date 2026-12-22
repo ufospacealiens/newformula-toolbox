@@ -259,6 +259,8 @@ dialog:not([open]) .nf-np--dynamic::after,
   box-sizing: border-box;
 }
 .nf-shop-dlg {
+  -webkit-user-select: none;
+  user-select: none; /* 連點、拖曳不要把商品名稱和價錢反白 */
   position: fixed;
   inset: 0;
   width: min(420px, calc(100vw - 12px));
@@ -793,6 +795,11 @@ dialog:not([open]) .nf-np--dynamic::after,
   margin: 0 0 14px;
   font-size: 12.5px;
   color: #dec2a4;
+}
+.nf-shop-got-art {
+  display: grid;
+  place-items: center;
+  margin: 14px 0 10px;
 }
 .nf-shop-confirm-btns {
   display: grid;

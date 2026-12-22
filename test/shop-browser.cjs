@@ -252,21 +252,39 @@ async function testShopBrowser() {
     await page.waitForFunction(() => document.getElementById('nf-shop-c-yes')?.textContent === '再試一次');
     await page.locator('#nf-shop-c-yes').click();
     await page.waitForFunction(() => document.getElementById('nf-shop-coins')?.textContent === '27,000');
+    // 買完問要不要戴：先不要 → 不戴上
+    await page.locator('#nf-shop-got:not([hidden])').waitFor({ state: 'visible' });
+    assert.match(await page.locator('#nf-shop-got').textContent(), /買到了！.*純金名牌.*先不要.*直接戴上/s);
+    await page.locator('#nf-shop-g-no').click();
+    assert.equal(await page.locator('#nf-shop-got').isHidden(), true);
+    assert.equal(await page.evaluate(() => document.getElementById('p-av-name')?.classList.contains('nf-np--np_gold')), false, '先不要：沒有戴上');
 
     // 再買動態名牌（賭桌名牌 6,000）、登場動畫（金幣雨 7,000）、7 字稱號（不好意思又贏了 3,000）
     await page.locator('[data-buy-item="np_casino"]').click();
     await page.locator('#nf-shop-c-yes').click();
     await page.waitForFunction(() => document.getElementById('nf-shop-coins')?.textContent === '21,000');
+    // 直接戴上 → 外面的名牌馬上換掉，不用去我的收藏
+    await page.locator('#nf-shop-g-yes').click();
+    await page.waitForFunction(() => document.getElementById('p-av-name')?.classList.contains('nf-np--np_casino'));
+    assert.equal(await page.locator('#nf-shop-got').isHidden(), true);
 
     await page.locator('[data-shop-tab="entrance"]').click();
     await page.locator('[data-buy-item="ent_coinrain"]').click();
     await page.locator('#nf-shop-c-yes').click();
     await page.waitForFunction(() => document.getElementById('nf-shop-coins')?.textContent === '14,000');
+    // 按 Esc 只關這個小框，商店還開著
+    await page.locator('#nf-shop-got:not([hidden])').waitFor({ state: 'visible' });
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#nf-shop-got').isHidden(), true);
+    assert.equal(await page.evaluate(() => document.getElementById('nf-shop-dlg').open), true);
 
     await page.locator('[data-shop-tab="title"]').click();
     await page.locator('[data-buy-item="title_win_again"]').click();
     await page.locator('#nf-shop-c-yes').click();
     await page.waitForFunction(() => document.getElementById('nf-shop-coins')?.textContent === '11,000');
+    await page.locator('#nf-shop-g-no').click();
+    // 連點、拖曳都不會反白
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.nf-shop-card')).userSelect), 'none');
 
     // 進入「我的收藏」穿戴：先戴純金名牌 -> 換賭桌名牌（同類自動替換），戴金幣雨，戴 7 字稱號
     await page.locator('#nf-shop-bag-btn').click();
@@ -301,6 +319,10 @@ async function testShopBrowser() {
     // 打開帳號視窗驗證：帳號視窗也顯示「不好意思又贏了」與賭桌名牌
     await page.locator('#p-avatar').click();
     await page.locator('#acct-dlg[open]').waitFor({ state: 'visible' });
+    // 打開就播自己戴的登場動畫；名牌左右留白一樣
+    await page.waitForFunction(() => document.querySelector('#acct-fx .nf-fx-ent'));
+    const padDiff = await page.evaluate(() => { const s = getComputedStyle(document.getElementById('acct-name')); return Math.abs(parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)); });
+    assert.equal(padDiff, 0, '名牌名字要置中');
     assert.equal(await page.locator('#acct-lv-name').textContent(), 'LV.6 不好意思又贏了');
     assert.equal(await page.evaluate(() => document.getElementById('acct-name')?.classList.contains('nf-np--np_casino')), true);
 
@@ -331,6 +353,7 @@ async function testShopBrowser() {
     await page.locator('[data-buy-item="rename_card"]').click();
     await page.locator('#nf-shop-c-yes').click();
     await page.waitForFunction(() => document.getElementById('nf-shop-coins')?.textContent === '6,000');
+    assert.equal(await page.locator('#nf-shop-got').isHidden(), true, '改名卡不能戴，不問');
     await page.locator('#nf-shop-x').click();
     await page.waitForFunction(() => !document.getElementById('nf-shop-dlg')?.open);
 

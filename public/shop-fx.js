@@ -794,13 +794,13 @@ async function drainEntranceQueue() {
 
 /** 商店頂部展示台試戴播放（不進排隊佇列，重按立即換新動畫，不扣錢、別人看不到） */
 let stagePreviewToken = 0;
-export async function playStageEntrancePreview(stageFxEl, itemId) {
+export async function playStageEntrancePreview(stageFxEl, itemId, at = null) {
   if (!stageFxEl) return;
   const token = ++stagePreviewToken;
   stageFxEl.replaceChildren();
   const rect = stageFxEl.getBoundingClientRect();
-  const cx = (rect.width || 380) / 2;
-  const cy = Math.max(66, (rect.height || 214) * 0.42);
+  const cx = at?.x ?? (rect.width || 380) / 2;
+  const cy = at?.y ?? Math.max(66, (rect.height || 214) * 0.42);
   await runEntranceOnContainer(stageFxEl, cx, cy, itemId);
   if (token === stagePreviewToken) stageFxEl.replaceChildren();
 }

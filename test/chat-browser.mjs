@@ -78,7 +78,7 @@ async function run() {
   const privateEnv = { ...statsTestEnv, GAME_DB: db, PRIVATE: { get: () => null } };
   const browser = await chromium.launch({ channel: 'chrome', ignoreDefaultArgs: ['--hide-scrollbars'] }).catch(() => chromium.launch({ channel: 'msedge' })).catch(() => chromium.launch());
   const errors = [], fontAsked = [], calls = [];
-  let net = true, sockets = [];
+  let net = true, peekFails = 0, sockets = [];
 
   async function open({ as = null, width = 1280, height = 800, phone = false, unlocked = false, go = '/#games' } = {}) {
     const ctx = await browser.newContext({ viewport: { width, height }, isMobile: phone, hasTouch: phone, deviceScaleFactor: phone ? 2 : 1, reducedMotion: 'reduce' });
@@ -87,7 +87,7 @@ async function run() {
       const q = route.request(), url = new URL(q.url());
       if (url.hostname === 'fonts.googleapis.com') { fontAsked.push(url.searchParams.get('text') || ''); return route.fulfill({ contentType: 'text/css', body: '' }); }
       if (url.hostname === HOST) {
-        if (!net) return route.abort();
+        if (!net || (url.pathname === '/peek' && peekFails-- > 0)) return route.abort();
         const res = await viaDoor(url.href);
         return route.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: await res.text() });
       }
@@ -161,6 +161,7 @@ async function run() {
     await step('沒登入：看得到人數、看不到內容，要先登入', async () => {
       await talk(seed['阿哲'], '有人要玩骰子嗎，缺兩個');
       await talk(seed['小魚乾'], '我可以！');
+      peekFails = 1; // 第一次連不上，幾秒後自己再試
       const page = await open();
       await page.locator('#ch-card-n', { hasText: '5 人在線' }).waitFor();
       assert.equal(await page.locator('#ch-card-last').textContent(), '登入後就能一起聊');

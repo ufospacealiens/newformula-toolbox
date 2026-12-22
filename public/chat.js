@@ -65,7 +65,7 @@ let inGames = false, online = null;
 let hidden = saved.get(HIDE_KEY) || {}; // 不看的人：大廳代號 → 名字
 
 // ---------- 遊戲區的卡片 ----------
-let peekTimer, peekedAt = 0;
+let peekTimer, peekedAt = 0, misses = 0;
 function drawCard(n, last = []) {
   if (Number.isFinite(n)) online = n;
   const lines = last.filter((m) => !hidden[m.u]).slice(-2);
@@ -94,11 +94,17 @@ async function peek() {
       saved.set(PEEK_KEY, key);
     }
     const r = await fetch(`https://${CHAT_HOST}/peek${key ? '?k=' + key.t : ''}`, { cache: 'no-store' });
-    if (!r.ok) return;
+    if (!r.ok) throw new Error(String(r.status));
     const data = await r.json();
+    misses = 0;
     if (key && !data.ok) saved.set(PEEK_KEY, null); // 鑰匙失效，下次重新拿
     if (!dlg.open) drawCard(data.n, data.last);
-  } catch { /* 讀不到就維持原樣，下次再看 */ }
+  } catch { // 讀不到就維持原樣，5 秒後再試；連續 3 次都不行，就照平常一分鐘看一次
+    if (++misses > 3) return;
+    peekedAt = 0;
+    clearTimeout(peekTimer);
+    peekTimer = setTimeout(peek, 5000);
+  }
 }
 export function chatMode(on) { inGames = on; peek(); }
 

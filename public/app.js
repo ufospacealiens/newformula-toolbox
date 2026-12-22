@@ -1,8 +1,8 @@
 import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=f89b1338';
 import { ALL, HEAVY } from './font-chars.js?v=f6a4f21f';
-import { setStatsUnlocked } from './private-stats.js?v=42d6431d';
-import { initAccount, accountMode, passUrl } from './account.js?v=b574bf22';
-import { initChat, chatMode } from './chat.js?v=19a48d20';
+import { setStatsUnlocked } from './private-stats.js?v=55e80199';
+import { initAccount, accountMode, passUrl } from './account.js?v=b4ed25b2';
+import { initChat, chatMode } from './chat.js?v=2ded7fd8';
 import { initMusic, setMusicUnlocked, setMusicActive } from './music.js?v=6fce46f3';
 
 const $ = (id) => document.getElementById(id);

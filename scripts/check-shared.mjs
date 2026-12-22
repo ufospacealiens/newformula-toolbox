@@ -35,6 +35,7 @@ const GAME4_SHARED_FILES = [
   'src/lobby.js',
   'src/tables.js',
   'public/hall.js',
+  'test-people.mjs',
   // hall.css 各款有自己的版面微調（12/18 以後），不列入逐位元組比對
 ];
 

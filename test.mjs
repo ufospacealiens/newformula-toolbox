@@ -355,6 +355,16 @@ assert.equal(sum, me.coins);
   assert.equal(d2.shop.renameCards, 0);
   assert.equal(d2.rename.canChange, false);
 }
+// 5b-2. 第一次登入：Google 上的名字有人用了就加數字；舊帳號再登入，名字不會變
+{
+  const names = [];
+  for (const [sub, given_name] of [['901', '小明'], ['902', '小明'], ['903', '一二三四五六七'], ['904', '一二三四五六'], ['905', '官方客服'], ['906', '官方客服'], ['901', '改過的名字']]) {
+    const s = await start(), r = await glogin(s, await idToken(claims(s, { sub, given_name })));
+    names.push((await r.json()).name);
+  }
+  assert.deepEqual(names, ['小明', '小明2', '一二三四五六', '一二三四五2', '玩家', '玩家2', '小明']);
+  sql.prepare("DELETE FROM players WHERE id LIKE 'g:90%'").run();
+}
 // 5c. 名字最多 6 個字（2026-12-20）：超過的切成 6 個；以前取的長名字免費改一次、不算改名次數
 {
   clock += 60e3; // 時間往前走，改名若被記次數就抓得到

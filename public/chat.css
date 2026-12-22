@@ -3,13 +3,21 @@
 
 /* 右欄：聊天卡片在上，介紹或說明牌在下，一起停在畫面上 */
 .side { position: sticky; top: 20px; display: grid; gap: 18px; min-width: 0; }
-.side > .panel, .side > .intro { position: relative; top: auto; }
+/* 只給電腦：手機的說明牌要固定在螢幕下面滑上來，這條不能蓋到它（2026-12-22 蓋到過，手機點了工具像沒反應） */
+@media not all and (max-width: 720px) { .side > .panel, .side > .intro { position: relative; top: auto; } }
 .ch-card, .ch-bar, .ch-dlg, .ch-admin { font-family: var(--ch-font); color: var(--ink); }
 body:not(.is-games) :is(.ch-card, .ch-bar) { display: none; }
 .ch-bub { flex: none; color: var(--game); }
 .ch-n { display: inline-flex; align-items: center; gap: 5px; color: var(--ch-on); font-weight: 700; font-style: normal; white-space: nowrap; }
 .ch-n::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 .ch-n.zero { color: #7C7669; }
+
+/* 有人標記你的紅點、只有管理員看得到的檢舉件數 */
+.ch-bubw { position: relative; display: grid; flex: none; }
+.ch-dot { position: absolute; top: -3px; right: -4px; width: 12px; height: 12px; border: 2px solid var(--slot); border-radius: 50%; background: #E5391B; box-shadow: 0 0 8px #FF5A36; }
+.ch-rep { flex: none; padding: 0 8px; border-radius: 10px; background: #C62F0C; box-shadow: 0 0 8px rgba(255, 90, 54, .6); color: #fff; font-size: 12px; font-weight: 900; line-height: 20px; white-space: nowrap; }
+.ch-play { min-width: 0; overflow: hidden; color: var(--game); font-size: 13px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.ch-dot[hidden], .ch-rep[hidden], .ch-play[hidden] { display: none; }
 
 /* 電腦：右欄最上面的小卡片 */
 .ch-card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 2px solid var(--ink); border-radius: 10px; background: var(--slot); }
@@ -32,7 +40,9 @@ body:not(.is-games) :is(.ch-card, .ch-bar) { display: none; }
 .ch-top .ch-n { font-size: 13px; }
 .ch-top .ch-n.off { color: var(--red-deep); }
 .ch-top-r { display: flex; align-items: center; gap: 4px; margin-left: auto; }
-.ch-manage { min-height: 32px; padding: 0 10px; border: 1.5px solid var(--ink); border-radius: 7px; background: var(--slot); font-size: 13px; font-weight: 700; cursor: pointer; }
+.ch-manage { position: relative; min-height: 32px; padding: 0 10px; border: 1.5px solid var(--ink); border-radius: 7px; background: var(--slot); font-size: 13px; font-weight: 700; cursor: pointer; }
+.ch-manage i { position: absolute; top: -7px; right: -7px; min-width: 19px; padding: 0 5px; border-radius: 10px; background: #C62F0C; box-shadow: 0 0 8px rgba(255, 90, 54, .6); color: #fff; font-size: 12px; font-style: normal; font-weight: 900; line-height: 19px; text-align: center; }
+.ch-manage i[hidden] { display: none; }
 .ch-x { width: 40px; height: 36px; padding: 0; border: 0; border-radius: 8px; background: none; font-size: 24px; line-height: 1; cursor: pointer; }
 .ch-body { position: relative; flex: 1; min-height: 0; }
 .ch-list { display: flex; flex-direction: column; gap: 4px; height: 100%; margin: 0; padding: 8px 6px; list-style: none; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
@@ -41,6 +51,11 @@ body:not(.is-games) :is(.ch-card, .ch-bar) { display: none; }
 .ch-m[tabindex] { cursor: pointer; }
 .ch-m:focus-visible { outline-offset: -2px; }
 .ch-m.wait { opacity: .5; }
+.ch-m.call { background: #FFF1C9; box-shadow: inset 3px 0 0 var(--gold); }
+.ch-at { color: var(--game); font-weight: 700; }
+.ch-at.me { padding: 0 4px; border-radius: 5px; background: var(--game); color: #fff; }
+.ch-ok { display: inline-flex; flex: none; color: #C98F00; filter: drop-shadow(0 0 3px rgba(242, 184, 7, .8)); }
+.ch-ok svg { width: 17px; height: 17px; }
 .ch-av { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border: 2px solid var(--ink); border-radius: 50%; color: #fff; font-size: 14px; font-weight: 900; line-height: 1; overflow: hidden; }
 .ch-av.c0 { background: #2C5782; } .ch-av.c1 { background: #1F5C3F; } .ch-av.c2 { background: #8F5614; } .ch-av.c3 { background: #8B2D65; }
 .ch-av.c4 { background: #1E6B72; } .ch-av.c5 { background: #8B1F24; } .ch-av.c6 { background: #5A3E85; } .ch-av.c7 { background: #3B4D5E; }
@@ -72,7 +87,17 @@ body:not(.is-games) :is(.ch-card, .ch-bar) { display: none; }
 .ch-note > span { flex: 1; min-width: 0; }
 .ch-note b { display: block; font-weight: 700; }
 
-.ch-foot { display: flex; flex: none; align-items: center; gap: 7px; margin: 0; padding: 9px 10px; border-top: 1.5px solid var(--seam); }
+.ch-foot { position: relative; display: flex; flex: none; align-items: center; gap: 7px; margin: 0; padding: 9px 10px; border-top: 1.5px solid var(--seam); }
+/* 打 @ 跳出的線上名單 */
+.ch-ats { position: absolute; right: 10px; bottom: calc(100% + 4px); left: 10px; z-index: 1; display: grid; max-height: 218px; padding: 5px; border: 2px solid var(--ink); border-radius: 10px; background: var(--slot); box-shadow: 0 4px 0 rgba(37, 35, 31, .2); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.ch-ats::-webkit-scrollbar { display: none; }
+.ch-ats[hidden] { display: none; }
+.ch-ats .ch-empty { padding: 8px; }
+.ch-who { display: flex; align-items: center; gap: 9px; min-height: 42px; padding: 0 8px; border: 0; border-radius: 7px; background: none; font-size: 15px; text-align: left; cursor: pointer; }
+.ch-who .ch-av { width: 28px; height: 28px; font-size: 12.5px; }
+.ch-who b { flex: 1; min-width: 0; overflow: hidden; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.ch-who small { color: var(--game); font-size: 12.5px; font-weight: 700; }
+.ch-who[aria-selected="true"] { background: #E9E2F5; }
 .ch-go { min-height: 38px; padding: 0 11px; }
 .ch-in { flex: 1; min-width: 0; height: 38px; padding: 0 11px; border: 1.5px solid var(--seam); border-radius: 8px; background: var(--slot); color: var(--ink); font: 400 16px/1.2 var(--ch-font); }
 .ch-in::placeholder { color: var(--dim); }
@@ -91,6 +116,8 @@ body:not(.is-games) :is(.ch-card, .ch-bar) { display: none; }
 .ch-sheet { position: absolute; right: 0; bottom: 0; left: 0; z-index: 3; display: grid; gap: 12px; max-height: 100%; padding: 18px 16px 16px; border-top: 2px solid var(--ink); border-radius: 14px 14px 0 0; background: var(--plate); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; animation: ch-up .18s ease-out; }
 @keyframes ch-up { from { transform: translateY(24px); opacity: 0; } }
 .ch-sheet h3 { margin: 0; font-size: 18px; font-weight: 900; overflow-wrap: anywhere; }
+.ch-sheet h3 .ch-ok { margin: 0 4px 0 7px; vertical-align: -2px; }
+.ch-sheet h3 small { color: #8A6200; font-size: 13.5px; }
 .ch-sheet blockquote { max-height: 5.8em; margin: 0; padding: 9px 12px; border-left: 4px solid var(--seam); background: var(--slot); font-size: 15px; line-height: 1.45; overflow: hidden; overflow-wrap: anywhere; }
 .ch-games { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; padding: 0; border: 0; }
 .ch-games label, .ch-opts label { position: relative; display: grid; place-items: center; border: 2px solid var(--seam); border-radius: 10px; background: var(--slot); font-weight: 700; cursor: pointer; }
@@ -112,7 +139,8 @@ body:not(.is-games) :is(.ch-card, .ch-bar) { display: none; }
   .ch-enter:hover, .ch-go:not(:disabled):hover, a.ch-join:hover, .ch-big.main:not(:disabled):hover { background: #7B5DB6; }
   .ch-m[tabindex]:hover { background: rgba(201, 194, 178, .28); }
   .ch-x:hover { background: rgba(201, 194, 178, .4); }
-  .ch-big:not(.main):hover, .ch-manage:hover, .ch-act:hover { background: #fff; }
+  .ch-big:not(.main):hover, .ch-manage:hover, .ch-act:not(.bad, .on, :disabled):hover { background: #fff; }
+  .ch-act.bad:hover { background: var(--red-deep); }
 }
 
 /* ---------- 大廳管理（輸入過私人區密碼才打得開） ---------- */
@@ -133,7 +161,16 @@ body:not(.is-games) :is(.ch-card, .ch-bar) { display: none; }
 .ch-box .ch-why { color: var(--red-deep); font-size: 12.5px; font-weight: 700; }
 .ch-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .ch-act { flex: 1; min-width: 74px; min-height: 40px; padding: 0 10px; border: 2px solid var(--ink); border-radius: 8px; background: var(--slot); font-size: 14px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.ch-act.on { background: var(--ink); color: #fff; }
+.ch-act:disabled { border-color: var(--seam); color: var(--dim); cursor: default; }
 .ch-act.bad { border-color: var(--red-deep); background: var(--red); color: #fff; }
+.ch-part { display: contents; }
+.ch-hr { width: 100%; margin: 2px 0; border: 0; border-top: 1.5px dashed var(--seam); }
+.ch-person { display: flex; align-items: flex-start; gap: 11px; }
+.ch-person > div { display: grid; flex: 1; gap: 6px; min-width: 0; }
+.ch-person > div > p { margin: 0; }
+.ch-person .ch-av { width: 46px; height: 46px; font-size: 19px; }
+.ch-log li .ch-person { align-items: center; margin: 7px 0; }
 .ch-row { display: flex; align-items: center; gap: 10px; font-size: 14px; }
 .ch-row > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .ch-row .ch-act { flex: none; min-height: 36px; }
@@ -144,6 +181,7 @@ body:not(.is-games) :is(.ch-card, .ch-bar) { display: none; }
 .ch-log b { margin-right: 6px; }
 .ch-log .gone { color: #7C7669; text-decoration: line-through; }
 .ch-log .ch-acts { margin-top: 7px; }
+.ch-log .ch-hr { margin: 9px 0 2px; }
 .ch-empty { color: var(--dim); font-size: 14px; }
 
 .stats-more { min-height: 38px; margin-top: 8px; padding: 0 14px; border: 1.5px solid var(--ink); border-radius: 8px; background: var(--slot); font-size: 13.5px; font-weight: 700; cursor: pointer; }

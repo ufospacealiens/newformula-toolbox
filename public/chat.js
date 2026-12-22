@@ -1,7 +1,7 @@
 // 聊天大廳：遊戲區的小卡片（手機是一條細的）＋聊天視窗。一定要登入才能聊。
 // 別人打的字一律用純文字放上去，不會變成連結或程式。幾秒幾句、禁言多久這些規則在伺服器那邊（私人儲存庫 newformula-chat）。
-import { myAccount } from './account.js?v=b574bf22';
-import { applyNameplateEl, avatarUrlOf, colorIndexOf, firstCharOf } from './nf-ui.js?v=e06a2894';
+import { myAccount } from './account.js?v=b4ed25b2';
+import { applyNameplateEl, avatarUrlOf, colorIndexOf, firstCharOf } from './nf-ui.js?v=1f3d3c02';
 
 export const CHAT_HOST = 'newformula-chat.gametime-library-f5948618.workers.dev';
 export const LIVE = location.hostname === 'newformula.pages.dev'; // 大廳只接受正式站；預覽站看得到樣子，不連線
@@ -62,6 +62,8 @@ const dlg = $('ch-dlg'), list = $('ch-list'), input = $('ch-in'), form = $('ch-f
 const touch = window.matchMedia('(pointer: coarse)');
 const logged = () => Boolean(myAccount()?.ready && myAccount().logged);
 let inGames = false, online = null;
+// 有人標記我、還沒進去看的 [誰, 第幾句]；boss＝這個帳號有官方認證標誌（檢舉件數只有他看得到）
+let calls = [], readTo = 0, boss = false, todo = 0, unlocked = false;
 let hidden = saved.get(HIDE_KEY) || {}; // 不看的人：大廳代號 → 名字
 
 // ---------- 遊戲區的卡片 ----------
@@ -79,6 +81,16 @@ function drawCard(n, last = []) {
   $('ch-card-last').replaceChildren(...(lines.length ? lines.map((m) => { const p = el('p'); p.append(el('b', '', m.n), m.x); return p; }) : [el('p', '', tip)]));
   $('ch-bar-last').textContent = lines.length ? `${lines.at(-1).n}：${lines.at(-1).x}` : tip;
 }
+function drawDots() {
+  const called = calls.some(([u, s]) => s > readTo && !hidden[u]);
+  $('ch-card-dot').hidden = $('ch-bar-dot').hidden = !called;
+  for (const id of ['ch-card-rep', 'ch-bar-rep']) { $(id).hidden = !(boss && todo); $(id).textContent = `檢舉 ${todo}`; }
+  $('ch-manage').hidden = !(unlocked || boss);
+  $('ch-todo').hidden = !(boss && todo);
+  $('ch-todo').textContent = todo;
+}
+// 輸入過私人區密碼（chat-admin.js 會來說）
+export function setManage(on) { unlocked = on; drawDots(); }
 async function peek() {
   clearTimeout(peekTimer);
   if (!LIVE || !inGames || document.hidden || !myAccount()?.ready) return;
@@ -98,7 +110,12 @@ async function peek() {
     const data = await r.json();
     misses = 0;
     if (key && !data.ok) saved.set(PEEK_KEY, null); // 鑰匙失效，下次重新拿
-    if (!dlg.open) drawCard(data.n, data.last);
+    if (dlg.open) return;
+    calls = data.at || [];
+    boss = Boolean(data.boss);
+    todo = data.todo || 0;
+    drawCard(data.n, data.last);
+    drawDots();
   } catch { // 讀不到就維持原樣，5 秒後再試；連續 3 次都不行，就照平常一分鐘看一次
     if (++misses > 3) return;
     peekedAt = 0;
@@ -110,13 +127,15 @@ export function chatMode(on) { inGames = on; peek(); }
 
 // ---------- 連線 ----------
 let ws = null, turn = 0, tries = 0, retryTimer, pingTimer, heardAt = 0, meU = '', skew = 0, until = 0;
-function showOnline(n) {
+function showOnline(n, g = 0) {
   const e = $('ch-n');
+  $('ch-play').hidden = !g;
+  $('ch-play').textContent = `${g} 人正在玩`;
   if (Number.isFinite(n)) online = n;
   e.classList.remove('off');
   e.textContent = `${online} 人在線`;
 }
-function showLost(text) { const e = $('ch-n'); e.classList.add('off'); e.textContent = text; }
+function showLost(text) { const e = $('ch-n'); $('ch-play').hidden = true; e.classList.add('off'); e.textContent = text; }
 async function connect() {
   clearTimeout(retryTimer);
   const mine = ++turn;
@@ -175,11 +194,19 @@ function leave() {
 }
 
 // ---------- 訊息 ----------
-let msgs = [], waiting = [], lastDay = '', pinned = true, roomId = '';
+let msgs = [], waiting = [], lastDay = '', pinned = true, roomId = '', callS = 0;
 const rows = new Map();
 const newId = () => crypto.randomUUID().slice(0, 18);
 const atEnd = () => list.scrollHeight - list.scrollTop - list.clientHeight < 60;
-const toEnd = () => { list.scrollTop = list.scrollHeight; pinned = true; $('ch-new').hidden = true; };
+const toEnd = () => { list.scrollTop = list.scrollHeight; pinned = true; if (!callS) $('ch-new').hidden = true; };
+const pill = (text) => { $('ch-new').textContent = text; $('ch-new').hidden = false; };
+const inView = (e) => { const a = e.getBoundingClientRect(), b = list.getBoundingClientRect(); return a.bottom > b.top + 10 && a.top < b.bottom - 10; };
+// 進來時，有人標記我的那句在上面看不到的地方：給一顆按鈕跳過去
+function showCall(s) {
+  const li = rows.get(s);
+  callS = li && !inView(li) ? s : 0;
+  if (callS) pill('有人標記你 ↑');
+}
 
 export const roomUrl = (r) => '/api/game/pass?' + new URLSearchParams({ to: r.g, r: r.c });
 function roomCard(r) {
@@ -194,7 +221,29 @@ function roomCard(r) {
   box.append(img, mid, go);
   return box;
 }
-function face(m) {
+// 官方認證的盾牌：只有伺服器說的才會有，自己取名字或打字都弄不出來
+function shield() {
+  const e = el('span', 'ch-ok');
+  e.setAttribute('role', 'img');
+  e.title = '官方認證';
+  e.setAttribute('aria-label', '官方認證');
+  e.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 .8 14 3v4.6c0 3.600-2.500 6.200-6 7.600-3.500-1.400-6-4-6-7.600V3z" fill="currentColor"/><path d="m5 7.900 2.200 2.200L11.200 6" fill="none" stroke="#fff" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  return e;
+}
+// 句子裡被標記的名字變色，其他照原樣（一律是純文字）
+function words(m) {
+  const names = (m.at || []).map(([u, n]) => ({ u, k: '@' + n })).sort((a, b) => b.k.length - a.k.length), out = [];
+  let rest = m.x;
+  while (rest) {
+    let i = -1, hit;
+    for (const t of names) { const j = rest.indexOf(t.k); if (j >= 0 && (i < 0 || j < i)) { i = j; hit = t; } }
+    if (i < 0) { out.push(rest); break; }
+    out.push(rest.slice(0, i), el('span', hit.u === meU ? 'ch-at me' : 'ch-at', hit.k));
+    rest = rest.slice(i + hit.k.length);
+  }
+  return out;
+}
+export function face(m) {
   const e = el('span', `ch-av c${colorIndexOf(m.av || m.n)}`, firstCharOf(m.n)), url = avatarUrlOf(m.av, m.avv);
   e.setAttribute('aria-hidden', 'true');
   if (url) {
@@ -209,8 +258,11 @@ function face(m) {
 function row(m) {
   const li = el('li', 'ch-m'), body = el('div', 'ch-b'), head = el('p', 'ch-h'), name = el('b', '', m.n);
   applyNameplateEl(name, m.np, { pill: true });
-  head.append(name, el('small', '', `LV.${m.lv}`), el('time', '', clock(m.t)));
-  body.append(head, m.r ? roomCard(m.r) : el('p', 'ch-t', m.x));
+  head.append(name, ...(m.ad ? [shield()] : []), el('small', '', `LV.${m.lv}`), el('time', '', clock(m.t)));
+  const text = el('p', 'ch-t');
+  if (!m.r) text.append(...words(m));
+  body.append(head, m.r ? roomCard(m.r) : text);
+  if (m.at?.some(([u]) => u === meU)) li.classList.add('call');
   li.append(face(m), body);
   if (m.s && m.u !== meU) {
     li.tabIndex = 0;
@@ -252,25 +304,38 @@ const ON = {
     meU = d.u;
     skew = d.now - Date.now();
     msgs = d.list;
-    showOnline(d.n);
+    boss = Boolean(d.boss);
+    todo = d.todo || 0;
+    calls = [];
+    readTo = Math.max(readTo, msgs.at(-1)?.s || 0, ...(d.at || []));
+    folk = null;
+    drawDots();
+    showOnline(d.n, d.g);
     drawList();
+    if (d.at) showCall(d.at.at(-1));
     setMute(d.until);
     for (const w of waiting) send({ type: 'say', x: w.x, id: w.id }); // 斷線時還沒送到的，重送（伺服器會認編號，不會貼兩次）
     if (roomId) { roomId = ''; sheetError('剛剛斷線了一下，請再按一次'); }
     if (!touch.matches && !until && sheet.hidden) input.focus();
   },
-  online(d) { showOnline(d.n); },
+  online(d) { showOnline(d.n, d.g); },
+  todo(d) { todo = d.n; drawDots(); },
+  boss(d) { boss = Boolean(d.on); todo = d.n; drawDots(); },
+  who(d) { folk = d.list; drawAts(); },
+  // 有人的名字或大頭貼被管理員處理了
+  face({ type, u, ...now }) { for (const m of msgs) if (m.u === u) Object.assign(m, now); drawList(); },
   msg({ m }) {
     if (msgs.some((x) => x.s === m.s)) return;
     if (!msgs.length || !list.querySelector('.ch-m')) list.querySelector('.ch-blank')?.remove();
     msgs.push(m);
-    const mine = m.u === meU;
+    readTo = Math.max(readTo, m.s);
+    const mine = m.u === meU, called = m.at?.some(([u]) => u === meU);
     if (mine) dropWaiting(waiting.findIndex((w) => w.x === m.x));
     if (hidden[m.u]) return;
     const keep = mine || atEnd();
     put(m);
     for (const w of waiting) list.append(w.li);
-    if (!keep) { $('ch-new').hidden = false; return; }
+    if (!keep) { if (called || $('ch-new').hidden) { callS = 0; pill(called ? '有人標記你 ↓' : '有新訊息 ↓'); } return; }
     while (msgs.length > SHOW) { const old = msgs.shift(); rows.get(old.s)?.remove(); rows.delete(old.s); }
     toEnd();
   },
@@ -364,7 +429,9 @@ function sheetError(text) {
 }
 function openMenu(m) {
   const say = m.x ? [el('blockquote', '', m.x), btn('ch-big bad', '檢舉這則訊息', () => { closeSheet(); if (!send({ type: 'report', s: m.s })) note('連線斷了，等一下再試'); })] : [];
-  openSheet(el('h3', '', m.n), ...say, btn('ch-big', '不看這個人的訊息', () => {
+  const title = el('h3', '', m.n);
+  if (m.ad) title.append(shield(), el('small', '', '官方認證'));
+  openSheet(title, ...say, btn('ch-big', '不看這個人的訊息', () => {
     closeSheet();
     hidden[m.u] = m.n;
     saved.set(HIDE_KEY, hidden);
@@ -401,11 +468,56 @@ function openRoomSheet() {
   openSheet(el('h3', '', '想揪哪一款？'), games, opts, err, go);
 }
 
+// ---------- 打 @ 標記線上的人 ----------
+let folk = null, askedAt = 0, picks = [], pickAt = 0;
+const ats = $('ch-ats');
+// 游標前面最後一個 @ 之後打了什麼（名字最多 6 個字）；不是在標記就回傳 null
+function atWord() {
+  const before = input.value.slice(0, input.selectionStart ?? input.value.length), i = before.lastIndexOf('@');
+  return i >= 0 && [...before.slice(i + 1)].length <= 6 ? { i, q: before.slice(i + 1).toLowerCase() } : null;
+}
+function closeAts() { ats.hidden = true; picks = []; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); }
+function drawAts() {
+  const w = document.activeElement === input && !until ? atWord() : null;
+  if (!w || !folk) { closeAts(); return; }
+  const all = folk.filter((p) => !hidden[p.u]);
+  picks = all.filter((p) => p.n.toLowerCase().startsWith(w.q)).concat(all.filter((p) => p.n.toLowerCase().indexOf(w.q) > 0));
+  if (!picks.length && (w.q || all.length)) { closeAts(); return; }
+  pickAt = Math.max(0, Math.min(pickAt, picks.length - 1));
+  ats.replaceChildren(...(picks.length ? picks.map((p, i) => {
+    const b = btn('ch-who', null, () => choose(p));
+    b.id = 'ch-who-' + i;
+    b.tabIndex = -1;
+    b.setAttribute('role', 'option');
+    b.setAttribute('aria-selected', String(i === pickAt));
+    b.append(face(p), el('b', '', p.n), ...(p.g ? [el('small', '', '正在玩')] : []));
+    return b;
+  }) : [el('p', 'ch-empty', '線上沒有其他人')]));
+  ats.hidden = false;
+  input.setAttribute('aria-expanded', 'true');
+  if (picks.length) { input.setAttribute('aria-activedescendant', 'ch-who-' + pickAt); ats.children[pickAt].scrollIntoView({ block: 'nearest' }); }
+}
+function onAt() {
+  const w = atWord();
+  if (!w) { closeAts(); return; }
+  if (Date.now() - askedAt > 10e3 || !folk) { askedAt = Date.now(); send({ type: 'who' }); }
+  drawAts();
+}
+function choose(p) {
+  const w = atWord();
+  if (!w) return;
+  const end = input.selectionStart ?? input.value.length, head = `${input.value.slice(0, w.i)}@${p.n} `;
+  input.value = (head + input.value.slice(end).trimStart()).slice(0, 100);
+  closeAts();
+  input.focus();
+  input.setSelectionRange(head.length, head.length);
+}
+
 // ---------- 視窗 ----------
 function showLogin(on) {
   $('ch-login').hidden = !on;
   for (const id of ['ch-body', 'ch-foot']) $(id).hidden = on;
-  if (on) { leave(); $('ch-n').textContent = ''; }
+  if (on) { leave(); $('ch-n').textContent = ''; $('ch-play').hidden = true; }
 }
 function open() {
   if (dlg.open) return;
@@ -436,11 +548,13 @@ export function initChat() {
   dlg.addEventListener('click', (e) => { if (downOut && e.target === dlg) dlg.close(); });
   $('ch-veil').onclick = closeSheet;
   // 選單開著時，Esc 和手機的返回只關選單（keydown 先攔：瀏覽器連續收到 Esc 時會跳過 cancel 直接關掉整個視窗）
-  dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !sheet.hidden) { e.preventDefault(); closeSheet(); } });
-  dlg.addEventListener('cancel', (e) => { if (e.target === dlg && !sheet.hidden) { e.preventDefault(); closeSheet(); } });
+  dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape' && (!sheet.hidden || !ats.hidden)) { e.preventDefault(); if (ats.hidden) closeSheet(); else closeAts(); } });
+  dlg.addEventListener('cancel', (e) => { if (e.target === dlg && (!sheet.hidden || !ats.hidden)) { e.preventDefault(); closeAts(); closeSheet(); } });
   dlg.addEventListener('close', () => {
     leave();
     closeSheet();
+    closeAts();
+    callS = 0;
     const last = msgs.filter((m) => !m.r && Date.now() - m.t < 30 * 60e3 || m.r?.st === 'open').map((m) => ({ u: m.u, n: m.n, x: m.x || `揪人玩${CHAT_GAMES[m.r.g].name}` }));
     msgs = [];
     waiting = [];
@@ -448,16 +562,30 @@ export function initChat() {
     setMute(0);
     note('');
     list.replaceChildren();
-    if (logged() && meU) drawCard(Math.max(0, online - 1), last); // 自己離開了，少算一個
+    if (logged() && meU) drawCard(online, last);
     peekedAt = Date.now() - PEEK_MS + 5000;
     peek();
   });
-  list.addEventListener('scroll', () => { pinned = atEnd(); if (pinned) $('ch-new').hidden = true; }, { passive: true });
+  list.addEventListener('scroll', () => {
+    pinned = atEnd();
+    if (callS ? inView(rows.get(callS) || list) : pinned) { callS = 0; $('ch-new').hidden = true; }
+  }, { passive: true });
   new ResizeObserver(() => { if (pinned) toEnd(); }).observe(list);
-  $('ch-new').onclick = toEnd;
+  $('ch-new').onclick = () => {
+    const li = rows.get(callS);
+    callS = 0;
+    if (li) { li.scrollIntoView({ block: 'center' }); $('ch-new').hidden = true; } else toEnd();
+  };
   $('ch-go').onclick = openRoomSheet;
-  // 注音、拼音選字時按 Enter 是選字，不是送出
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.isComposing || e.keyCode === 229)) e.preventDefault(); });
+  input.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) { if (e.key === 'Enter') e.preventDefault(); return; } // 注音、拼音選字時按 Enter 是選字，不是送出
+    if (ats.hidden || !picks.length) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); pickAt = (pickAt + (e.key === 'ArrowDown' ? 1 : -1) + picks.length) % picks.length; drawAts(); }
+    else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); choose(picks[pickAt]); }
+  });
+  input.addEventListener('input', () => { pickAt = 0; onAt(); });
+  input.addEventListener('click', onAt);
+  ats.addEventListener('pointerdown', (e) => e.preventDefault()); // 選人時手機鍵盤不要收起來
   $('ch-send').addEventListener('pointerdown', (e) => e.preventDefault()); // 按送出時手機鍵盤不要收起來
   form.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -465,18 +593,19 @@ export function initChat() {
     if (!x || until) return;
     if (waiting.length >= 5) { note('前面幾句還沒送到，等一下'); return; }
     const w = { x, id: newId() }, me = myAccount();
-    w.li = row({ n: me.name || '', u: meU, x, t: Date.now(), lv: me.level?.lv || 1, np: me.shop?.equipped?.nameplate, av: me.avatar?.slug, avv: me.avatar?.v });
+    w.li = row({ n: me.name || '', u: meU, x, t: Date.now(), lv: me.level?.lv || 1, np: me.shop?.equipped?.nameplate, av: me.avatar?.slug, avv: me.avatar?.v, ad: boss });
     w.li.classList.add('wait');
     waiting.push(w);
     list.querySelector('.ch-blank')?.remove();
     list.append(w.li);
     toEnd();
     input.value = '';
+    closeAts();
     send({ type: 'say', x, id: w.id }); // 斷線中就先留著，連上會自動送
   });
   window.visualViewport?.addEventListener('resize', fit);
   window.visualViewport?.addEventListener('scroll', fit);
-  input.addEventListener('blur', () => setTimeout(fit, 100));
+  input.addEventListener('blur', () => { closeAts(); setTimeout(fit, 100); });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
     if (dlg.open && logged() && !ws) { tries = 0; connect(); } else ping();
@@ -485,7 +614,8 @@ export function initChat() {
   document.addEventListener('nf-account', () => {
     const me = myAccount();
     $('ch-card').hidden = $('ch-bar').hidden = !me?.ready;
-    if (!me?.logged) saved.set(PEEK_KEY, null);
+    if (!me?.logged) { saved.set(PEEK_KEY, null); calls = []; boss = false; todo = 0; }
+    drawDots();
     drawCard(online);
     peekedAt = 0;
     peek();

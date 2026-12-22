@@ -403,7 +403,7 @@ function ensureShopDialog() {
   dlg.innerHTML =
     '<div class="nf-shop-top">'
     + '<button class="nf-shop-x" id="nf-shop-x" type="button" aria-label="關閉商店">✕</button>'
-    + '<h2 class="nf-shop-sign" id="nf-shop-sign">商店</h2>'
+    + '<h2 class="nf-shop-sign" id="nf-shop-sign">商店<span class="nf-shop-sign-glow" data-t="商店" aria-hidden="true"></span></h2>'
     + '<span class="nf-shop-lcd" id="nf-shop-lcd" hidden><img src="/shop-img/prop-coin.webp" alt=""><span id="nf-shop-coins">0</span></span>'
     + '</div>'
     + '<div class="nf-shop-awn" aria-hidden="true"></div>'

@@ -15,26 +15,26 @@
 <link rel="stylesheet" href="styles.css?v=304817fb">
 <link rel="stylesheet" href="level-frame.css?v=ebedc2e3">
 <link rel="stylesheet" href="shop-button.css?v=0d86f94b">
-<link rel="stylesheet" href="chat.css?v=c8a64f72">
-<link rel="stylesheet" href="shop.css?v=aec3ba2f">
+<link rel="stylesheet" href="chat.css?v=2beb1ab7">
+<link rel="stylesheet" href="shop.css?v=d321d9e5">
 <!-- 要用的東西一起下載，不用一個等一個 -->
 <!--FONTS-->
 <link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-400.008e08f0.woff2">
 <link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-500.6e72f93b.woff2">
 <link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-900.9a75a304.woff2">
 <!--/FONTS-->
-<link rel="modulepreload" href="app.js?v=712801c8">
+<link rel="modulepreload" href="app.js?v=21a7dc2e">
 <link rel="modulepreload" href="tools-core.js?v=f89b1338">
 <link rel="modulepreload" href="font-chars.js?v=f6a4f21f">
 <link rel="modulepreload" href="levels.js?v=db0fb1ab">
 <link rel="modulepreload" href="shop-items.js?v=79e2ffb8">
 <link rel="modulepreload" href="shop-audio.js?v=51148b20">
 <link rel="modulepreload" href="shop-fx.js?v=35f64493">
-<link rel="modulepreload" href="nf-ui.js?v=e06a2894">
-<link rel="modulepreload" href="account.js?v=b574bf22">
-<link rel="modulepreload" href="chat.js?v=19a48d20">
-<link rel="modulepreload" href="chat-admin.js?v=a08c1817">
-<link rel="modulepreload" href="private-stats.js?v=42d6431d">
+<link rel="modulepreload" href="nf-ui.js?v=1f3d3c02">
+<link rel="modulepreload" href="account.js?v=b4ed25b2">
+<link rel="modulepreload" href="chat.js?v=2ded7fd8">
+<link rel="modulepreload" href="chat-admin.js?v=2fd6e4a0">
+<link rel="modulepreload" href="private-stats.js?v=55e80199">
 <link rel="modulepreload" href="music.js?v=6fce46f3">
 <link rel="modulepreload" href="music-engine.js?v=7c706196">
 <link rel="preload" as="fetch" crossorigin href="tools.txt">
@@ -143,15 +143,15 @@
 </section>
 </div>
 <!-- 聊天大廳：手機是這一條，電腦是右欄的卡片（chat.js）。data-private-content：聊天內容不送去補字型 -->
-<button class="ch-bar" id="ch-bar" type="button" aria-haspopup="dialog" data-private-content hidden><svg class="ch-bub" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" fill="currentColor"/></svg><b>聊天大廳</b><small id="ch-bar-last"></small><span class="ch-n" id="ch-bar-n" hidden></span></button>
+<button class="ch-bar" id="ch-bar" type="button" aria-haspopup="dialog" data-private-content hidden><span class="ch-bubw"><svg class="ch-bub" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" fill="currentColor"/></svg><i class="ch-dot" id="ch-bar-dot" role="img" aria-label="有人標記你" hidden></i></span><b>聊天大廳</b><small id="ch-bar-last"></small><span class="ch-rep" id="ch-bar-rep" hidden></span><span class="ch-n" id="ch-bar-n" hidden></span></button>
 
 <main class="bench">
   <h1 class="sr">新配方的工具箱</h1>
   <section class="rack" id="rack" aria-label="工具欄位"></section>
   <div class="side">
   <section class="ch-card" id="ch-card" aria-labelledby="ch-card-title" data-private-content hidden>
-    <svg class="ch-bub" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" fill="currentColor"/></svg>
-    <div class="ch-card-in"><h2><span id="ch-card-title">聊天大廳</span><span class="ch-n" id="ch-card-n" hidden></span></h2><div id="ch-card-last"></div></div>
+    <span class="ch-bubw"><svg class="ch-bub" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" fill="currentColor"/></svg><i class="ch-dot" id="ch-card-dot" role="img" aria-label="有人標記你" hidden></i></span>
+    <div class="ch-card-in"><h2><span id="ch-card-title">聊天大廳</span><span class="ch-n" id="ch-card-n" hidden></span><span class="ch-rep" id="ch-card-rep" hidden></span></h2><div id="ch-card-last"></div></div>
     <button class="ch-enter" id="ch-enter" type="button" aria-haspopup="dialog">進去聊</button>
   </section>
   <!-- 介紹：沒有選工具時顯示。改文字直接改這一段；一個 span 是一行，行尾不加標點 -->
@@ -286,11 +286,11 @@
 <!-- 聊天大廳視窗（chat.js）和管理（chat-admin.js） -->
 <dialog class="ch-dlg" id="ch-dlg" aria-labelledby="ch-title" data-private-content>
   <div class="ch-main" id="ch-main">
-    <header class="ch-top"><h2 id="ch-title">聊天大廳</h2><span class="ch-n" id="ch-n"></span><span class="ch-top-r"><button class="ch-manage" id="ch-manage" type="button" hidden>管理</button><button class="ch-x" id="ch-x" type="button" aria-label="關閉">×</button></span></header>
+    <header class="ch-top"><h2 id="ch-title">聊天大廳</h2><span class="ch-n" id="ch-n"></span><span class="ch-play" id="ch-play" hidden></span><span class="ch-top-r"><button class="ch-manage" id="ch-manage" type="button" hidden>管理<i id="ch-todo" hidden></i></button><button class="ch-x" id="ch-x" type="button" aria-label="關閉">×</button></span></header>
     <div class="ch-login" id="ch-login" hidden><p>要先登入才能聊天</p><a class="p-login" href="/api/game/auth/start"><svg class="coin" aria-hidden="true"><use href="#coin"/></svg><span class="p-login-txt">用 Google 登入<small>首次登入領 1,000 金幣</small></span></a></div>
     <div class="ch-body" id="ch-body"><ul class="ch-list" id="ch-list" role="log" aria-label="聊天訊息" tabindex="-1"></ul><button class="ch-new" id="ch-new" type="button" hidden>有新訊息 ↓</button></div>
     <div class="ch-note" id="ch-note" role="status" hidden></div>
-    <form class="ch-foot" id="ch-foot" novalidate><button class="ch-go" id="ch-go" type="button">＋揪團</button><input class="ch-in" id="ch-in" type="text" maxlength="100" autocomplete="off" enterkeyhint="send" placeholder="說點什麼…" aria-label="說點什麼"><button class="ch-send" id="ch-send" type="submit" aria-label="送出"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.500 21 3l-6 18-3.500-7.500z" fill="currentColor"/></svg></button></form>
+    <form class="ch-foot" id="ch-foot" novalidate><div class="ch-ats" id="ch-ats" role="listbox" aria-label="標記誰" hidden></div><button class="ch-go" id="ch-go" type="button">＋揪團</button><input class="ch-in" id="ch-in" type="text" maxlength="100" autocomplete="off" enterkeyhint="send" placeholder="說點什麼…" aria-label="說點什麼，打 @ 可以標記人" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ch-ats"><button class="ch-send" id="ch-send" type="submit" aria-label="送出"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.500 21 3l-6 18-3.500-7.500z" fill="currentColor"/></svg></button></form>
   </div>
   <div class="ch-veil" id="ch-veil" hidden></div>
   <div class="ch-sheet" id="ch-sheet" role="group" hidden></div>
@@ -350,6 +350,6 @@
 </section>
 <noscript><p class="foot">這個網站需要開啟 JavaScript 才能顯示工具。</p></noscript>
 <!--/PAGE-->
-<script type="module" src="app.js?v=712801c8"></script>
+<script type="module" src="app.js?v=21a7dc2e"></script>
 </body>
 </html>

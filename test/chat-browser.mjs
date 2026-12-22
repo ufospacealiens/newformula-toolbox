@@ -66,7 +66,7 @@ async function run() {
   let shift = 0;
   h.hall.clock = () => Date.now() + shift;
   let who = null;
-  const env = { ...hallEnv, ORIGINS: SITE, HALL: { idFromName: (x) => x, get: () => ({ fetch: async (r) => { const u = typeof r === 'string' ? r : r.url; if (!u.endsWith('/ws')) return h.hall.fetch(new Request(u)); who = JSON.parse(decodeURIComponent(r.headers.get('X-Chat-Who'))); return new Response(null); } }) } };
+  const env = { ...hallEnv, ORIGINS: SITE, HALL: { idFromName: (x) => x, get: () => ({ fetch: async (r, init) => { const u = typeof r === 'string' ? r : r.url; if (!u.endsWith('/ws')) return h.hall.fetch(new Request(u, init)); who = JSON.parse(decodeURIComponent(r.headers.get('X-Chat-Who'))); return new Response(null); } }) } };
   const viaDoor = (url, up) => worker.default.fetch(new Request(url, { headers: { Origin: SITE, ...(up && { Upgrade: 'websocket' }) } }), env);
   const join = async (p) => { const ws = fakeSocket(); await h.hall.join(ws, p); return ws; };
   const talk = async (ws, x) => { await h.do(ws, { type: 'say', x, id: randomBytes(6).toString('hex') }); };
@@ -179,6 +179,28 @@ async function run() {
       const other = await chatApi({ request: new Request(SITE + '/api/chat/enter', { method: 'POST', headers: { Origin: 'https://evil.com', Cookie: 'nf_game=' + arco.token } }), env: { GAME_DB: db }, params: { kind: 'enter' } });
       assert.equal(other.status, 403);
       assert.equal((await adminApi({ request: new Request(SITE + '/api/private/chat', { method: 'POST', headers: { Cookie: 'nf_game=' + arco.token } }), env: privateEnv })).status, 401);
+    });
+
+    await step('手機：點工具、點遊戲，說明從螢幕下面滑上來；按關閉就收起來', async () => {
+      for (const [go, width, height] of [['/', 390, 664], ['/#games', 390, 664], ['/#games', 320, 568]]) {
+        const page = await open({ width, height, phone: true, go });
+        const box = () => page.evaluate(() => { const e = document.getElementById('panel'), r = e.getBoundingClientRect(); return { fixed: getComputedStyle(e).position === 'fixed', seen: getComputedStyle(e).visibility === 'visible' && r.top < innerHeight - 200 && r.bottom <= innerHeight + 1 }; });
+        const before = await page.evaluate(() => document.documentElement.scrollHeight);
+        assert.equal((await box()).seen, false);
+        await page.locator('#rack .slot').first().tap();
+        await until(async () => { const b = await box(); return b.fixed && b.seen; }, `${go} ${width} 點了要看得到說明`);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), before, '說明不能把頁面撐長');
+        if (width === 390) await shot(page, go === '/' ? '手機-點工具' : '手機-點遊戲');
+        await page.keyboard.press('Escape');
+        await until(async () => !(await box()).seen, '收起來');
+        await page.context().close();
+      }
+      // 電腦：說明排在聊天卡片下面
+      const page = await open();
+      await page.locator('#rack .slot').first().click();
+      const [card, panel] = [await page.locator('#ch-card').boundingBox(), await page.locator('#panel').boundingBox()];
+      assert.ok(panel.y >= card.y + card.height + 10 && panel.y < 400, '電腦的說明要在聊天卡片下面');
+      await page.context().close();
     });
 
     const pc = await open({ as: arco });
@@ -302,6 +324,94 @@ async function run() {
       await until(async () => (await texts(mobile)).filter((t) => t === '斷線時講的話').length === 1, '手機也收到一次');
     });
 
+    await step('標記：打 @ 跳出線上名單、鍵盤和手指都能選；不在線的選不到', async () => {
+      shift += 61e3;
+      const box = pc.locator('#ch-ats'), who = () => pc.locator('.ch-who b').allTextContents();
+      await pc.locator('#ch-in').fill('');
+      await pc.locator('#ch-in').pressSequentially('@');
+      await box.waitFor();
+      assert.deepEqual((await who()).sort(), ['Mia', '大胃王', '小魚乾', '老王賣瓜', '阿哲'].sort(), '自己不在名單裡');
+      await shot(pc, '電腦-標記名單');
+      await pc.locator('#ch-in').pressSequentially('小');
+      assert.deepEqual(await who(), ['小魚乾']);
+      await pc.keyboard.press('Escape');
+      assert.equal(await box.isVisible(), false);
+      assert.equal(await pc.locator('#ch-dlg').getAttribute('open'), '', 'Esc 只收名單');
+      await pc.locator('#ch-in').fill('');
+      await pc.locator('#ch-in').pressSequentially('@小');
+      await pc.keyboard.press('Enter');
+      assert.equal(await pc.locator('#ch-in').inputValue(), '@小魚乾 ', 'Enter 是選人，不是送出');
+      seed['小魚乾'].take();
+      await pc.locator('#ch-in').pressSequentially('缺你一個 @沒這人');
+      await pc.keyboard.press('Enter');
+      await until(async () => (await texts(pc)).at(-1) === '@小魚乾 缺你一個 @沒這人', '送出');
+      assert.deepEqual(seed['小魚乾'].take('msg')[0].m.at.map((x) => x[1]), ['小魚乾']);
+      assert.deepEqual(await pc.locator('.ch-m .ch-at').allTextContents(), ['@小魚乾']);
+      assert.equal(await pc.locator('.ch-m.call').count(), 0, '標記別人，自己這邊不用亮');
+      // 手機用點的
+      await mobile.locator('#ch-in').tap();
+      await mobile.locator('#ch-in').pressSequentially('@a');
+      await mobile.locator('.ch-who').first().waitFor();
+      await shot(mobile, '手機-標記名單');
+      await mobile.locator('.ch-who', { hasText: 'Arco' }).tap();
+      assert.equal(await mobile.locator('#ch-in').inputValue(), '@Arco ');
+      await mobile.locator('#ch-in').pressSequentially('在嗎');
+      shift += 11e3;
+      await mobile.locator('#ch-send').tap();
+      await pc.locator('.ch-m.call .ch-at.me', { hasText: '@Arco' }).waitFor();
+      // 正在往上看舊訊息時被標記
+      await pc.locator('#ch-list').evaluate((l) => { l.scrollTop = 0; });
+      await pc.waitForTimeout(80);
+      shift += 11e3;
+      await talk(seed['大胃王'], '@arco 開打囉');
+      await pc.locator('#ch-new', { hasText: '有人標記你 ↓' }).waitFor();
+      await pc.locator('#ch-new').click();
+    });
+
+    await step('關掉聊天後被標記：卡片亮紅點；進來看過就消失，被洗到上面也找得到', async () => {
+      assert.equal(await pc.locator('#ch-card-dot').isVisible(), false);
+      await pc.locator('#ch-x').click();
+      shift += 11e3;
+      await talk(seed['大胃王'], '沒標記的新訊息');
+      await pc.locator('#ch-card-last', { hasText: '沒標記的新訊息' }).waitFor({ timeout: 15e3 });
+      assert.equal(await pc.locator('#ch-card-dot').isVisible(), false, '一般新訊息不亮');
+      shift += 11e3;
+      await talk(seed['大胃王'], '@Arco 你在哪');
+      for (let i = 0; i < 25; i++) { shift += 3e3; await talk(seed[['阿哲', '小魚乾', '老王賣瓜', 'Mia'][i % 4]], '聊天中 ' + i); }
+      { const real = Date.now; Date.now = () => real() + 6e3; } // 門口的答案會記 5 秒，讓它過期
+      await pc.evaluate(() => { const real = Date.now; Date.now = () => real() + 61e3; document.dispatchEvent(new Event('visibilitychange')); });
+      await pc.locator('#ch-card-dot').waitFor({ timeout: 15e3 });
+      await shot(pc, '電腦-被標記');
+      assert.equal(await pc.locator('#ch-card-rep').isVisible(), false, '一般人看不到檢舉件數');
+      await enter(pc);
+      await pc.locator('#ch-new', { hasText: '有人標記你 ↑' }).waitFor();
+      await shot(pc, '電腦-跳到標記');
+      await pc.locator('#ch-new').click();
+      await until(() => pc.evaluate(() => { const r = [...document.querySelectorAll('.ch-m.call')].at(-1).getBoundingClientRect(), l = document.getElementById('ch-list').getBoundingClientRect(); return r.top >= l.top && r.bottom <= l.bottom; }), '跳到被標記的那句');
+      await shot(pc, '電腦-標記亮起');
+      assert.equal(await pc.locator('#ch-new').isVisible(), false);
+      await pc.locator('#ch-x').click();
+      assert.equal(await pc.locator('#ch-card-dot').isVisible(), false);
+      await enter(pc);
+    });
+
+    await step('在線人數：在遊戲裡的人也算，另外寫幾個人正在玩', async () => {
+      const guest = player('g:7', '玩遊戲的', 10);
+      game.info = { ...game.info, ids: [guest.id, arco.id], guests: 0 };
+      shift += 61e3;
+      await talk(seed['Mia'], '有人在玩嗎');
+      await pc.locator('#ch-play', { hasText: '1 人正在玩' }).waitFor();
+      const n = Number((await pc.locator('#ch-n').textContent()).split(' ')[0]);
+      assert.equal(n, h.hall.online() + h.hall.around().near.size + 1, 'Arco 開著聊天，不能算兩次');
+      await pc.locator('#ch-in').fill('');
+      await pc.evaluate(() => { const real = Date.now; Date.now = () => real() + 11e3; });
+      await pc.locator('#ch-in').pressSequentially('@玩');
+      await pc.locator('.ch-who', { hasText: '正在玩' }).waitFor();
+      await shot(pc, '電腦-正在玩');
+      await pc.locator('#ch-in').fill('');
+      game.info = { exists: true, playerCount: 2, maxPlayers: 8, phase: 'waiting' };
+    });
+
     await step('洗版：禁言倒數、不能打字，時間到自動恢復', async () => {
       shift += 61e3;
       for (const x of ['一', '二', '三', '四', '五']) await speak(mobile, x);
@@ -332,7 +442,9 @@ async function run() {
       await boss.locator('#ch-manage').click();
       await boss.locator('.ch-box', { hasText: '3 人檢舉，已先藏起來' }).waitFor();
       await shot(boss, '電腦-管理');
-      await boss.locator('.ch-box', { hasText: '3 人檢舉' }).locator('button', { hasText: '禁言' }).click();
+      await boss.locator('.ch-box', { hasText: '3 人檢舉' }).locator('button', { hasText: '處理這個人' }).click();
+      assert.equal(await boss.locator('.ch-act', { hasText: '沒放大頭貼' }).isDisabled(), true);
+      await shot(boss, '電腦-管理-處理這個人');
       await boss.locator('.ch-act', { hasText: '7 天' }).click();
       await boss.locator('.ch-row', { hasText: '老王賣瓜' }).waitFor();
       assert.equal(seed['老王賣瓜'].take('mute').length, 1);
@@ -345,8 +457,66 @@ async function run() {
       await hit.locator('button', { hasText: '刪訊息' }).click();
       await boss.locator('.ch-line.gone', { hasText: '狼人殺算我一個' }).waitFor();
       await until(async () => !(await texts(pc)).includes('狼人殺算我一個'), '大家都看不到');
+      // 重設名字：要按兩次；講過的話跟著換
+      const nameOf = (p) => sql.prepare('SELECT name FROM players WHERE id = ?').get(p.id).name;
+      const bad = boss.locator('.ch-log li', { hasText: '老王賣瓜' }).first();
+      await bad.locator('.ch-line').click();
+      await bad.locator('button', { hasText: '處理這個人' }).click();
+      await bad.locator('button', { hasText: '重設名字' }).click();
+      assert.equal(nameOf(wang), '老王賣瓜', '按第一次還不能改');
+      await boss.locator('button', { hasText: '確定重設' }).click();
+      await until(() => /^玩家\d{4}$/.test(nameOf(wang)), '重設名字');
+      await until(async () => !(await pc.locator('#ch-list').textContent()).includes('老王賣瓜') && (await pc.locator('#ch-list').textContent()).includes(nameOf(wang)), '大家看到的也換掉');
+      // 用名字找人、拿掉大頭貼；找到一半有新訊息，打到一半的字不能不見
+      sql.prepare('INSERT INTO player_avatars (player_id, slug, mime, data, version, updated_at) SELECT player_id, avatar_slug, ?, ?, 1, 1 FROM player_levels WHERE player_id = ?').run('image/webp', Buffer.from('x'), king.id);
+      sql.prepare('UPDATE player_levels SET avatar_v = 1 WHERE player_id = ?').run(king.id);
+      await boss.locator('.ch-row input').fill('大胃');
+      shift += 11e3;
+      await talk(seed['小魚乾'], '打斷一下');
+      await boss.locator('.ch-line', { hasText: '打斷一下' }).waitFor();
+      assert.deepEqual(await boss.evaluate(() => [document.activeElement.value, document.activeElement.selectionStart]), ['大胃', 2]);
+      await boss.locator('.ch-row input').pressSequentially('王');
+      await boss.keyboard.press('Enter');
+      const card = boss.locator('form.ch-box');
+      await card.locator('.ch-person', { hasText: '大胃王' }).waitFor();
+      await shot(boss, '電腦-管理-找人');
+      await card.locator('button', { hasText: '拿掉大頭貼' }).click();
+      await card.locator('button', { hasText: '確定拿掉' }).click();
+      await card.locator('button', { hasText: '沒放大頭貼' }).waitFor();
+      assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM player_avatars').get().n, 0);
+      await boss.locator('.ch-row input').fill('沒這人');
+      await boss.keyboard.press('Enter');
+      await card.locator('.ch-empty', { hasText: '沒有這個名字' }).waitFor();
+      // 官方認證標誌
+      assert.equal(await pc.locator('.ch-ok').count(), 0);
+      await boss.locator('button', { hasText: '這是我' }).click();
+      await boss.locator('.ch-row', { hasText: 'Mia　名字旁邊有盾牌' }).waitFor();
       await boss.locator('#ch-admin-x').click();
+      await cut(boss, '我是官方');
+      await pc.locator('.ch-m', { hasText: '我是官方' }).locator('.ch-ok').waitFor();
+      await shot(pc, '電腦-盾牌');
+      await pc.locator('.ch-m', { hasText: '我是官方' }).click();
+      await pc.locator('.ch-sheet h3', { hasText: '官方認證' }).waitFor();
+      await shot(pc, '電腦-點官方');
+      await pc.keyboard.press('Escape');
+      assert.equal(await pc.locator('.ch-m', { hasText: '打斷一下' }).locator('.ch-ok').count(), 0);
+      // 有人檢舉：只有他的「管理」和卡片會出現件數
+      const line2 = h.hall.live.findLast((m) => m.x === '打斷一下');
+      await h.do(seed['大胃王'], { type: 'report', s: line2.s });
+      await boss.locator('#ch-todo', { hasText: '1' }).waitFor();
+      await shot(boss, '電腦-有檢舉');
+      assert.equal(await pc.locator('#ch-manage').isVisible(), false);
       await boss.locator('#ch-x').click();
+      await boss.locator('#ch-card-rep', { hasText: '檢舉 1' }).waitFor();
+      await shot(boss, '電腦-卡片檢舉');
+      // 沒輸入密碼的分頁：看得到件數，但打不開
+      const locked = await open({ as: mia, width: 390, height: 844, phone: true });
+      await locked.locator('#ch-bar-rep', { hasText: '檢舉 1' }).waitFor();
+      await shot(locked, '手機-檢舉');
+      await enter(locked, '#ch-bar');
+      await locked.locator('#ch-manage').click();
+      await locked.locator('.ch-empty', { hasText: '請先按頁尾的鎖頭輸入密碼' }).waitFor();
+      await locked.context().close();
       await boss.locator('#stats-toggle').click();
       await boss.locator('#stats-chat li').nth(2).waitFor();
       assert.match(await boss.locator('#stats-chat').textContent(), /今天的連線訊息數[\d,]+ \/ 100,000 次今天存資料筆數[\d,]+ \/ 100,000 筆存放空間<?[\d.]+ \/ 1 GB/);

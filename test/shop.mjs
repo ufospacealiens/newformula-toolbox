@@ -544,6 +544,46 @@ export async function runShopTests() {
     assert.deepEqual([log.n, log.d], [2, -10000], '金幣紀錄對得上');
   }
 
+  // ==================== 流程 6-4：名字全站不能重複；被搶先一步也不扣金幣、免費次數、改名卡 ====================
+  {
+    const now = Date.parse('2026-12-22T06:00:00Z');
+    const db = createMockD1();
+    const other = (id, name) => db.sql.prepare('INSERT INTO players (id, name, coins, created_at) VALUES (?, ?, 0, 1)').run(id, name);
+    other('g:first', 'Arco 王');
+    other('g:long', '一二三四五六七八');
+    seedPlayer(db, 'g:me', '我自己', 20000, now);
+    const cookie = seedSession(db, 'g:me');
+    const row = () => ({ ...db.sql.prepare("SELECT p.name, p.coins, p.name_changed_at AS t, COALESCE(s.rename_cards, 0) AS cards, COALESCE(s.free_rename_used, 0) AS used FROM players p LEFT JOIN player_shop s ON s.player_id = p.id WHERE p.id = 'g:me'").get() });
+    const ren = (body, on = db) => callGame(on, 'rename', { method: 'POST', cookie, body, now: now + 100 });
+    // 剛查完沒人用，寫入前被別人搶走
+    let k = 0;
+    const stolen = (name) => ({ ...db, batch: (list) => { other('g:thief' + ++k, name); return db.batch(list); } });
+    const taken = async (r, was, why) => { assert.deepEqual([r.status, r.data.error], [409, 'taken'], why); assert.deepEqual(row(), was, why + '：什麼都不能扣'); };
+
+    const start = row();
+    for (const same of ['Arco 王', 'arco王', 'ＡＲＣＯ　王', 'Ar\u200Bco 王', 'Arco 王\u3164', 'Arco王\uFE0F', '一二三四五六']) await taken(await ren({ name: same }), start, JSON.stringify(same));
+    for (const bad of ['管理員', '管 理 員', '系統公告', 'Ａdmin1', '官方-客服', '站長']) { const r = await ren({ name: bad }); assert.deepEqual([r.status, r.data.error], [400, 'reserved'], bad); }
+    await taken(await ren({ name: '免費搶' }, stolen('免費搶')), start, '免費改名被搶先');
+    assert.equal((await ren({ name: '一二三四五' })).status, 200, '不一樣的名字照樣可以');
+    const free = row(); assert.deepEqual([free.name, free.used, free.coins], ['一二三四五', 1, 20000]);
+    await taken(await ren({ name: 'ARCO王', pay: 5000, orderId: 'rn-dup-00001' }), free, '付金幣也不能重複');
+    await taken(await ren({ name: '付錢搶', pay: 5000, orderId: 'rn-dup-00002' }, stolen('付錢搶')), free, '付金幣被搶先');
+    assert.equal(db.sql.prepare("SELECT COUNT(*) AS n FROM shop_orders WHERE player_id = 'g:me'").get().n, 0, '沒改成就沒有訂單');
+    assert.equal((await ren({ name: '付錢搶2', pay: 5000, orderId: 'rn-dup-00002' })).status, 200, '同一張單號換個沒人用的名字，可以繼續');
+    db.sql.exec("UPDATE player_shop SET rename_cards = 1 WHERE player_id = 'g:me'");
+    const card = row(); assert.equal(card.coins, 15000);
+    await taken(await ren({ name: '用卡搶' }, stolen('用卡搶')), card, '改名卡被搶先');
+    assert.equal((await ren({ name: '用卡改' })).data.usedCard, true);
+    assert.equal((await ren({ name: '用卡改' })).data.error, 'same');
+    // 以前的長名字改短
+    db.sql.exec("UPDATE players SET name = '我的名字真的很長' WHERE id = 'g:me'");
+    await taken(await ren({ name: 'arco 王' }), row(), '長名字改短也不能重複');
+    assert.equal((await ren({ name: '我的名字' })).data.shortened, true);
+    // 只改大小寫是自己的名字，可以
+    db.sql.exec("UPDATE players SET name = 'abc' WHERE id = 'g:me'; UPDATE player_shop SET rename_cards = 1 WHERE player_id = 'g:me'");
+    assert.equal((await ren({ name: 'ABC' })).data.name, 'ABC');
+  }
+
   // ==================== 流程 6-6：救濟金（< 100 且終身僅一次補到 500，隔天／隔月永不再出現） ====================
   {
     const now = Date.parse('2026-12-16T07:00:00Z');

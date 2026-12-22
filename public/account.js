@@ -12,7 +12,7 @@ import {
   unlockShopAudio,
   SHOP_ITEM_BY_ID,
   RENAME_CARD_ID,
-} from './nf-ui.js?v=e06a2894';
+} from './nf-ui.js?v=1f3d3c02';
 
 const $ = (id) => document.getElementById(id);
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -597,6 +597,8 @@ function wire() {
       : data.error === 'too-long' ? '名稱最多 6 個字'
       : data.error === 'invalid' ? '名稱不能包含特殊符號'
       : data.error === 'same' ? '新名稱跟現在一樣喔'
+      : data.error === 'taken' ? '這個名字有人取過了'
+      : data.error === 'reserved' ? '這個名字不能用'
       : status ? '改名失敗，沒有扣金幣，請再試一次'
       : '連不上網站，再按一次不會重複扣金幣';
   };

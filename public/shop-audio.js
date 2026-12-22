@@ -148,8 +148,8 @@ export function setShopAudioDuck(speaking) {
 
 // ---------- 商店背景音樂（2026-12-22）----------
 // 曲子：Cleyton Kauffman「Buy Something! (Shop Theme)」，CC0，https://opengameart.org/content/shop-theme
-// 很輕（清淡就好）；買到、登場動畫的音效響起時再壓低讓位。遊戲原本的音樂由各遊戲聽 nf-shop-open 事件自己暫停和接回。
-const BGM_GAIN = 0.16;
+// 原曲一半音量；買到、登場動畫的音效響起時再壓低讓位。遊戲原本的音樂由各遊戲聽 nf-shop-open 事件自己暫停和接回。
+const BGM_GAIN = 0.5; // 主意大師 12/22：原曲音量的 50%
 const BGM_YIELD = 0.3;
 const BGM_LOOP = [1, 89]; // 檔尾多接了開頭 1.5 秒，循環點放中間才不會有空隙
 let bgmWant = false;

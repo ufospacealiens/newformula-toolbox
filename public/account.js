@@ -1,7 +1,14 @@
 // 遊戲區帳號（網頁端）：Google 登入、金幣、每日禮包、救濟金、等級、大頭貼與商店入口。伺服器在 lib/game-server.js
 // 金幣與等級一律以伺服器為準；這裡只負責顯示、裁切上傳和動畫。
 import { DAILY_CAP, levelOf } from './levels.js?v=db0fb1ab';
-import { syncChipFrameEl, openShopClosedModal, createLevelUpTracker } from './nf-ui.js?v=5373a277';
+import {
+  syncChipFrameEl,
+  openShopModal,
+  createLevelUpTracker,
+  applyNameplateEl,
+  displayTitleOf,
+  titleBadgeHtml,
+} from './nf-ui.js?v=a9472e19';
 
 const $ = (id) => document.getElementById(id);
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -104,14 +111,6 @@ async function api(path, post, payload) {
     return { status: r.status, data: await r.json().catch(() => ({})) };
   } catch { return { status: 0, data: {} }; }
 }
-function fmtCooldown(nextAt) {
-  const left = Math.max(0, nextAt - Date.now());
-  const d = Math.floor(left / 86400e3);
-  const h = Math.ceil((left % 86400e3) / 3600e3);
-  const dt = new Date(nextAt + 8 * 3600e3).toISOString().slice(0, 10);
-  if (d > 0) return `每 7 天只能改一次，還需等待約 ${d} 天 ${h} 小時（${dt} 可再改名）`;
-  return `每 7 天只能改一次，還需等待約 ${Math.max(1, h)} 小時（${dt} 可再改名）`;
-}
 
 // ---------- 上方的帳號列 ----------
 function setWallet(n) {
@@ -135,8 +134,9 @@ function levelInfoOfMe(data) {
 function renderLevelCard() {
   if (!me?.logged) return;
   const lv = levelInfoOfMe(me);
+  const shownTitle = displayTitleOf(me.shop?.equipped?.title, lv.lv);
   const lvEl = $('acct-lv-name'), ptsEl = $('acct-lv-pts'), progEl = $('acct-prog'), nextEl = $('acct-lv-next'), dayEl = $('acct-lv-day');
-  if (lvEl) lvEl.textContent = `LV.${lv.lv} ${lv.name}`;
+  if (lvEl) lvEl.textContent = `LV.${lv.lv} ${shownTitle}`;
   const isMax = lv.next === null || lv.next === undefined;
   if (ptsEl) ptsEl.textContent = isMax ? `${fmt(lv.points)} 分` : `${fmt(lv.points)} / ${fmt(lv.next)} 分`;
   if (progEl) {
@@ -171,18 +171,28 @@ function render() {
   $('p-gift').classList.toggle('ready', can);
   $('p-dot').hidden = !can;
   const lv = levelInfoOfMe(me);
+  const eq = me.shop?.equipped || {};
+  const shownTitle = displayTitleOf(eq.title, lv.lv);
   const slug = me.avatar?.slug || '';
   const avV = me.avatar?.v || 0;
   syncChipFrameEl($('p-av-frame'), {
     lv: lv.lv, name: me.name, avatarSlug: slug, avatarV: avV, sizeClass: 'p-av-chip', small: true,
   });
   $('p-av-name').textContent = me.name;
-  $('p-av-lv').textContent = `LV.${lv.lv} ${lv.name}`;
-  $('p-avatar').setAttribute('aria-label', `我的帳號：${me.name}，LV.${lv.lv} ${lv.name}`);
+  applyNameplateEl($('p-av-name'), eq.nameplate, { pill: true });
+  $('p-av-lv').textContent = `LV.${lv.lv} ${shownTitle}`;
+  $('p-avatar').setAttribute('aria-label', `我的帳號：${me.name}，LV.${lv.lv} ${shownTitle}`);
   syncChipFrameEl($('acct-av-frame'), {
     lv: lv.lv, name: me.name, avatarSlug: slug, avatarV: avV, sizeClass: 'nf-s136', small: false,
   });
   $('acct-name').textContent = me.name;
+  applyNameplateEl($('acct-name'), eq.nameplate, { pill: true });
+  const titleRow = $('acct-title-row');
+  if (titleRow) {
+    titleRow.innerHTML = eq.title
+      ? titleBadgeHtml({ title: eq.title, lv: lv.lv, size: 'lg', showFallback: false })
+      : `<span class="acct-lv-sub">${lv.name}</span>`;
+  }
   renderLevelCard();
   renderRenameBox();
   // 名字上限改成 6 個字以前取的長名字：打開帳號視窗請他重新取名（這次免費、不算次數）
@@ -196,17 +206,27 @@ function render() {
 }
 function renderRenameBox() {
   const inp = $('rename-inp'), btn = $('rename-btn'), msg = $('rename-msg');
+  const formRow = $('rename-form-row'), goShopBtn = $('rename-go-shop');
   if (!inp || !btn || !msg || !me?.logged) return;
-  const r = me.rename || { canChange: true };
+  const r = me.rename || { freeAvailable: true, cards: 0, canChange: true };
+  const freeOk = Boolean(r.freeAvailable);
+  const cards = Math.max(0, Number(r.cards ?? me.shop?.renameCards) || 0);
+  const canEdit = Boolean(r.mustShorten) || freeOk || cards > 0;
   if (document.activeElement !== inp) inp.value = me.name || '';
-  inp.disabled = !r.canChange;
-  btn.disabled = !r.canChange;
+  if (formRow) formRow.hidden = !canEdit;
+  if (goShopBtn) goShopBtn.hidden = canEdit;
+  inp.disabled = !canEdit;
+  btn.disabled = !canEdit;
   msg.classList.remove('err');
-  msg.textContent = r.mustShorten
-    ? `名字改成最多 6 個字了，你現在的名字「${me.name}」超過了，請重新取一個。這次改名不算次數`
-    : r.canChange
-    ? '最多 6 個字，改完要等 7 天才能再改'
-    : fmtCooldown(r.nextAt);
+  if (r.mustShorten) {
+    msg.textContent = `名字改成最多 6 個字了，你現在的名字「${me.name}」超過了，請重新取一個。這次改名免費`;
+  } else if (freeOk) {
+    msg.textContent = '第一次改名免費，之後要到商店買改名卡（最多 6 個字）';
+  } else if (cards > 0) {
+    msg.textContent = `第一次改名免費，之後要到商店買改名卡（目前剩 ${cards} 張，改完扣 1 張）`;
+  } else {
+    msg.textContent = '第一次改名免費，之後要到商店買改名卡（目前沒有改名卡）';
+  }
 }
 // 帳號視窗：平常只看名字，按「改名」才換成輸入框
 function setRenaming(on) {
@@ -450,7 +470,7 @@ function maybeRelief() {
   showStage({
     kind: 'relief', from, title: '有東西從天上掉下來了…', openLabel: '打開補給箱',
     landTitle: '金幣用完了嗎？', landSub: `送你救濟金，幫你補到 ${fmt(me.relief.to)} 金幣`,
-    doneSub: '每天可以領一次，別灰心，再來一局！',
+    doneSub: '每個帳號只能領一次，別灰心，再來一局！',
     claim: async () => {
       const { status, data } = await api('relief', true);
       if (status !== 200) { if (data.name) me = { ...me, ...data }; throw new Error(String(status)); }
@@ -505,11 +525,25 @@ function wire() {
   $('gift-x').onclick = () => $('gift-dlg').close();
   $('acct-x').onclick = () => $('acct-dlg').close();
   $('p-gift').onclick = () => { ac(); if (me?.logged) { drawDays(); $('gift-dlg').showModal(); } };
-  $('p-shop')?.addEventListener('click', () => { ac(); sfx.tap(); openShopClosedModal(); });
-  $('p-shop-guest')?.addEventListener('click', () => { ac(); sfx.tap(); openShopClosedModal(); });
+  $('p-shop')?.addEventListener('click', () => { ac(); sfx.tap(); void openShopModal({ account: me }); });
+  $('p-shop-guest')?.addEventListener('click', () => { ac(); sfx.tap(); void openShopModal({ account: me }); });
+  $('acct-open-shop')?.addEventListener('click', () => { ac(); sfx.tap(); void openShopModal({ account: me }); });
+  $('acct-open-bag')?.addEventListener('click', () => { ac(); sfx.tap(); void openShopModal({ mode: 'collection', account: me }); });
+  $('rename-go-shop')?.addEventListener('click', () => { ac(); sfx.tap(); void openShopModal({ tab: 'rename', account: me }); });
+  document.addEventListener('nf-shop-account', (ev) => {
+    if (ev.detail) {
+      me = { ...me, ...ev.detail };
+      render();
+    }
+  });
   $('p-avatar').onclick = () => { setRenaming(false); renderLevelCard(); $('acct-dlg').showModal(); };
   wireAvatarCropper();
-  $('rename-open').onclick = () => setRenaming(true);
+  $('rename-open').onclick = () => {
+    setRenaming(true);
+    if ($('rename-go-shop') && !$('rename-go-shop').hidden) {
+      $('rename-go-shop').focus({ preventScroll: true });
+    }
+  };
   $('acct-dlg').addEventListener('close', () => setRenaming(false));
   $('rename-inp').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('rename-btn').click(); });
   $('rename-btn').onclick = async () => {
@@ -517,6 +551,8 @@ function wire() {
     if (!me?.logged || !inp || btn.disabled) return;
     const nextName = inp.value.trim();
     if (!nextName) { msg.classList.add('err'); msg.textContent = '請輸入新名稱'; return; }
+    if ([...nextName].length > 12) { msg.classList.add('err'); msg.textContent = '名稱最多 12 個字'; return; }
+    if (/[\u0000-\u001f\u007f<>&"'`]/.test(nextName)) { msg.classList.add('err'); msg.textContent = '名稱不能包含特殊符號'; return; }
     if (nextName === me.name) { msg.classList.add('err'); msg.textContent = '新名稱跟現在一樣喔'; return; }
     btn.disabled = true;
     btn.textContent = '儲存中…';
@@ -533,11 +569,16 @@ function wire() {
     if (data.name) me = { ...me, ...data };
     render();
     msg.classList.add('err');
-    msg.textContent = status === 409 && me.rename?.nextAt
-      ? fmtCooldown(me.rename.nextAt)
-      : data.error === 'empty' ? '請輸入有效名稱（最多 6 個字）'
+    if (status === 402 || data.error === 'need-rename-card') {
+      msg.textContent = '第一次改名免費，之後要到商店買改名卡';
+      void openShopModal({ tab: 'rename', account: me });
+      return;
+    }
+    msg.textContent = data.error === 'empty' ? '請輸入新名稱'
+      : data.error === 'too-long' ? '名稱最多 6 個字'
+      : data.error === 'invalid' ? '名稱不能包含特殊符號'
       : data.error === 'same' ? '新名稱跟現在一樣喔'
-      : '改名失敗，請稍後再試';
+      : '改名失敗，沒有扣改名卡，請稍後再試';
   };
   $('claim').onclick = claimGift;
   $('stage-btn').onclick = () => stageAction?.();

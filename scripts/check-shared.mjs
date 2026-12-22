@@ -1,0 +1,132 @@
+// 檢查（或同步）官網與四款遊戲的共用檔案是否 100% 一模一樣（SHA-256 逐位元組比對）
+// 用法：
+//   檢查（五份有任何不同就報錯退出 code 1）：node scripts/check-shared.mjs
+//   從正本同步至四款遊戲：node scripts/check-shared.mjs --sync
+import fs from 'node:fs';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const TOOLBOX = path.resolve(__dirname, '..');
+const WORK_ROOT = path.resolve(TOOLBOX, '..');
+const GAMES = ['liar-dice', 'chinese-chess', 'texas-holdem', 'werewolf'];
+const syncMode = process.argv.includes('--sync');
+
+const sha256 = (file) => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+
+const PUBLIC_SHARED_FILES = [
+  'levels.js',
+  'shop-items.js',
+  'shop-audio.js',
+  'shop-fx.js',
+  'nf-ui.js',
+  'level-frame.css',
+  'shop-button.css',
+  'shop.css',
+  'awning.svg',
+  'crown.svg',
+  'laurel.svg',
+  ...fs.readdirSync(path.join(TOOLBOX, 'public', 'shop-img')).sort().map((f) => `shop-img/${f}`),
+  ...fs.readdirSync(path.join(TOOLBOX, 'public', 'shop-sfx')).sort().map((f) => `shop-sfx/${f}`),
+];
+
+const GAME4_SHARED_FILES = [
+  'src/lobby.js',
+  'src/tables.js',
+  'public/hall.js',
+  // hall.css 各款有自己的版面微調（12/18 以後），不列入逐位元組比對
+];
+
+const errors = [];
+let checkedPairs = 0;
+
+function syncOrCheck(srcFile, dstFile, label) {
+  if (!fs.existsSync(srcFile)) {
+    errors.push(`缺少正本：${srcFile}`);
+    return;
+  }
+  if (syncMode) {
+    fs.mkdirSync(path.dirname(dstFile), { recursive: true });
+    fs.copyFileSync(srcFile, dstFile);
+  }
+  if (!fs.existsSync(dstFile)) {
+    errors.push(`缺少複本：${label} (${dstFile})`);
+    return;
+  }
+  checkedPairs += 1;
+  const h1 = sha256(srcFile);
+  const h2 = sha256(dstFile);
+  if (h1 !== h2) {
+    errors.push(`內容不一致：${label}\n  正本 ${h1} (${srcFile})\n  複本 ${h2} (${dstFile})`);
+  }
+}
+
+const presentGames = GAMES.filter((g) => fs.existsSync(path.join(WORK_ROOT, g, 'package.json')));
+if (presentGames.length === 0) {
+  console.log('提醒：單獨檢查官網目錄，未找到相鄰四款遊戲目錄。');
+  process.exit(0);
+}
+if (presentGames.length !== GAMES.length) {
+  errors.push(`預期找到 4 款遊戲目錄，實際只找到：${presentGames.join(', ')}`);
+}
+
+for (const g of presentGames) {
+  const gameRoot = path.join(WORK_ROOT, g);
+  // 1. 帳號與商店伺服器正本 lib/game-server.js === src/account.js
+  syncOrCheck(
+    path.join(TOOLBOX, 'lib', 'game-server.js'),
+    path.join(gameRoot, 'src', 'account.js'),
+    `${g}/src/account.js`,
+  );
+  // 2. 共用前端程式、樣式、音效、圖片
+  for (const rel of PUBLIC_SHARED_FILES) {
+    syncOrCheck(
+      path.join(TOOLBOX, 'public', rel),
+      path.join(gameRoot, 'public', rel),
+      `${g}/public/${rel}`,
+    );
+  }
+  // 3. 確認舊的 shop-closed.css 已拿掉
+  const legacyClosed = path.join(gameRoot, 'public', 'shop-closed.css');
+  if (syncMode && fs.existsSync(legacyClosed)) fs.unlinkSync(legacyClosed);
+  if (fs.existsSync(legacyClosed)) {
+    errors.push(`${g}/public/shop-closed.css 舊整修中樣式尚未移除`);
+  }
+}
+
+// liar-dice 的 schema/game.sql 與官網同步
+if (presentGames.includes('liar-dice')) {
+  syncOrCheck(
+    path.join(TOOLBOX, 'schema', 'game.sql'),
+    path.join(WORK_ROOT, 'liar-dice', 'schema', 'game.sql'),
+    'liar-dice/schema/game.sql',
+  );
+}
+
+if (fs.existsSync(path.join(TOOLBOX, 'public', 'shop-closed.css'))) {
+  errors.push('newformula-toolbox/public/shop-closed.css 舊整修中樣式尚未移除');
+}
+
+// 四款遊戲彼此共用的 hall / lobby / tables（以 liar-dice 為基準）
+if (presentGames.includes('liar-dice')) {
+  const baseGame = path.join(WORK_ROOT, 'liar-dice');
+  for (const g of presentGames.filter((x) => x !== 'liar-dice')) {
+    const gameRoot = path.join(WORK_ROOT, g);
+    for (const rel of GAME4_SHARED_FILES) {
+      syncOrCheck(
+        path.join(baseGame, rel),
+        path.join(gameRoot, rel),
+        `${g}/${rel} (對照 liar-dice/${rel})`,
+      );
+    }
+  }
+}
+
+if (errors.length > 0) {
+  console.error('FAIL 共用檔案一致性檢查失敗：');
+  for (const e of errors) console.error(' - ' + e);
+  process.exit(1);
+}
+
+console.log(`PASS 五個專案共用檔案 100% 一致（共核對 ${checkedPairs} 組複本）`);

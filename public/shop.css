@@ -1,0 +1,1760 @@
+/* 遊戲區共用商店、我的收藏、名牌底色、稱號小招牌、登場動畫與互動道具特效樣式（官網與四款遊戲共用正本）
+   全程不使用行內 style="…"，完全相容官網嚴格 CSP 安全設定。 */
+
+/* ==================== 1. 六款名牌底色（只換底色與字色，不改變名牌大小） ==================== */
+:where(.nf-np) {
+  position: relative;
+}
+.nf-np {
+  overflow: hidden !important;
+  isolation: isolate;
+}
+.nf-np-pill.nf-np {
+  display: inline-block;
+  vertical-align: middle;
+  text-align: center;
+  padding: 1px 8px;
+  border-radius: 6px;
+  border: 1.5px solid rgba(0, 0, 0, .45);
+  line-height: 1.25;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 1) 純金名牌（靜態）：恢復最一開始版本——溫潤金色金屬質感與固定斜切亮面 */
+.nf-np--np_gold {
+  background: linear-gradient(106deg, #875706 0%, #eac058 22%, #fff8d4 33%, #fff3bd 38%, #c58511 54%, #ffe58c 77%, #965e05 100%) !important;
+  color: #2b1500 !important;
+  border-color: #6b4204 !important;
+  text-shadow: 0 1px 0 rgba(255, 250, 224, .85), 0 0 4px rgba(255, 244, 196, .55) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .65), 0 2px 5px rgba(0, 0, 0, .4) !important;
+}
+
+/* 2) 霓虹名牌（靜態）：高畫質賽博霓虹燈管招牌——深午夜底襯出電光青＋螢光粉雙色發光燈管與外暈 */
+.nf-np--np_neon {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 140 28' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='ng' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0%25' stop-color='%2300f5ff'/%3E%3Cstop offset='48%25' stop-color='%23c43dff'/%3E%3Cstop offset='100%25' stop-color='%23ff1ec8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0 21 H140 M0 25 H140 M18 17 L8 28 M42 17 L36 28 M70 17 L70 28 M98 17 L104 28 M122 17 L132 28' stroke='rgba(0,245,255,0.16)' stroke-width='0.75' fill='none'/%3E%3Crect x='2' y='2' width='136' height='24' rx='4.5' fill='none' stroke='url(%23ng)' stroke-width='2.2' opacity='.95'/%3E%3Crect x='2' y='2' width='136' height='24' rx='4.5' fill='none' stroke='%23ffffff' stroke-width='0.7' opacity='.78'/%3E%3C/svg%3E") center / 100% 100% no-repeat,
+    radial-gradient(ellipse at 14% 50%, rgba(0, 245, 255, .36) 0%, transparent 48%),
+    radial-gradient(ellipse at 86% 50%, rgba(255, 30, 200, .42) 0%, transparent 50%),
+    linear-gradient(90deg, #071129 0%, #190734 50%, #2b0629 100%) !important;
+  color: #ffffff !important;
+  border-color: #ff4ae2 !important;
+  text-shadow: 0 0 3px #ffffff, 0 0 7px #ff2bd6, 0 0 13px #00e5ff, 0 1px 2px #090118 !important;
+  box-shadow:
+    0 0 6px rgba(255, 43, 214, .92),
+    0 0 14px rgba(0, 240, 255, .62),
+    inset 0 0 9px rgba(255, 43, 214, .58),
+    inset 0 0 4px rgba(0, 245, 255, .85) !important;
+}
+
+/* 3) 櫻花名牌（靜態）：高畫質日本春櫻——溫潤粉櫻漸層＋清晰五瓣缺口櫻花朵、金色花蕊與飄落櫻瓣 */
+.nf-np--np_sakura {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 32' preserveAspectRatio='xMidYMid slice'%3E%3Cg transform='translate(14 14) scale(.86)'%3E%3Cg fill='%23ff8ab7' stroke='%23d84a82' stroke-width='.65'%3E%3Cpath d='M0 -1 C-3 -5 -4 -10 -1 -12 L0 -10 L1 -12 C4 -10 3 -5 0 -1 Z'/%3E%3Cpath d='M0 -1 C-3 -5 -4 -10 -1 -12 L0 -10 L1 -12 C4 -10 3 -5 0 -1 Z' transform='rotate(72)'/%3E%3Cpath d='M0 -1 C-3 -5 -4 -10 -1 -12 L0 -10 L1 -12 C4 -10 3 -5 0 -1 Z' transform='rotate(144)'/%3E%3Cpath d='M0 -1 C-3 -5 -4 -10 -1 -12 L0 -10 L1 -12 C4 -10 3 -5 0 -1 Z' transform='rotate(216)'/%3E%3Cpath d='M0 -1 C-3 -5 -4 -10 -1 -12 L0 -10 L1 -12 C4 -10 3 -5 0 -1 Z' transform='rotate(288)'/%3E%3C/g%3E%3Ccircle r='2.1' fill='%23fff2a6' stroke='%23d6457a' stroke-width='.6'/%3E%3C/g%3E%3Cg transform='translate(145 18) rotate(24) scale(.92)'%3E%3Cg fill='%23ff7eb0' stroke='%23cc3d75' stroke-width='.65'%3E%3Cpath d='M0 -1 C-3 -5 -4 -10 -1 -12 L0 -10 L1 -12 C4 -10 3 -5 0 -1 Z'/%3E%3Cpath d='M0 -1 C-3 -5 -4 -10 -1 -12 L0 -10 L1 -12 C4 -10 3 -5 0 -1 Z' transform='rotate(72)'/%3E%3Cpath d='M0 -1 C-3 -5 -4 -10 -1 -12 L0 -10 L1 -12 C4 -10 3 -5 0 -1 Z' transform='rotate(144)'/%3E%3Cpath d='M0 -1 C-3 -5 -4 -10 -1 -12 L0 -10 L1 -12 C4 -10 3 -5 0 -1 Z' transform='rotate(216)'/%3E%3Cpath d='M0 -1 C-3 -5 -4 -10 -1 -12 L0 -10 L1 -12 C4 -10 3 -5 0 -1 Z' transform='rotate(288)'/%3E%3C/g%3E%3Ccircle r='2.1' fill='%23fff2a6' stroke='%23d6457a' stroke-width='.6'/%3E%3C/g%3E%3Cg transform='translate(33 25) rotate(16) scale(.5)'%3E%3Cg fill='%23ffa7c9' stroke='%23dc5b8f' stroke-width='.8'%3E%3Cpath d='M0 -1 C-3 -5 -4 -10 -1 -12 L0 -10 L1 -12 C4 -10 3 -5 0 -1 Z'/%3E%3Cpath d='M0 -1 C-3 -5 -4 -10 -1 -12 L0 -10 L1 -12 C4 -10 3 -5 0 -1 Z' transform='rotate(72)'/%3E%3Cpath d='M0 -1 C-3 -5 -4 -10 -1 -12 L0 -10 L1 -12 C4 -10 3 -5 0 -1 Z' transform='rotate(144)'/%3E%3Cpath d='M0 -1 C-3 -5 -4 -10 -1 -12 L0 -10 L1 -12 C4 -10 3 -5 0 -1 Z' transform='rotate(216)'/%3E%3Cpath d='M0 -1 C-3 -5 -4 -10 -1 -12 L0 -10 L1 -12 C4 -10 3 -5 0 -1 Z' transform='rotate(288)'/%3E%3C/g%3E%3Ccircle r='2' fill='%23fff2a6'/%3E%3C/g%3E%3Cg transform='translate(124 7) rotate(-32) scale(.52)'%3E%3Cg fill='%23ffa7c9' stroke='%23dc5b8f' stroke-width='.8'%3E%3Cpath d='M0 -1 C-3 -5 -4 -10 -1 -12 L0 -10 L1 -12 C4 -10 3 -5 0 -1 Z'/%3E%3Cpath d='M0 -1 C-3 -5 -4 -10 -1 -12 L0 -10 L1 -12 C4 -10 3 -5 0 -1 Z' transform='rotate(72)'/%3E%3Cpath d='M0 -1 C-3 -5 -4 -10 -1 -12 L0 -10 L1 -12 C4 -10 3 -5 0 -1 Z' transform='rotate(144)'/%3E%3Cpath d='M0 -1 C-3 -5 -4 -10 -1 -12 L0 -10 L1 -12 C4 -10 3 -5 0 -1 Z' transform='rotate(216)'/%3E%3Cpath d='M0 -1 C-3 -5 -4 -10 -1 -12 L0 -10 L1 -12 C4 -10 3 -5 0 -1 Z' transform='rotate(288)'/%3E%3C/g%3E%3Ccircle r='2' fill='%23fff2a6'/%3E%3C/g%3E%3Cpath d='M56 7 C53 4 54 1 57 3 L58 2 L59 4 C61 6 58 8 56 7 Z' fill='%23ff88b5' opacity='.88'/%3E%3Cpath d='M104 25 C101 22 103 19 106 21 L107 20 L108 23 C109 25 106 27 104 25 Z' fill='%23ff79ad' opacity='.88'/%3E%3Cpath d='M82 5 C80 3 81 1 83 2 L84 1 L85 3 C86 5 84 6 82 5 Z' fill='%23ff9cc2' opacity='.82'/%3E%3C/svg%3E") center / 100% 100% no-repeat,
+    linear-gradient(180deg, #fff7fa 0%, #ffe0ec 52%, #ffc5dc 100%) !important;
+  color: #5e0d30 !important;
+  border-color: #e475a4 !important;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .96), 0 0 4px rgba(255, 240, 248, .92) !important;
+  box-shadow: inset 0 1px 0 #ffffff, inset 0 -1px 4px rgba(228, 117, 164, .35), 0 2px 6px rgba(130, 24, 72, .32) !important;
+}
+
+/* 4) 星空名牌（靜態）：高畫質璀璨銀河星空——深邃宇宙星雲帶、多層十字星芒、繁星群與劃過天際的流星 */
+.nf-np--np_starry {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 32' preserveAspectRatio='xMidYMid slice'%3E%3Cdefs%3E%3ClinearGradient id='mt' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='0'/%3E%3Cstop offset='72%25' stop-color='%239be8ff' stop-opacity='.65'/%3E%3Cstop offset='100%25' stop-color='%23ffffff' stop-opacity='1'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cline x1='96' y1='4' x2='122' y2='13' stroke='url(%23mt)' stroke-width='1.2' stroke-linecap='round'/%3E%3Ccircle cx='122' cy='13' r='1.5' fill='%23ffffff'/%3E%3Cpath d='M16 4 L17.3 9.2 L22.5 10.5 L17.3 11.8 L16 17 L14.7 11.8 L9.5 10.5 L14.7 9.2 Z' fill='%23ffffff'/%3E%3Cpath d='M142 13 L143.1 17.4 L147.5 18.5 L143.1 19.6 L142 24 L140.9 19.6 L136.5 18.5 L140.9 17.4 Z' fill='%23ffe9a6'/%3E%3Cpath d='M48 19 L48.8 22.2 L52 23 L48.8 23.8 L48 27 L47.2 23.8 L44 23 L47.2 22.2 Z' fill='%2399e6ff'/%3E%3Cpath d='M110 20 L110.7 22.6 L113.3 23.3 L110.7 24 L110 26.6 L109.3 24 L106.7 23.3 L109.3 22.6 Z' fill='%23ffffff' opacity='.9'/%3E%3Cpath d='M78 3 L78.6 5.4 L81 6 L78.6 6.6 L78 9 L77.4 6.6 L75 6 L77.4 5.4 Z' fill='%23ffd8f6' opacity='.85'/%3E%3Cg fill='%23ffffff'%3E%3Ccircle cx='6' cy='23' r='.9' opacity='.85'/%3E%3Ccircle cx='28' cy='7' r='.8' opacity='.9'/%3E%3Ccircle cx='34' cy='26' r='1.1' fill='%23b5e2ff'/%3E%3Ccircle cx='42' cy='11' r='.7' opacity='.75'/%3E%3Ccircle cx='58' cy='8' r='1' fill='%23ffe6a8'/%3E%3Ccircle cx='66' cy='26' r='.8' opacity='.8'/%3E%3Ccircle cx='72' cy='15' r='.6' opacity='.7'/%3E%3Ccircle cx='88' cy='24' r='.9' fill='%23a6dcff'/%3E%3Ccircle cx='94' cy='9' r='.7' opacity='.8'/%3E%3Ccircle cx='103' cy='15' r='.6' opacity='.75'/%3E%3Ccircle cx='128' cy='7' r='1' fill='%23fff1c2'/%3E%3Ccircle cx='132' cy='26' r='.8' opacity='.85'/%3E%3Ccircle cx='152' cy='8' r='.9' fill='%23a8e6ff'/%3E%3Ccircle cx='154' cy='26' r='.7' opacity='.8'/%3E%3Ccircle cx='24' cy='19' r='.6' opacity='.7'/%3E%3Ccircle cx='62' cy='19' r='.65' opacity='.75'/%3E%3Ccircle cx='116' cy='27' r='.75' opacity='.85'/%3E%3C/g%3E%3C/svg%3E") center / 100% 100% no-repeat,
+    radial-gradient(ellipse at 26% 78%, rgba(162, 74, 255, .44) 0%, transparent 56%),
+    radial-gradient(ellipse at 74% 24%, rgba(44, 174, 255, .42) 0%, transparent 54%),
+    radial-gradient(ellipse at 52% 52%, rgba(92, 68, 224, .34) 0%, transparent 64%),
+    linear-gradient(112deg, #030618 0%, #0d1c54 42%, #24135c 74%, #091336 100%) !important;
+  color: #f6fbff !important;
+  border-color: #8cc2ff !important;
+  text-shadow: 0 1px 3px #010312, 0 0 6px rgba(122, 198, 255, .75) !important;
+  box-shadow:
+    inset 0 0 10px rgba(132, 196, 255, .36),
+    0 0 8px rgba(72, 136, 255, .42),
+    0 2px 5px rgba(0, 0, 0, .55) !important;
+}
+
+/* 5) 火焰名牌（動態）：20 格無縫流場真實燃燒火焰影格表（每道火舌各自往上扭轉升騰與飄火星，完全不左右滑、不點頭，純 GPU transform） */
+.nf-np--np_flame {
+  background: #060101 !important;
+  color: #ffffff !important;
+  border-color: #ff8c1a !important;
+  text-shadow: 0 1px 2px #000000, 0 0 3px #000000, 0 0 6px rgba(0, 0, 0, .98) !important;
+  box-shadow:
+    0 0 12px rgba(255, 86, 12, .75),
+    inset 0 -2px 7px rgba(255, 196, 48, .52),
+    inset 0 1px 0 rgba(255, 140, 42, .4) !important;
+}
+.nf-np--np_flame::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 2000%;
+  pointer-events: none;
+  z-index: -1;
+  background: url('/shop-img/np-flame-sheet.webp') 0 0 / 100% 100% no-repeat;
+  will-change: transform;
+  animation: nf-flame-burn 1.45s steps(20, end) infinite;
+}
+.nf-np--np_flame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background: linear-gradient(180deg, rgba(0, 0, 0, .18) 0%, transparent 55%, rgba(255, 166, 26, .22) 100%);
+  will-change: opacity;
+  animation: nf-flame-glow 2.1s ease-in-out infinite;
+}
+@keyframes nf-flame-burn {
+  0%   { transform: translate3d(0, 0%, 0); }
+  100% { transform: translate3d(0, -100%, 0); }
+}
+@keyframes nf-flame-glow {
+  0%, 100% { opacity: .65; }
+  50%      { opacity: 1; }
+}
+
+/* 6) 賭桌名牌（動態）：奢華拉斯維加斯祖母綠牌桌絨布＋鎏金飾框；紅黑條紋籌碼滾動進場＋皇家撲克牌發牌翻開滑過 */
+.nf-np--np_casino {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='20' viewBox='0 0 28 20'%3E%3Cpath d='M14 2 L26 10 L14 18 L2 10 Z' fill='none' stroke='rgba(246,204,92,0.12)' stroke-width='0.9'/%3E%3C/svg%3E") center / 28px 20px repeat,
+    radial-gradient(ellipse at 50% 45%, #167a44 0%, #0d5630 56%, #06301a 100%) !important;
+  color: #fff6d1 !important;
+  border-color: #f2be3e !important;
+  text-shadow: 0 1px 2px #021208, 0 0 5px rgba(0, 0, 0, .96) !important;
+  box-shadow:
+    inset 0 0 0 1.5px rgba(246, 206, 98, .62),
+    inset 0 1px 6px rgba(255, 228, 128, .22),
+    0 2px 7px rgba(0, 0, 0, .58) !important;
+}
+.nf-np--np_casino::before {
+  /* 層一：真實紅金賭場條紋籌碼從左側滾動進場閃耀 */
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  margin-top: -9px;
+  pointer-events: none;
+  z-index: -1;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='11' fill='%23c81922' stroke='%23ffe07a' stroke-width='1.5'/%3E%3Ccircle cx='12' cy='12' r='8.4' fill='none' stroke='%23ffffff' stroke-width='2.4' stroke-dasharray='3.3 3.3'/%3E%3Ccircle cx='12' cy='12' r='5.6' fill='%238c0e16' stroke='%23ffd24a' stroke-width='1.1'/%3E%3Cpath d='M12 8.2 L14.6 12 L12 15.8 L9.4 12 Z' fill='%23ffe680'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .7));
+  will-change: transform, opacity;
+  animation: nf-casino-chip 3.1s cubic-bezier(.22, .8, .3, 1) infinite;
+}
+.nf-np--np_casino::after {
+  /* 層二：雙張皇家 A♠ A♥ 撲克牌從右側俐落發牌滑進翻開展示再收牌 */
+  content: '';
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  width: 30px;
+  height: 22px;
+  margin-top: -11px;
+  pointer-events: none;
+  z-index: -1;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 24'%3E%3Cg transform='rotate(-9 12 12)'%3E%3Crect x='2' y='2' width='15' height='20' rx='2.2' fill='%23fffdf7' stroke='%23d49b1a' stroke-width='1.2'/%3E%3Cpath d='M9.5 6.8 C7.7 9.4 6.2 10.8 6.2 12.4 a1.9 1.9 0 0 0 2.8 1.6 L8.4 16.6 h2.2 L10 14 a1.9 1.9 0 0 0 2.8-1.6 C12.8 10.8 11.3 9.4 9.5 6.8 Z' fill='%23181a22'/%3E%3C/g%3E%3Cg transform='rotate(10 23 12)'%3E%3Crect x='15' y='2' width='15' height='20' rx='2.2' fill='%23fffdf7' stroke='%23d49b1a' stroke-width='1.2'/%3E%3Cpath d='M22.5 16.4 C22.5 16.4 18.2 13.4 18.2 10.6 C18.2 9.1 19.3 8 20.6 8 C21.5 8 22.2 8.5 22.5 9.2 C22.8 8.5 23.5 8 24.4 8 C25.7 8 26.8 9.1 26.8 10.6 C26.8 13.4 22.5 16.4 22.5 16.4 Z' fill='%23d41626'/%3E%3C/g%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .72));
+  will-change: transform, opacity;
+  animation: nf-casino-deal 3.1s cubic-bezier(.2, .84, .28, 1) infinite;
+}
+@keyframes nf-casino-chip {
+  0%   { transform: translate3d(-24px, 0, 0) rotate(-180deg) scale(.8); opacity: 0; }
+  22%  { transform: translate3d(2px, 0, 0) rotate(0deg) scale(1); opacity: .95; }
+  58%  { transform: translate3d(14px, 0, 0) rotate(130deg) scale(1); opacity: .92; }
+  82%  { transform: translate3d(28px, 0, 0) rotate(260deg) scale(.92); opacity: .72; }
+  100% { transform: translate3d(44px, 0, 0) rotate(360deg) scale(.75); opacity: 0; }
+}
+@keyframes nf-casino-deal {
+  0%   { transform: translate3d(26px, 0, 0) scaleX(.22) rotate(14deg); opacity: 0; }
+  18%  { transform: translate3d(2px, 0, 0) scaleX(.35) rotate(5deg); opacity: .88; }
+  34%  { transform: translate3d(-2px, 0, 0) scaleX(1.04) rotate(0deg); opacity: .96; }
+  74%  { transform: translate3d(-8px, 0, 0) scaleX(1) rotate(-3deg); opacity: .92; }
+  100% { transform: translate3d(-28px, 0, 0) scaleX(.82) rotate(-12deg); opacity: 0; }
+}
+
+/* 不在畫面上、分頁切背景、彈窗未開啟、或系統開啟減少動態時自動暫停 CSS 動態名牌 */
+body.nf-tab-hidden .nf-np--dynamic::before,
+body.nf-tab-hidden .nf-np--dynamic::after,
+.nf-np--offscreen::before,
+.nf-np--offscreen::after,
+dialog:not([open]) .nf-np--dynamic::before,
+dialog:not([open]) .nf-np--dynamic::after,
+[hidden] .nf-np--dynamic::before,
+[hidden] .nf-np--dynamic::after {
+  animation-play-state: paused !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nf-np--dynamic::before,
+  .nf-np--dynamic::after {
+    animation: none !important;
+  }
+}
+
+/* ==================== 2. 稱號紅底金框小招牌（7 個字在 375 手機上不切掉、不換行） ==================== */
+.nf-title-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 9px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #8b1709 0%, #480803 100%);
+  border: 1.5px solid #e9b02e;
+  color: #ffeba8;
+  font-family: 'Noto Serif TC', 'Noto Sans TC', serif;
+  font-weight: 900;
+  font-size: 12px;
+  line-height: 1.25;
+  letter-spacing: 0;
+  white-space: nowrap;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, .42);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .9);
+  max-width: none;
+}
+/* 座位上的稱號：T3 金邊緞帶（主意大師 2026-12-21 選）上下金線、中間半透明深色，兩側漸淡 */
+.nf-title-badge--seat {
+  padding: 0 9px;
+  border: 0;
+  border-top: 1px solid rgba(233, 176, 46, .9);
+  border-bottom: 1px solid rgba(233, 176, 46, .9);
+  border-radius: 0;
+  background: linear-gradient(90deg, transparent, rgba(20, 8, 4, .7) 14%, rgba(20, 8, 4, .7) 86%, transparent);
+  box-shadow: none;
+  color: #ffe08a;
+  font-size: 10px;
+  line-height: 1.3;
+}
+/* 人多（狼人殺 10 人以上）：兩側留白縮窄，不壓到旁邊的人 */
+.nf-crowd .nf-title-badge--seat {
+  padding: 0 5px;
+  background: linear-gradient(90deg, transparent, rgba(20, 8, 4, .72) 7%, rgba(20, 8, 4, .72) 93%, transparent);
+}
+/* 放不下時縮字，不加「…」 */
+.nf-fit { text-overflow: clip !important; }
+.nf-title-badge--lg {
+  padding: 4px 13px;
+  border-radius: 7px;
+  border-width: 2px;
+  font-size: 14px;
+}
+.nf-seat-lv-sub {
+  display: inline-block;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: rgba(255, 238, 196, .82);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .85);
+  white-space: nowrap;
+}
+
+/* ==================== 3. 商店與我的收藏主視窗（參考 8_商城店內.png，招牌一律寫「商店」） ==================== */
+.nf-shop-dlg, .nf-shop-dlg *, .nf-shop-dlg *::before, .nf-shop-dlg *::after {
+  box-sizing: border-box;
+}
+.nf-shop-dlg {
+  position: fixed;
+  inset: 0;
+  width: min(420px, calc(100vw - 12px));
+  height: min(820px, calc(100svh - 12px));
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  border: 3px solid #25221e;
+  border-radius: 18px;
+  background: #2a140a;
+  color: #fff8ec;
+  overflow: hidden;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, .75);
+  font-family: 'Noto Sans TC', 'Microsoft JhengHei UI', sans-serif;
+}
+.nf-shop-dlg[open] {
+  display: flex;
+  flex-direction: column;
+}
+.nf-shop-dlg::backdrop {
+  background: rgba(14, 10, 7, .74);
+}
+@media (max-width: 440px) {
+  .nf-shop-dlg {
+    width: 100vw;
+    height: 100svh;
+    border-width: 0;
+    border-radius: 0;
+  }
+}
+
+/* 頂部招牌列 */
+.nf-shop-top {
+  position: relative;
+  flex: none;
+  height: 70px;
+  background: linear-gradient(180deg, #5d2410 0%, #3c1508 100%);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  z-index: 6;
+}
+.nf-shop-x {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: #fffdf6;
+  border: 2px solid #25221e;
+  color: #25221e;
+  display: grid;
+  place-items: center;
+  font-size: 21px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 2px 0 #25221e;
+}
+.nf-shop-x:active {
+  transform: translateY(1px);
+}
+.nf-shop-sign {
+  position: absolute;
+  left: 50%;
+  top: 9px;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 6px 26px 8px;
+  border-radius: 12px;
+  background: #180a12;
+  border: 3px solid #e9b02e;
+  box-shadow: 0 0 0 2px #25100a, 0 4px 12px rgba(0, 0, 0, .68), inset 0 0 14px rgba(255, 138, 0, .35);
+  font: 900 25px/1.1 'Noto Serif TC', 'Noto Sans TC', serif;
+  color: #fff1bd;
+  text-shadow: 0 0 6px #ffb300, 0 0 16px #ff7a00;
+  letter-spacing: .16em;
+  text-indent: .16em;
+  white-space: nowrap;
+}
+.nf-shop-sign::before,
+.nf-shop-sign::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  height: 5px;
+  background: radial-gradient(circle, #fff8cc 0 2.2px, transparent 2.8px) repeat-x;
+  background-size: 14px 5px;
+  filter: drop-shadow(0 0 3px #ffc94a);
+  pointer-events: none;
+}
+.nf-shop-sign::before { top: -4px; }
+.nf-shop-sign::after { bottom: -4px; }
+
+.nf-shop-lcd {
+  height: 38px;
+  padding: 0 10px 0 6px;
+  border: 2.5px solid #25221e;
+  border-radius: 8px;
+  background: #b9cb8b;
+  color: #26331b;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: 800 16px/1 Consolas, 'IBM Plex Mono', monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.nf-shop-lcd img {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+}
+
+/* 紅白遮雨棚 */
+.nf-shop-awn {
+  position: relative;
+  flex: none;
+  height: 28px;
+  margin: -2px -6px 0;
+  background: url(awning.svg) center / 100% 100% no-repeat;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .5));
+  z-index: 5;
+}
+
+/* 試戴展示舞台 */
+.nf-shop-stage {
+  position: relative;
+  flex: none;
+  height: 214px;
+  margin-top: -8px;
+  overflow: hidden;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 46px, rgba(0, 0, 0, .18) 46px 48px, rgba(255, 255, 255, .03) 48px 49px),
+    radial-gradient(ellipse 85% 78% at 50% 45%, #c9702c 0%, #6b2f13 58%, #2a1208 100%);
+}
+.nf-shop-cone {
+  position: absolute;
+  left: 50%;
+  top: -22px;
+  width: 280px;
+  height: 230px;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, rgba(255, 242, 192, .58) 0%, rgba(255, 242, 192, .03) 100%);
+  clip-path: polygon(41% 0, 59% 0, 100% 100%, 0 100%);
+  pointer-events: none;
+}
+.nf-shop-podium {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  width: 216px;
+  height: 40px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 30%, #fff0b8 0%, #d9972a 45%, #7a4508 78%);
+  box-shadow: 0 9px 0 #5b2c08, 0 11px 0 #e9b02e, 0 18px 20px rgba(0, 0, 0, .65);
+  pointer-events: none;
+}
+.nf-shop-stage-fx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 3;
+}
+.nf-shop-me {
+  position: absolute;
+  left: 50%;
+  top: 22px;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  z-index: 2;
+}
+.nf-s96 { --s: 96px; }
+.nf-shop-me-np {
+  margin-top: 11px;
+  min-width: 112px;
+  max-width: 240px;
+  height: 31px;
+  line-height: 27px;
+  padding: 0 12px;
+  border-radius: 8px;
+  display: inline-block;
+  text-align: center;
+  font-weight: 900;
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: #1a120d;
+  color: #fff8ec;
+  border: 2px solid rgba(0, 0, 0, .55);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .58);
+}
+.nf-shop-me-tt {
+  margin-top: 5px;
+  min-height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.nf-shop-lv-default {
+  font-weight: 900;
+  font-size: 12.5px;
+  color: #ffe28a;
+  text-shadow: 0 1px 2px #000;
+}
+.nf-shop-cap {
+  position: absolute;
+  left: 10px;
+  top: 14px;
+  z-index: 4;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffe9c0;
+  background: rgba(0, 0, 0, .52);
+  border: 1px solid rgba(255, 226, 138, .32);
+  border-radius: 99px;
+  padding: 3px 10px;
+}
+.nf-shop-bag-btn {
+  position: absolute;
+  right: 10px;
+  top: 12px;
+  z-index: 4;
+  min-height: 34px;
+  padding: 0 13px;
+  border-radius: 99px;
+  border: 2px solid #e9b02e;
+  background: linear-gradient(180deg, #691b0c 0%, #3a0c04 100%);
+  color: #ffefc2;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, .55);
+  white-space: nowrap;
+}
+.nf-shop-bag-btn.is-active {
+  background: linear-gradient(180deg, #ffd667 0%, #e0a010 100%);
+  color: #25221e;
+  border-color: #25221e;
+}
+
+/* 分頁標籤列 */
+.nf-shop-tabs {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 0 8px;
+  background: #2c1308;
+  z-index: 4;
+}
+.nf-shop-tab {
+  min-height: 44px;
+  padding: 4px 2px;
+  border-radius: 10px 10px 0 0;
+  background: #4a2412;
+  border: 2px solid #1c0c05;
+  border-bottom: 0;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 14px;
+  color: #e8c9a0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.nf-shop-tab.is-on {
+  background: linear-gradient(180deg, #ffd667 0%, #e6a71a 100%);
+  color: #25221e;
+  font-weight: 900;
+}
+
+/* 商品木櫃區 */
+.nf-shop-cab {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: linear-gradient(180deg, #3a1c0d 0%, #210f07 100%);
+  border-top: 4px solid #e9b02e;
+  padding: 12px 10px 20px;
+}
+.nf-shop-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 10px;
+}
+.nf-shop-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 138px;
+  padding: 10px 8px 10px;
+  border-radius: 10px;
+  border: 2px solid #5c2e16;
+  background:
+    radial-gradient(ellipse 70% 62% at 50% 26%, rgba(255, 226, 160, .24) 0%, transparent 100%),
+    linear-gradient(180deg, #241007 0%, #462110 76%, #7d461d 77%, #5c3011 100%);
+  box-shadow: inset 0 6px 12px rgba(0, 0, 0, .55), 0 4px 8px rgba(0, 0, 0, .45);
+  cursor: pointer;
+  text-align: center;
+}
+.nf-shop-card.is-previewing {
+  border-color: #ffd667;
+  box-shadow: 0 0 0 2px rgba(255, 214, 103, .45), 0 4px 10px rgba(0, 0, 0, .5);
+}
+.nf-shop-card--wide {
+  grid-column: 1 / -1;
+  min-height: 162px;
+  padding: 14px 14px 12px;
+}
+.nf-shop-pic {
+  width: 100%;
+  min-height: 56px;
+  display: grid;
+  place-items: center;
+}
+.nf-shop-np-demo {
+  width: min(136px, 100%);
+  height: 32px;
+  line-height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 2px solid rgba(0, 0, 0, .55);
+  display: block;
+  text-align: center;
+  font-weight: 900;
+  font-size: 13.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nf-shop-ent-thumb {
+  position: relative;
+  width: min(142px, 100%);
+  height: 58px;
+  border-radius: 8px;
+  border: 1.5px solid rgba(255, 226, 160, .35);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  font-size: 22px;
+}
+.nf-shop-ent-thumb--ent_carpet { background: radial-gradient(circle at 50% 95%, #b3121f 0 38%, #22060a 75%); }
+.nf-shop-ent-thumb--ent_firework { background: radial-gradient(circle at 30% 35%, #ff5f7a44 0 30%, transparent 55%), radial-gradient(circle at 72% 30%, #ffd24a44 0 30%, #0b0e2b 75%); }
+.nf-shop-ent-thumb--ent_coinrain { background: radial-gradient(circle, #8a5a10 0%, #2a1503 85%); }
+.nf-shop-ent-thumb--ent_cardspin { background: radial-gradient(circle, #175237 0%, #091d13 85%); }
+.nf-shop-ent-thumb--ent_thunder { background: radial-gradient(circle, #3868ff 0%, #070b24 82%); }
+.nf-shop-ent-thumb--ent_wealthgod { background: radial-gradient(circle, #b51f0e 0%, #420802 85%); }
+
+.nf-shop-ticket {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 18px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #ffe79a 0%, #e5a419 52%, #fff2c2 100%);
+  border: 2px solid #5c3802;
+  color: #361c00;
+  font-weight: 900;
+  font-size: 17px;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, .45);
+}
+.nf-shop-nm {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #fff6e5;
+  text-shadow: 0 1px 2px #000;
+  margin: 4px 0 6px;
+  line-height: 1.25;
+}
+.nf-shop-desc {
+  font-size: 12.5px;
+  color: #edd5b4;
+  margin: 0 0 8px;
+  line-height: 1.4;
+}
+.nf-shop-buy-btn {
+  min-height: 30px;
+  padding: 0 11px 0 7px;
+  border-radius: 7px;
+  border: 2px solid #25221e;
+  background: #fff7de;
+  color: #25221e;
+  font-family: inherit;
+  font-weight: 900;
+  font-size: 13.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.nf-shop-buy-btn img {
+  width: 17px;
+  height: 17px;
+  object-fit: contain;
+}
+.nf-shop-buy-btn.is-owned {
+  padding: 0 12px;
+  background: #3d4b44;
+  color: #e9f5ee;
+  border-color: #1c2621;
+  cursor: default;
+}
+.nf-shop-buy-btn.is-equipped {
+  padding: 0 12px;
+  background: #16653e;
+  color: #ffffff;
+  border-color: #7be0ad;
+}
+
+/* 我的收藏區塊 */
+.nf-bag-empty {
+  padding: 14px 12px;
+  border-radius: 10px;
+  border: 1.5px dashed rgba(232, 201, 160, .35);
+  background: rgba(0, 0, 0, .22);
+  text-align: center;
+}
+.nf-bag-empty p {
+  margin: 0 0 9px;
+  font-size: 13px;
+  color: #e8c9a0;
+}
+.nf-bag-go {
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 0;
+  background: linear-gradient(180deg, #ffd667 0%, #e0a010 100%);
+  color: #25221e;
+  font-family: inherit;
+  font-weight: 900;
+  font-size: 13px;
+  cursor: pointer;
+  box-shadow: 0 2px 0 #8f6206;
+}
+
+/* 未登入提示區塊 */
+.nf-shop-guest-box {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 28px 22px;
+  text-align: center;
+  background: radial-gradient(ellipse 85% 70% at 50% 42%, #7d3917 0%, #2a1208 78%);
+}
+.nf-shop-guest-box p {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 900;
+  color: #fff2cf;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, .7);
+}
+.nf-shop-login-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 24px;
+  border-radius: 11px;
+  background: linear-gradient(180deg, #ffd667 0%, #e0a010 100%);
+  color: #25221e;
+  font-weight: 900;
+  font-size: 17px;
+  text-decoration: none;
+  box-shadow: 0 4px 0 #8f6206;
+}
+
+/* 確認購買覆蓋框與店內提示條 */
+.nf-shop-confirm {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: rgba(12, 7, 4, .78);
+  display: grid;
+  place-items: center;
+  padding: 18px;
+}
+.nf-shop-confirm[hidden] {
+  display: none;
+}
+.nf-shop-confirm-box {
+  width: min(320px, 100%);
+  padding: 20px 18px 16px;
+  border-radius: 15px;
+  border: 3px solid #e9b02e;
+  background: #2e150a;
+  color: #fff8ec;
+  text-align: center;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .8);
+}
+.nf-shop-confirm-box h3 {
+  margin: 0 0 8px;
+  font-size: 19px;
+  font-weight: 900;
+  color: #ffe394;
+}
+.nf-shop-confirm-item {
+  margin: 6px 0 4px;
+  font-size: 17px;
+  font-weight: 900;
+}
+.nf-shop-confirm-price {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 4px 0 10px;
+  padding: 4px 12px;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, .4);
+  color: #ffd86b;
+  font-size: 16px;
+  font-weight: 900;
+}
+.nf-shop-confirm-price img {
+  width: 19px;
+  height: 19px;
+}
+.nf-shop-confirm-note {
+  margin: 0 0 14px;
+  font-size: 12.5px;
+  color: #dec2a4;
+}
+.nf-shop-confirm-btns {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr;
+  gap: 8px;
+}
+.nf-shop-confirm-btns button {
+  min-height: 44px;
+  border-radius: 10px;
+  font-family: inherit;
+  font-weight: 900;
+  font-size: 15.5px;
+  cursor: pointer;
+}
+.nf-shop-c-no {
+  border: 2px solid #a58063;
+  background: transparent;
+  color: #f3dfc6;
+}
+.nf-shop-c-yes {
+  border: 0;
+  background: linear-gradient(180deg, #ffd667 0%, #e0a010 100%);
+  color: #25221e;
+  box-shadow: 0 3px 0 #8f6206;
+}
+.nf-shop-c-yes:disabled {
+  opacity: .6;
+  cursor: default;
+}
+
+.nf-shop-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 25;
+  padding: 8px 16px;
+  border-radius: 99px;
+  background: #140b07;
+  border: 1.5px solid #e9b02e;
+  color: #fff6dc;
+  font-size: 13.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .7);
+  pointer-events: none;
+}
+.nf-shop-toast[hidden] {
+  display: none;
+}
+
+/* ==================== 4. 牌桌互動道具選單（一排 6 個道具，標價格，不顯示剩幾次） ==================== */
+.nf-prop-pop, .nf-prop-pop * {
+  box-sizing: border-box;
+}
+.nf-prop-pop {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 240;
+  width: min(356px, calc(100vw - 12px));
+  padding: 8px 8px 9px;
+  border-radius: 14px;
+  border: 2px solid #e9b02e;
+  background: linear-gradient(180deg, #32180c 0%, #1d0d06 100%);
+  color: #fff6e5;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .75);
+  font-family: 'Noto Sans TC', 'Microsoft JhengHei UI', sans-serif;
+}
+.nf-prop-pop[hidden] {
+  display: none;
+}
+.nf-prop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+  padding: 0 3px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #f3d7a8;
+}
+.nf-prop-target {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nf-prop-reason {
+  color: #ff9c8a;
+  font-weight: 900;
+  white-space: nowrap;
+}
+.nf-prop-row {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+}
+.nf-prop-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 2px 4px;
+  border-radius: 9px;
+  border: 1.5px solid rgba(233, 176, 46, .35);
+  background: rgba(255, 245, 224, .07);
+  color: #fff8ec;
+  font-family: inherit;
+  cursor: pointer;
+  min-width: 0;
+}
+.nf-prop-btn:active:not(:disabled) {
+  transform: scale(.94);
+  background: rgba(255, 214, 103, .22);
+}
+.nf-prop-btn:disabled {
+  opacity: .42;
+  filter: grayscale(.45);
+  cursor: not-allowed;
+}
+.nf-prop-btn img.nf-prop-ic {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  pointer-events: none;
+}
+.nf-prop-nm {
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  margin-top: 2px;
+}
+.nf-prop-pr {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 2px;
+  padding: 1px 5px;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, .45);
+  color: #ffd86b;
+  font-size: 10.5px;
+  font-weight: 900;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.nf-prop-pr img {
+  width: 11px;
+  height: 11px;
+}
+
+/* ==================== 5. 登場動畫與丟道具特效層（pointer-events: none，絕不擋任何按鈕與牌面） ==================== */
+.nf-fx-layer, .nf-fx-layer * {
+  box-sizing: border-box;
+  pointer-events: none !important;
+  user-select: none;
+}
+.nf-fx-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 75;
+  overflow: hidden;
+  pointer-events: none !important;
+}
+.nf-fx-anchor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+}
+
+/* 登場動畫元素（高質感升級版：皆以錨點 (0,0) 為中心，只用 Web Animations transform & opacity 驅動） */
+.nf-ent-vip-aura {
+  position: absolute;
+  left: -58px;
+  top: -58px;
+  width: 116px;
+  height: 116px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 224, 128, .48) 0%, rgba(217, 30, 42, .22) 52%, transparent 74%);
+}
+.nf-ent-carpet {
+  position: absolute;
+  left: -56px;
+  top: 12px;
+  width: 112px;
+  height: 82px;
+  background:
+    linear-gradient(90deg, #f6c94d 0 7%, #8a0913 7% 11%, #df1d2b 11% 46%, #f8d46b 46% 54%, #df1d2b 54% 89%, #8a0913 89% 93%, #f6c94d 93% 100%);
+  box-shadow: inset 0 -6px 0 #f6c94d, 0 8px 18px rgba(0, 0, 0, .55);
+  clip-path: polygon(22% 0, 78% 0, 100% 100%, 0 100%);
+  transform-origin: 50% 0%;
+  overflow: hidden;
+}
+.nf-ent-carpet-sheen {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 0%, rgba(255, 246, 200, .55) 50%, transparent 100%);
+}
+.nf-ent-beam {
+  position: absolute;
+  left: -74px;
+  top: -136px;
+  width: 148px;
+  height: 174px;
+  background: linear-gradient(180deg, rgba(255, 248, 204, .76) 0%, rgba(255, 218, 108, .32) 48%, rgba(255, 246, 196, 0) 100%);
+  clip-path: polygon(44% 0, 56% 0, 95% 100%, 5% 100%);
+  transform-origin: 50% 0%;
+  filter: drop-shadow(0 0 8px rgba(255, 232, 146, .45));
+}
+.nf-ent-paparazzi {
+  position: absolute;
+  left: -26px;
+  top: -26px;
+  width: 52px;
+  height: 52px;
+  background: radial-gradient(circle, #ffffff 0%, #fffbe0 26%, rgba(255, 236, 154, .6) 46%, transparent 72%);
+  clip-path: polygon(50% 0%, 58% 42%, 100% 50%, 58% 58%, 50% 100%, 42% 58%, 0% 50%, 42% 42%);
+  filter: drop-shadow(0 0 10px rgba(255, 255, 255, .95));
+}
+.nf-ent-flash {
+  position: absolute;
+  left: -22px;
+  top: -22px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffff 0%, rgba(255, 248, 210, .85) 35%, transparent 72%);
+}
+.nf-ent-glint {
+  position: absolute;
+  left: -10px;
+  top: -10px;
+  width: 20px;
+  height: 20px;
+  background: radial-gradient(circle, #ffffff 0%, #ffe680 48%, transparent 80%);
+  clip-path: polygon(50% 0%, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0% 50%, 40% 40%);
+  filter: drop-shadow(0 0 5px rgba(255, 230, 120, .9));
+}
+
+/* 煙火登場：升空火箭、核心光暈、拉絲芒跡 */
+.nf-fw-rocket {
+  position: absolute;
+  left: -4px;
+  top: -10px;
+  width: 8px;
+  height: 20px;
+  border-radius: 99px;
+  filter: drop-shadow(0 0 8px currentColor);
+}
+.nf-fw-core {
+  position: absolute;
+  left: -26px;
+  top: -26px;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+}
+.nf-fw-core--c0 { background: radial-gradient(circle, #ffffff 0%, #ff7a98 42%, transparent 74%); }
+.nf-fw-core--c1 { background: radial-gradient(circle, #ffffff 0%, #ffd859 42%, transparent 74%); }
+.nf-fw-core--c2 { background: radial-gradient(circle, #ffffff 0%, #6ee2ff 42%, transparent 74%); }
+.nf-fw-streak {
+  position: absolute;
+  left: -10px;
+  top: -2px;
+  width: 20px;
+  height: 4px;
+  border-radius: 99px;
+}
+.nf-fw-streak--c0 { background: linear-gradient(90deg, transparent 0%, #ff4d7a 45%, #ffe6ee 100%); box-shadow: 0 0 8px #ff4d7a; }
+.nf-fw-streak--c1 { background: linear-gradient(90deg, transparent 0%, #ffbe26 45%, #fff9d6 100%); box-shadow: 0 0 8px #ffbe26; }
+.nf-fw-streak--c2 { background: linear-gradient(90deg, transparent 0%, #39c8ff 45%, #e6fbff 100%); box-shadow: 0 0 8px #39c8ff; }
+.nf-fw-streak--c3 { background: linear-gradient(90deg, transparent 0%, #7dff66 45%, #f0ffe6 100%); box-shadow: 0 0 8px #7dff66; }
+.nf-fw-streak--w  { background: linear-gradient(90deg, transparent 0%, #ffd970 40%, #ffffff 100%); box-shadow: 0 0 10px #ffffff; }
+
+.nf-ent-fw {
+  position: absolute;
+  left: -4px;
+  top: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.nf-ent-fw--c0 { background: #ff5f7a; box-shadow: 0 0 8px #ff5f7a; }
+.nf-ent-fw--c1 { background: #ffd24a; box-shadow: 0 0 8px #ffd24a; }
+.nf-ent-fw--c2 { background: #5fd4ff; box-shadow: 0 0 8px #5fd4ff; }
+.nf-ent-fw--c3 { background: #9bff7a; box-shadow: 0 0 8px #9bff7a; }
+
+/* 金幣雨：乾淨俐落立體金幣（不放模糊背景光圈，保留純粹傾瀉彈跳質感） */
+.nf-ent-coin {
+  position: absolute;
+  left: -14px;
+  top: -14px;
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .42));
+}
+
+/* 撲克牌旋風：渦旋氣流環＋精裝雙花色撲克牌 */
+.nf-card-vortex {
+  position: absolute;
+  left: -82px;
+  top: -82px;
+  width: 164px;
+  height: 164px;
+  filter: drop-shadow(0 0 8px rgba(120, 206, 255, .65));
+}
+.nf-card-flash {
+  position: absolute;
+  left: -42px;
+  top: -42px;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 252, 232, .92) 0%, rgba(255, 214, 102, .45) 45%, transparent 74%);
+}
+.nf-ent-card {
+  position: absolute;
+  left: -13px;
+  top: -18px;
+  width: 26px;
+  height: 36px;
+  border-radius: 4px;
+  background: linear-gradient(155deg, #ffffff 0%, #f7f1e3 100%);
+  border: 1.5px solid #2b241c;
+  box-shadow: inset 0 0 0 1.5px rgba(212, 168, 66, .65), 0 4px 10px rgba(0, 0, 0, .55);
+  color: #181a20;
+  font-family: Georgia, "Times New Roman", serif;
+}
+.nf-ent-card.is-red {
+  color: #cf1522;
+}
+.nf-card-corner {
+  position: absolute;
+  left: 2px;
+  top: 1px;
+  font-size: 8.5px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.5px;
+}
+.nf-card-pip {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding-top: 5px;
+  font-size: 15px;
+  line-height: 1;
+}
+
+/* 雷電降臨：烏雲旋渦＋分岔高壓寫實閃電＋電漿環＋飛濺電弧 */
+.nf-thun-cloud {
+  position: absolute;
+  left: -68px;
+  top: -22px;
+  width: 136px;
+  height: 46px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 30% 55%, rgba(30, 38, 68, .92) 0 44%, transparent 64%),
+    radial-gradient(circle at 70% 55%, rgba(26, 34, 62, .92) 0 44%, transparent 64%),
+    radial-gradient(ellipse at 50% 60%, rgba(112, 186, 255, .55) 0%, rgba(22, 28, 52, .94) 55%, transparent 82%);
+  filter: drop-shadow(0 6px 14px rgba(72, 162, 255, .55));
+}
+.nf-ent-bolt-svg {
+  position: absolute;
+  left: -68px;
+  top: -146px;
+  width: 136px;
+  height: 168px;
+  overflow: visible;
+  transform-origin: 50% 0%;
+  filter: drop-shadow(0 0 10px rgba(102, 196, 255, .95));
+}
+.nf-bolt-aura { stroke: rgba(98, 168, 255, .58); }
+.nf-bolt-mid  { stroke: #5cd4ff; }
+.nf-bolt-core { stroke: #ffffff; }
+.nf-thun-flash {
+  position: absolute;
+  left: -52px;
+  top: -52px;
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffff 0%, #c8f2ff 34%, rgba(72, 168, 255, .62) 60%, transparent 78%);
+  filter: drop-shadow(0 0 18px rgba(112, 206, 255, .95));
+}
+.nf-thun-ring {
+  position: absolute;
+  left: -36px;
+  top: -36px;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 3.5px solid #d4f6ff;
+  box-shadow: 0 0 16px #3dbfff, inset 0 0 10px #8fe4ff;
+}
+.nf-thun-ring--outer {
+  border-width: 2px;
+  border-color: rgba(124, 152, 255, .85);
+  box-shadow: 0 0 14px rgba(102, 118, 255, .85);
+}
+.nf-thun-arc {
+  position: absolute;
+  left: -26px;
+  top: -12px;
+  width: 52px;
+  height: 24px;
+  overflow: visible;
+  filter: drop-shadow(0 0 6px #6cd8ff);
+}
+.nf-thun-spark {
+  position: absolute;
+  left: -7px;
+  top: -1.5px;
+  width: 14px;
+  height: 3px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, transparent 0%, #5cd4ff 40%, #ffffff 100%);
+  box-shadow: 0 0 6px #74dcff;
+}
+.nf-ent-halo {
+  position: absolute;
+  left: -44px;
+  top: -44px;
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, .95) 0%, rgba(135, 206, 255, .55) 45%, transparent 72%);
+}
+
+/* 財神駕到：萬道金光輪＋財神爺去背插畫＋紅金聖旨橫幅＋燈籠元寶彩帶 */
+.nf-wg-sunburst {
+  position: absolute;
+  left: -102px;
+  top: -102px;
+  width: 204px;
+  height: 204px;
+  filter: drop-shadow(0 0 14px rgba(255, 198, 42, .65));
+}
+.nf-wg-aura {
+  position: absolute;
+  left: -64px;
+  top: -64px;
+  width: 128px;
+  height: 128px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 246, 178, .85) 0%, rgba(255, 178, 36, .48) 48%, transparent 74%);
+}
+.nf-wg-hero {
+  position: absolute;
+  left: -56px;
+  top: -56px;
+  width: 112px;
+  height: 112px;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 14px rgba(180, 32, 0, .55)) drop-shadow(0 0 12px rgba(255, 218, 86, .8));
+}
+.nf-wg-banner {
+  position: absolute;
+  left: -62px;
+  top: -13px;
+  width: 124px;
+  height: 26px;
+  line-height: 22px;
+  text-align: center;
+  border-radius: 999px;
+  border: 2px solid #ffe066;
+  background: linear-gradient(180deg, #d91b18 0%, #8f0808 100%);
+  color: #fff3b0;
+  font-size: 12.5px;
+  font-weight: 900;
+  letter-spacing: 1.5px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .75);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .65), 0 0 12px rgba(255, 206, 56, .65);
+  white-space: nowrap;
+}
+.nf-wg-confetti {
+  position: absolute;
+  left: -4px;
+  top: -6px;
+  width: 8px;
+  height: 12px;
+  border-radius: 2px;
+}
+.nf-wg-confetti--gold { background: linear-gradient(180deg, #fff5a8, #f2ae1c); box-shadow: 0 0 5px rgba(255, 214, 72, .7); }
+.nf-wg-confetti--red  { background: linear-gradient(180deg, #ff4b4b, #b80d14); box-shadow: 0 0 5px rgba(255, 75, 75, .6); }
+.nf-ent-ingot {
+  position: absolute;
+  left: -18px;
+  top: -12px;
+  width: 36px;
+  height: 24px;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .45));
+}
+.nf-ent-ingot--big {
+  left: -27px;
+  top: -18px;
+  width: 54px;
+  height: 36px;
+  filter: drop-shadow(0 0 10px #ffd24a);
+}
+.nf-ent-lantern {
+  position: absolute;
+  left: -16px;
+  top: -22px;
+  width: 32px;
+  height: 44px;
+  filter: drop-shadow(0 4px 10px rgba(255, 78, 24, .55));
+}
+
+/* 互動道具飛行與命中元素 */
+.nf-prop-fly {
+  position: absolute;
+  left: -26px;
+  top: -26px;
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  filter: drop-shadow(0 5px 6px rgba(0, 0, 0, .45));
+}
+.nf-prop-spark {
+  position: absolute;
+  left: -4px;
+  top: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff9c4 0%, #ff7b00 65%, transparent 100%);
+}
+.nf-hit-tomato {
+  position: absolute;
+  left: -30px;
+  top: -28px;
+  width: 60px;
+  height: 60px;
+  border-radius: 46% 54% 50% 48%;
+  background:
+    radial-gradient(circle at 32% 30%, #ff6b57 0 18%, transparent 22%),
+    radial-gradient(circle, #d91b0b 0 56%, rgba(180, 14, 4, .85) 72%, transparent 75%);
+}
+.nf-hit-drop {
+  position: absolute;
+  left: -5px;
+  top: -5px;
+  width: 10px;
+  height: 14px;
+  border-radius: 50% 50% 55% 55%;
+  background: #d91b0b;
+}
+.nf-hit-eggwhite {
+  position: absolute;
+  left: -26px;
+  top: -24px;
+  width: 52px;
+  height: 54px;
+  border-radius: 48% 52% 44% 56%;
+  background: radial-gradient(circle at 50% 44%, #ffb300 0 28%, #ffd54f 29% 34%, rgba(255, 252, 240, .92) 35% 68%, transparent 71%);
+}
+.nf-hit-shell {
+  position: absolute;
+  left: -12px;
+  top: -14px;
+  width: 24px;
+  height: 28px;
+  border-radius: 50% 50% 20% 20%;
+  background: linear-gradient(135deg, #faebd2 0%, #dfb98c 100%);
+  border: 1.5px solid #9e7547;
+}
+.nf-hit-slap {
+  position: absolute;
+  left: -28px;
+  top: -28px;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 3.5px solid #ff6b57;
+  background: radial-gradient(circle, rgba(255, 78, 56, .52) 0%, transparent 70%);
+}
+.nf-hit-foam {
+  position: absolute;
+  left: -28px;
+  top: -16px;
+  width: 56px;
+  height: 36px;
+  border-radius: 20px;
+  background:
+    radial-gradient(circle at 22% 42%, #ffffff 0 12px, transparent 13px),
+    radial-gradient(circle at 50% 30%, #fffdf6 0 15px, transparent 16px),
+    radial-gradient(circle at 78% 44%, #ffffff 0 12px, transparent 13px);
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .35));
+}
+.nf-hit-cream {
+  position: absolute;
+  left: -29px;
+  top: -27px;
+  width: 58px;
+  height: 56px;
+  border-radius: 45% 52% 48% 50%;
+  background:
+    radial-gradient(circle at 50% 26%, #d4112b 0 7px, transparent 8px),
+    radial-gradient(circle at 30% 40%, #fff9f2 0 16px, transparent 17px),
+    radial-gradient(circle at 68% 42%, #fff9f2 0 15px, transparent 16px),
+    radial-gradient(circle at 50% 56%, #ffd1e1 0 22px, transparent 24px);
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, .38));
+}
+.nf-hit-soot {
+  position: absolute;
+  left: -34px;
+  top: -34px;
+  width: 68px;
+  height: 68px;
+  border-radius: 47% 53% 49% 51%;
+  background:
+    radial-gradient(circle at 36% 36%, rgba(18, 16, 15, .92) 0 42%, transparent 66%),
+    radial-gradient(circle at 64% 62%, rgba(24, 21, 20, .86) 0 38%, transparent 64%),
+    radial-gradient(circle, rgba(16, 14, 13, .9) 0 54%, rgba(45, 36, 30, .48) 72%, transparent 94%);
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, .55));
+}
+.nf-boom-flash {
+  position: absolute;
+  left: -46px;
+  top: -46px;
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffff 0%, #fff7be 34%, rgba(255, 166, 36, .72) 64%, transparent 100%);
+  filter: drop-shadow(0 0 18px rgba(255, 224, 118, .95));
+}
+.nf-boom-ring {
+  position: absolute;
+  left: -36px;
+  top: -36px;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 4px solid rgba(255, 232, 148, .95);
+  box-shadow: 0 0 16px rgba(255, 132, 24, .85), inset 0 0 12px rgba(255, 245, 196, .7);
+}
+.nf-boom-ring--outer {
+  border-width: 2.5px;
+  border-color: rgba(255, 118, 34, .82);
+  box-shadow: 0 0 14px rgba(224, 48, 8, .7);
+}
+.nf-boom-svg {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+}
+.nf-boom-svg--outer {
+  left: -62px;
+  top: -62px;
+  width: 124px;
+  height: 124px;
+  filter: drop-shadow(0 0 14px rgba(255, 92, 10, .85));
+}
+.nf-boom-svg--inner {
+  left: -52px;
+  top: -52px;
+  width: 104px;
+  height: 104px;
+  filter: drop-shadow(0 0 12px rgba(255, 238, 140, .95));
+}
+.nf-boom-cloud {
+  position: absolute;
+  left: -24px;
+  top: -24px;
+  width: 48px;
+  height: 48px;
+  border-radius: 46% 54% 52% 48%;
+  background: radial-gradient(circle at 38% 38%, rgba(255, 142, 46, .58) 0%, rgba(78, 66, 60, .88) 42%, rgba(36, 33, 31, .78) 68%, transparent 96%);
+}
+.nf-boom-ember {
+  position: absolute;
+  left: -8px;
+  top: -2.5px;
+  width: 16px;
+  height: 5px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, rgba(255, 76, 0, 0) 0%, #ff7b00 45%, #fff6b8 100%);
+  box-shadow: 0 0 6px rgba(255, 145, 20, .9);
+}
+.nf-boom-ember--hot {
+  width: 20px;
+  height: 5.5px;
+  background: linear-gradient(90deg, rgba(255, 140, 0, 0) 0%, #ffbb24 42%, #ffffff 100%);
+  box-shadow: 0 0 8px rgba(255, 234, 140, .95);
+}
+.nf-hit-smoke {
+  position: absolute;
+  left: -17px;
+  top: -17px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(84, 80, 76, .84) 0%, rgba(44, 42, 40, .5) 48%, rgba(40, 38, 36, 0) 76%);
+}
+.nf-hit-star {
+  position: absolute;
+  left: -8px;
+  top: -8px;
+  width: 16px;
+  height: 16px;
+  background: linear-gradient(180deg, #fff5a8 0%, #ffc41f 100%);
+  clip-path: polygon(50% 0%, 63% 36%, 100% 38%, 71% 60%, 81% 96%, 50% 75%, 19% 96%, 29% 60%, 0% 38%, 37% 36%);
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .65));
+}
+
+
+/* ==================== 丟道具：自己這邊的 🎯、選人紅圈、下方道具選單（2026-12-21） ==================== */
+.nf-prop-fab {
+  box-sizing: border-box;
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 2px solid #25221e;
+  border-radius: 50%;
+  background: #1b0f24;
+  box-shadow: inset 0 0 0 1.5px #ff5fb0, 0 0 8px #ff4fa5aa;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.nf-prop-fab:active { transform: scale(.92); }
+.nf-prop-fab.is-on { background: #ff3b30; box-shadow: 0 0 0 2px #ffd2cc, 0 0 14px #ff3b30; }
+.nf-prop-picking .is-prop-target,
+.nf-prop-picking .cc-prop-target,
+.nf-prop-picking .th-prop-target,
+.nf-prop-picking .ww-prop-target .tok-ring {
+  border-radius: 50%;
+  animation: nf-prop-ring 1s ease-in-out infinite;
+  cursor: pointer;
+}
+@keyframes nf-prop-ring {
+  0%, 100% { box-shadow: 0 0 0 3px #ff3b30, 0 0 12px 3px rgba(255, 59, 48, .75); }
+  50% { box-shadow: 0 0 0 5px rgba(255, 59, 48, .8), 0 0 18px 6px rgba(255, 59, 48, .45); }
+}
+.nf-prop-hint {
+  position: fixed;
+  left: 50%;
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  z-index: 245;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: #1b0f24;
+  color: #fff3c8;
+  font: 900 15px/1.2 'Noto Sans TC', 'Microsoft JhengHei UI', sans-serif;
+  white-space: nowrap;
+  box-shadow: inset 0 0 0 2px #ff5fb0, 0 4px 14px rgba(0, 0, 0, .5);
+  pointer-events: none;
+}
+.nf-prop-hint[hidden] { display: none; }
+.nf-prop-pop.is-sheet {
+  top: auto;
+  left: 50%;
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  width: min(420px, calc(100vw - 16px));
+  transform: translateX(-50%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .nf-prop-picking .is-prop-target,
+  .nf-prop-picking .cc-prop-target,
+  .nf-prop-picking .th-prop-target,
+  .nf-prop-picking .ww-prop-target .tok-ring { animation: none; box-shadow: 0 0 0 3px #ff3b30; }
+}
+
+/* ===== 我的收藏 B：目前穿戴三格＋自己有的清單（2026-12-21 主意大師選 B） ===== */
+.nf-bag-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 2px 2px 10px;
+  color: #ffe8b0;
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+.nf-bag-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, .35);
+  border: 1px solid #c99a4a;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.nf-bag-slots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.nf-bag-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: 8px 4px 7px;
+  border: 2px solid #7a5a36;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, .3);
+  color: #ffe8b0;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+}
+.nf-bag-slot.is-on {
+  border-color: #f2b632;
+  box-shadow: 0 0 10px rgba(242, 182, 50, .6);
+}
+.nf-bag-slot-pic {
+  width: 100%;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  overflow: visible;
+  margin-bottom: 4px;
+}
+.nf-bag-slot-pic > * {
+  transform: scale(.62);
+}
+.nf-bag-slot-none {
+  color: #8f6f4c;
+  font-size: 18px;
+}
+.nf-bag-slot small {
+  display: block;
+  max-width: 100%;
+  margin-top: 2px;
+  color: #c9a874;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nf-bag-off {
+  min-height: 138px;
+  border: 2px dashed #7a5a36;
+  border-radius: 10px;
+  background: transparent;
+  color: #c9a874;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.nf-bag-off.is-on {
+  border-color: #f2b632;
+  color: #ffe08a;
+}
+
+/* ===== 新品 NEW 與翻頁（一頁 6 個） ===== */
+.nf-shop-new {
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  z-index: 3;
+  padding: 5px 8px 4px;
+  border-radius: 8px 8px 8px 2px;
+  background: linear-gradient(180deg, #ff5a4e, #d42a1f);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: .5px;
+  box-shadow: 0 2px 0 #7a130c, 0 0 0 2px #ffe08a;
+  pointer-events: none;
+}
+.nf-shop-tab {
+  position: relative;
+}
+.nf-shop-tab-new {
+  position: absolute;
+  top: -7px;
+  right: -3px;
+  z-index: 2;
+  padding: 3px 5px;
+  border-radius: 6px;
+  background: #e8372b;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: 0 0 0 1.5px #ffe08a;
+  pointer-events: none;
+}
+.nf-shop-pgbar {
+  color: #f3d9a8;
+  font-size: 13px;
+}
+.nf-shop-pg {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.nf-shop-pg-btn {
+  width: 34px;
+  height: 30px;
+  border-radius: 9px;
+  border: 2px solid #c99a3c;
+  background: #3a1f12;
+  color: #ffe08a;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+}
+.nf-shop-pg-btn:disabled {
+  opacity: .35;
+  cursor: default;
+}
+.nf-shop-pg-no {
+  min-width: 34px;
+  color: #ffe08a;
+  font-size: 14px;
+  font-weight: 800;
+  text-align: center;
+}
+.nf-shop-pg-foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 14px 0 6px;
+}
+.nf-shop-pg-dots {
+  display: flex;
+  gap: 7px;
+}
+.nf-shop-pg-dots i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #6b4a33;
+}
+.nf-shop-pg-dots i.is-on {
+  background: #ffd34d;
+}
+.nf-shop-pg-next {
+  min-width: 96px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 2px solid #c99a3c;
+  background: #3a1f12;
+  color: #ffe08a;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+}

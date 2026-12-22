@@ -278,7 +278,10 @@ export async function runLevelAvatarTests() {
   {
     const rawSrc = fs.readFileSync(new URL('../lib/game-server.js', import.meta.url), 'utf8');
     const levelsHref = new URL('../public/levels.js', import.meta.url).href;
-    const baseSrc = rawSrc.replace("'../public/levels.js'", JSON.stringify(levelsHref));
+    const shopItemsHref = new URL('../public/shop-items.js', import.meta.url).href;
+    const baseSrc = rawSrc
+      .replace("'../public/levels.js'", JSON.stringify(levelsHref))
+      .replace("'../public/shop-items.js'", JSON.stringify(shopItemsHref));
 
     const importMutant = async (mutatedSource, label) => {
       const tmpFile = path.join(os.tmpdir(), `nf-mutant-${label}-${process.pid}-${Date.now()}.mjs`);

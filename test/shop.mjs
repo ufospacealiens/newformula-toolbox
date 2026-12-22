@@ -1,0 +1,590 @@
+// 遊戲商店、我的收藏、改名新規則、救濟金終身一次、互動道具扣款與五專案共用檔案一致性自動測試
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
+import {
+  RENAME_CARD_ID,
+  SHOP_TABS,
+  COLLECTION_TABS,
+  SHOP_ITEMS,
+  SHOP_ITEM_BY_ID,
+  PROPS,
+  PROP_BY_ID,
+  PROP_COOLDOWN_MS,
+  PROP_ROUND_LIMIT,
+  titleTextOf,
+  isNewShopItem,
+  sortShopItems,
+  SHOP_PAGE_SIZE,
+  NEW_ITEM_DAYS,
+} from '../public/shop-items.js';
+import {
+  handleGame,
+  currentPlayer,
+  chargePropThrow,
+  applyWsAccountHeaders,
+  parseWsShopHeaders,
+  twDay,
+} from '../lib/game-server.js';
+
+// 新品 NEW 排前面、30 天後變舊品、一頁 6 個（2026-12-21）
+{
+  const now = Date.parse('2026-12-21T12:00:00+08:00');
+  const old = SHOP_ITEMS.filter((it) => it.category === 'title');
+  assert.ok(old.every((it) => !isNewShopItem(it, now)), '開張商品不標 NEW');
+  const a = { id: 'x_a', category: 'title', name: 'A', added: '2026-12-10' };
+  const b = { id: 'x_b', category: 'title', name: 'B', added: '2026-12-20' };
+  const gone = { id: 'x_c', category: 'title', name: 'C', added: '2026-10-01' };
+  const future = { id: 'x_d', category: 'title', name: 'D', added: '2027-01-05' };
+  assert.equal(isNewShopItem(a, now), true);
+  assert.equal(isNewShopItem(gone, now), false, `超過 ${NEW_ITEM_DAYS} 天不再是新品`);
+  assert.equal(isNewShopItem(future, now), false, '還沒到上架日不算新品');
+  const sorted = sortShopItems([...old, gone, a, future, b], now).map((it) => it.id);
+  assert.deepEqual(sorted.slice(0, 2), ['x_b', 'x_a'], '新品在最前面，越新越前');
+  assert.deepEqual(sorted.slice(2, 2 + old.length), old.map((it) => it.id), '舊的照原本順序往後');
+  assert.equal(SHOP_PAGE_SIZE, 6);
+  console.log('PASS 新品 NEW 排前面、30 天後變舊品、一頁 6 個');
+}
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const TOOLBOX_ROOT = path.resolve(__dirname, '..');
+const SCHEMA_GAME = fs.readFileSync(path.join(TOOLBOX_ROOT, 'schema', 'game.sql'), 'utf8');
+
+function createMockD1() {
+  const sql = new DatabaseSync(':memory:');
+  sql.exec(SCHEMA_GAME);
+  let txChain = Promise.resolve();
+  const stmt = (q, args = []) => ({
+    q,
+    args,
+    bind: (...a) => stmt(q, a),
+    first: async () => sql.prepare(q).get(...args) ?? null,
+    all: async () => ({ results: sql.prepare(q).all(...args) }),
+    run: async () => ({ meta: { changes: sql.prepare(q).run(...args).changes } }),
+  });
+  return {
+    sql,
+    prepare: (q) => stmt(q),
+    batch: (list) => {
+      const exec = txChain.then(async () => {
+        await Promise.resolve();
+        sql.exec('BEGIN');
+        try {
+          const out = [];
+          for (const s of list) {
+            const statement = sql.prepare(s.q);
+            if (/\bRETURNING\b/i.test(s.q)) out.push({ results: statement.all(...s.args) });
+            else out.push({ meta: { changes: statement.run(...s.args).changes } });
+          }
+          sql.exec('COMMIT');
+          return out;
+        } catch (err) {
+          try { sql.exec('ROLLBACK'); } catch { /* ignore */ }
+          throw err;
+        }
+      });
+      txChain = exec.catch(() => {});
+      return exec;
+    },
+  };
+}
+
+function seedPlayer(db, id, name = '測試玩家', coins = 1000, now = 1_700_000_000_000) {
+  const day = twDay(now);
+  db.sql.prepare(
+    'INSERT INTO players (id, name, coins, gift_pos, gift_count, gift_day, created_at) VALUES (?, ?, ?, 0, 1, ?, ?)'
+  ).run(id, name, coins, day, now);
+  db.sql.prepare(
+    'INSERT INTO player_levels (player_id, points, daily_day, daily_points, avatar_slug, avatar_v, updated_at) VALUES (?, 3200, ?, 50, ?, 0, ?)'
+  ).run(id, day, 'a1b2c3d4e5f60708', now);
+}
+
+function seedSession(db, playerId, tokenHex = crypto.randomBytes(32).toString('hex'), expiresAt = Date.now() + 86400e3) {
+  const hash = crypto.createHash('sha256').update(tokenHex).digest('hex');
+  db.sql.prepare('INSERT INTO sessions (token_hash, player_id, expires_at) VALUES (?, ?, ?)').run(hash, playerId, expiresAt);
+  return `nf_game=${tokenHex}`;
+}
+
+async function callGame(db, apiPath, {
+  method = 'GET',
+  cookie = '',
+  body = undefined,
+  origin = 'https://newformula.pages.dev',
+  now = Date.now(),
+  extraEnv = {},
+} = {}) {
+  const headers = {};
+  if (cookie) headers.Cookie = cookie;
+  if (method === 'POST' && origin) headers.Origin = origin;
+  let payload = undefined;
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    payload = JSON.stringify(body);
+  }
+  const req = new Request(`https://newformula.pages.dev/api/game/${apiPath}`, {
+    method,
+    headers,
+    body: payload,
+  });
+  const routePath = apiPath.split('?')[0];
+  const res = await handleGame(req, { GAME_DB: db, GOOGLE_CLIENT_ID: 'test-client-id', ...extraEnv }, routePath, now);
+  const data = await res.json().catch(() => ({}));
+  return { status: res.status, headers: res.headers, data };
+}
+
+/** 驗證 MP3 為合法 MPEG 單聲道音檔（Channel Mode bits === 0b11） */
+function assertValidMonoMp3(filePath) {
+  const buf = fs.readFileSync(filePath);
+  assert.ok(buf.length > 64 && buf.length <= 50 * 1024, `${path.basename(filePath)} 大小須 <= 50KB，實際 ${buf.length}`);
+  let off = 0;
+  // 跳過 ID3v2 標頭（若有）
+  if (buf[0] === 0x49 && buf[1] === 0x44 && buf[2] === 0x33) {
+    const size = ((buf[6] & 0x7f) << 21) | ((buf[7] & 0x7f) << 14) | ((buf[8] & 0x7f) << 7) | (buf[9] & 0x7f);
+    off = 10 + size;
+  }
+  let foundFrame = false;
+  for (let i = off; i < buf.length - 4; i++) {
+    if (buf[i] === 0xff && (buf[i + 1] & 0xe0) === 0xe0) {
+      const mpegVer = (buf[i + 1] >> 3) & 0x03;
+      const layer = (buf[i + 1] >> 1) & 0x03;
+      const bitrateIdx = (buf[i + 2] >> 4) & 0x0f;
+      const sampleIdx = (buf[i + 2] >> 2) & 0x03;
+      if (mpegVer !== 0x01 && layer === 0x01 && bitrateIdx !== 0 && bitrateIdx !== 0x0f && sampleIdx !== 0x03) {
+        const channelMode = (buf[i + 3] >> 6) & 0x03;
+        assert.equal(channelMode, 0x03, `${path.basename(filePath)} 必須為單聲道（Mono）`);
+        foundFrame = true;
+        break;
+      }
+    }
+  }
+  assert.ok(foundFrame, `${path.basename(filePath)} 找不到合法 MP3 音訊框`);
+}
+
+export async function runShopTests() {
+  // 0. 規格表品項、價格、冷卻與次數上限 100% 核對
+  assert.deepEqual(
+    SHOP_TABS.map((t) => t.label),
+    ['名牌底色', '登場動畫', '稱號', '改名卡'],
+    '商店分頁名稱與順序必須完全一致',
+  );
+  assert.deepEqual(
+    COLLECTION_TABS.map((t) => t.label),
+    ['名牌底色', '登場動畫', '稱號'],
+    '我的收藏三分類必須完全一致',
+  );
+  const expectedShop = [
+    ['np_gold', 'nameplate', '純金名牌', 3000],
+    ['np_neon', 'nameplate', '霓虹名牌', 3000],
+    ['np_sakura', 'nameplate', '櫻花名牌', 3000],
+    ['np_starry', 'nameplate', '星空名牌', 3000],
+    ['np_flame', 'nameplate', '火焰名牌', 6000],
+    ['np_casino', 'nameplate', '賭桌名牌', 6000],
+    ['ent_carpet', 'entrance', '巨星紅毯', 5000],
+    ['ent_firework', 'entrance', '煙火登場', 6000],
+    ['ent_coinrain', 'entrance', '金幣雨', 7000],
+    ['ent_cardspin', 'entrance', '撲克牌旋風', 7000],
+    ['ent_thunder', 'entrance', '雷電降臨', 8000],
+    ['ent_wealthgod', 'entrance', '財神駕到', 10000],
+    ['title_win_again', 'title', '不好意思又贏了', 3000],
+    ['title_too_strong', 'title', '實力不允許低調', 3000],
+    ['title_serious_lose', 'title', '認真就輸了', 3000],
+    ['title_destined', 'title', '輸贏早已注定', 3000],
+    ['title_all_losers', 'title', '在座都是輸家', 3000],
+    ['title_never_afraid', 'title', '有輸過沒怕過', 3000],
+    [RENAME_CARD_ID, 'rename', '改名卡', 5000],
+  ];
+  assert.deepEqual(
+    SHOP_ITEMS.map((x) => [x.id, x.category, x.name, x.price]),
+    expectedShop,
+    '19 項商店商品代號、分類、名稱、價格須與製作單完全相符',
+  );
+  const expectedProps = [
+    ['tomato', '番茄', 20],
+    ['egg', '雞蛋', 20],
+    ['slipper', '藍白拖', 50],
+    ['beer', '請喝啤酒', 50],
+    ['cake', '蛋糕砸臉', 80],
+    ['bomb', '炸彈', 100],
+  ];
+  assert.deepEqual(
+    PROPS.map((p) => [p.id, p.name, p.price]),
+    expectedProps,
+    '6 種互動道具代號、名稱、價格須與製作單完全相符',
+  );
+  assert.equal(PROP_COOLDOWN_MS, 1000, '丟道具冷卻必須為 1 秒');
+  assert.equal(PROP_ROUND_LIMIT, 5, '每人每局最多丟 5 次');
+
+  // 靜態圖片 <= 60KB WebP、音效 <= 50KB 單聲道 MP3、無行內樣式、網址代碼與五專案複本一致
+  const imgDir = path.join(TOOLBOX_ROOT, 'public', 'shop-img');
+  const sfxDir = path.join(TOOLBOX_ROOT, 'public', 'shop-sfx');
+  const webps = fs.readdirSync(imgDir).filter((f) => f.endsWith('.webp'));
+  assert.equal(webps.length, 9, 'shop-img 9 張 WebP 圖檔齊全（6 道具＋1 金幣＋財神爺＋20 格火焰影格表）');
+  for (const f of webps) {
+    const buf = fs.readFileSync(path.join(imgDir, f));
+    assert.equal(buf.subarray(0, 4).toString('ascii'), 'RIFF');
+    assert.equal(buf.subarray(8, 12).toString('ascii'), 'WEBP');
+    assert.ok(buf.length <= 60 * 1024, `${f} 須 <= 60KB，實際 ${buf.length}`);
+  }
+  const mp3s = fs.readdirSync(sfxDir).filter((f) => f.endsWith('.mp3'));
+  assert.equal(mp3s.length, 13, 'shop-sfx 13 個 MP3 音效齊全（6 道具＋6 登場＋1 購買）');
+  for (const f of mp3s) {
+    assertValidMonoMp3(path.join(sfxDir, f));
+  }
+
+  const stampCheck = spawnSync(process.execPath, ['scripts/stamp.mjs', '--check'], { cwd: TOOLBOX_ROOT, encoding: 'utf8' });
+  assert.equal(stampCheck.status, 0, `stamp.mjs --check 失敗：${stampCheck.stdout} ${stampCheck.stderr}`);
+  const sharedCheck = spawnSync(process.execPath, ['scripts/check-shared.mjs'], { cwd: TOOLBOX_ROOT, encoding: 'utf8' });
+  assert.equal(sharedCheck.status, 0, `check-shared.mjs 失敗：${sharedCheck.stdout} ${sharedCheck.stderr}`);
+
+  // ==================== 流程 6-1：買東西（19 樣全買、金幣紀錄、錢不夠、重複購買編號、雙分頁已擁有） ====================
+  {
+    const now = Date.parse('2026-12-16T04:00:00Z');
+    const db = createMockD1();
+    const totalPriceAll19 = SHOP_ITEMS.reduce((acc, it) => acc + it.price, 0);
+    seedPlayer(db, 'g:buyer1', '購物狂', totalPriceAll19 + 500, now);
+    const cookie = seedSession(db, 'g:buyer1');
+
+    // 未登入與跨站請求一律擋下
+    const unauth = await callGame(db, 'shop/buy', { method: 'POST', body: { itemId: 'np_gold', orderId: 'order_unauth_12345' }, now });
+    assert.equal(unauth.status, 401);
+    const crossOrigin = await callGame(db, 'shop/buy', {
+      method: 'POST',
+      cookie,
+      origin: 'https://evil.example',
+      body: { itemId: 'np_gold', orderId: 'order_csrf_123456' },
+      now,
+    });
+    assert.equal(crossOrigin.status, 403);
+
+    // 逐一買齊全部 19 項商品，核對每次扣款金額與 coin_log 完全一致
+    let expectedBalance = totalPriceAll19 + 500;
+    for (let i = 0; i < SHOP_ITEMS.length; i++) {
+      const item = SHOP_ITEMS[i];
+      const orderId = `ord_all19_${String(i).padStart(2, '0')}_${item.id}`;
+      const res = await callGame(db, 'shop/buy', {
+        method: 'POST',
+        cookie,
+        body: { itemId: item.id, orderId },
+        now: now + i * 100,
+      });
+      assert.equal(res.status, 200, `購買 ${item.id} 應成功`);
+      assert.equal(res.data.ok, true);
+      expectedBalance -= item.price;
+      assert.equal(res.data.coins, expectedBalance, `${item.name} 扣款後餘額須精準為 ${expectedBalance}`);
+      const logRow = db.sql.prepare('SELECT delta, balance, reason FROM coin_log WHERE player_id = ? AND reason = ?')
+        .get('g:buyer1', `shop:${item.id}:${orderId}`);
+      assert.ok(logRow, `${item.name} 必須寫入 coin_log`);
+      assert.equal(logRow.delta, -item.price);
+      assert.equal(logRow.balance, expectedBalance);
+    }
+    assert.equal(expectedBalance, 500);
+    const meAfterAll = await callGame(db, 'me', { cookie, now: now + 5000 });
+    assert.equal(meAfterAll.data.shop.owned.length, 18, '18 項非堆疊外觀全部擁有');
+    assert.equal(meAfterAll.data.shop.renameCards, 1, '改名卡擁有 1 張');
+
+    // 錢不夠（剩 500 買 5,000 改名卡）：不扣錢、不加卡、不寫 coin_log
+    const logCountBefore = db.sql.prepare('SELECT COUNT(*) AS n FROM coin_log').get().n;
+    const poor = await callGame(db, 'shop/buy', {
+      method: 'POST',
+      cookie,
+      body: { itemId: RENAME_CARD_ID, orderId: 'ord_not_enough_0001' },
+      now: now + 6000,
+    });
+    assert.equal(poor.status, 402);
+    assert.equal(poor.data.error, 'insufficient-coins');
+    assert.equal(poor.data.coins, 500);
+    assert.equal(db.sql.prepare('SELECT coins FROM players WHERE id = ?').get('g:buyer1').coins, 500);
+    assert.equal(db.sql.prepare('SELECT COUNT(*) AS n FROM coin_log').get().n, logCountBefore);
+
+    // 已擁有（不同 orderId，例如兩個分頁同時買同一款名牌）：第二次回 409 already-owned，不扣錢
+    db.sql.prepare('UPDATE players SET coins = 20000 WHERE id = ?').run('g:buyer1');
+    const dupOwned = await callGame(db, 'shop/buy', {
+      method: 'POST',
+      cookie,
+      body: { itemId: 'np_gold', orderId: 'ord_second_tab_np_gold' },
+      now: now + 7000,
+    });
+    assert.equal(dupOwned.status, 409);
+    assert.equal(dupOwned.data.error, 'already-owned');
+    assert.equal(db.sql.prepare('SELECT coins FROM players WHERE id = ?').get('g:buyer1').coins, 20000);
+
+    // 同一次購買（相同 orderId）快速連點或網路斷線重送（即使是可堆疊的改名卡！）：絕對只扣一次錢、只拿一張卡
+    const sameOrderId = 'ord_retry_rename_card_01';
+    const [click1, click2] = await Promise.all([
+      callGame(db, 'shop/buy', { method: 'POST', cookie, body: { itemId: RENAME_CARD_ID, orderId: sameOrderId }, now: now + 8000 }),
+      callGame(db, 'shop/buy', { method: 'POST', cookie, body: { itemId: RENAME_CARD_ID, orderId: sameOrderId }, now: now + 8001 }),
+    ]);
+    assert.equal(click1.status, 200);
+    assert.equal(click2.status, 200);
+    assert.equal(db.sql.prepare('SELECT coins FROM players WHERE id = ?').get('g:buyer1').coins, 15000, '同 orderId 並發兩次只能扣 1 次 5000');
+    const meRetry = await callGame(db, 'me', { cookie, now: now + 8500 });
+    assert.equal(meRetry.data.shop.renameCards, 2, '原本 1 張 + 同 orderId 重送只能再加 1 張 = 2 張');
+
+    // 改名卡換新的 orderId 可以正常買第 3 張
+    const thirdCard = await callGame(db, 'shop/buy', {
+      method: 'POST',
+      cookie,
+      body: { itemId: RENAME_CARD_ID, orderId: 'ord_third_rename_card_02' },
+      now: now + 9000,
+    });
+    assert.equal(thirdCard.status, 200);
+    assert.equal(thirdCard.data.coins, 10000);
+    assert.equal(thirdCard.data.shop.renameCards, 3);
+  }
+
+  // ==================== 流程 6-2：戴上、切換、拿下、跨重整／登出登入／跨遊戲通行證 ====================
+  {
+    const now = Date.parse('2026-12-16T05:00:00Z');
+    const db = createMockD1();
+    seedPlayer(db, 'g:equipper', '穿搭達人', 30000, now);
+    let cookie = seedSession(db, 'g:equipper');
+
+    // 沒買過的不能戴
+    const unowned = await callGame(db, 'shop/equip', {
+      method: 'POST',
+      cookie,
+      body: { category: 'nameplate', itemId: 'np_flame' },
+      now,
+    });
+    assert.equal(unowned.status, 403);
+    assert.equal(unowned.data.error, 'not-owned');
+
+    // 購買兩款名牌、一款登場、一款 7 字稱號
+    for (const id of ['np_gold', 'np_flame', 'ent_coinrain', 'title_win_again']) {
+      const r = await callGame(db, 'shop/buy', {
+        method: 'POST',
+        cookie,
+        body: { itemId: id, orderId: `ord_eq_${id}` },
+        now,
+      });
+      assert.equal(r.status, 200);
+    }
+    const coinsAfterBuy = db.sql.prepare('SELECT coins FROM players WHERE id = ?').get('g:equipper').coins;
+
+    // 戴上 np_gold -> 換成 np_flame（同類自動替換，且免費不扣錢）
+    let eqRes = await callGame(db, 'shop/equip', { method: 'POST', cookie, body: { category: 'nameplate', itemId: 'np_gold' }, now });
+    assert.equal(eqRes.status, 200);
+    assert.equal(eqRes.data.shop.equipped.nameplate, 'np_gold');
+
+    eqRes = await callGame(db, 'shop/equip', { method: 'POST', cookie, body: { category: 'nameplate', itemId: 'np_flame' }, now });
+    assert.equal(eqRes.status, 200);
+    assert.equal(eqRes.data.shop.equipped.nameplate, 'np_flame');
+
+    // 戴上登場動畫與稱號
+    await callGame(db, 'shop/equip', { method: 'POST', cookie, body: { category: 'entrance', itemId: 'ent_coinrain' }, now });
+    eqRes = await callGame(db, 'shop/equip', { method: 'POST', cookie, body: { category: 'title', itemId: 'title_win_again' }, now });
+    assert.equal(eqRes.data.shop.equipped.title, 'title_win_again');
+    assert.equal(titleTextOf(eqRes.data.shop.equipped.title), '不好意思又贏了');
+    assert.equal(db.sql.prepare('SELECT coins FROM players WHERE id = ?').get('g:equipper').coins, coinsAfterBuy, '切換穿戴完全免費');
+
+    // 登出再重新登入（新 session），戴的東西存在伺服器 D1，依然戴著
+    const logoutRes = await callGame(db, 'logout', { method: 'POST', cookie, now: now + 1000 });
+    assert.equal(logoutRes.status, 200);
+    const afterLogout = await callGame(db, 'me', { cookie, now: now + 1001 });
+    assert.equal(afterLogout.data.logged, false);
+
+    cookie = seedSession(db, 'g:equipper', crypto.randomBytes(32).toString('hex'), now + 86400e3);
+    const relogged = await callGame(db, 'me', { cookie, now: now + 2000 });
+    assert.equal(relogged.data.logged, true);
+    assert.deepEqual(relogged.data.shop.equipped, {
+      nameplate: 'np_flame',
+      entrance: 'ent_coinrain',
+      title: 'title_win_again',
+      titleText: '不好意思又贏了',
+    });
+
+    // 跨遊戲通行證交換（pass -> ticket -> 遊戲網域 me）+ WebSocket 升級標頭傳遞：換到任一款遊戲都帶著同一組裝備
+    const passRes = await callGame(db, 'pass?to=werewolf', { cookie, now: now + 3000 });
+    assert.equal(passRes.status, 302);
+    const loc = new URL(passRes.headers.get('Location'));
+    const ticket = loc.searchParams.get('t') || '';
+    assert.match(ticket, /^[0-9a-f]{64}$/);
+
+    const tkReq = new Request(`https://werewolf.gametime-library-f5948618.workers.dev/api/game/ticket?t=${ticket}`);
+    const tkRes = await handleGame(tkReq, { GAME_DB: db, GOOGLE_CLIENT_ID: 'test-client-id' }, 'ticket', now + 3050);
+    assert.equal(tkRes.status, 302);
+    const gameCookie = (tkRes.headers.get('Set-Cookie') || '').split(';')[0];
+    assert.match(gameCookie, /^nf_game=[0-9a-f]{64}$/);
+
+    const gameMeReq = new Request('https://werewolf.gametime-library-f5948618.workers.dev/api/game/me', {
+      headers: { Cookie: gameCookie },
+    });
+    const gameMeRes = await handleGame(gameMeReq, { GAME_DB: db, GOOGLE_CLIENT_ID: 'test-client-id' }, 'me', now + 3100);
+    assert.equal(gameMeRes.status, 200);
+    const exData = await gameMeRes.json();
+    assert.deepEqual(exData.shop.equipped, {
+      nameplate: 'np_flame',
+      entrance: 'ent_coinrain',
+      title: 'title_win_again',
+      titleText: '不好意思又贏了',
+    });
+
+    const wsUpgradeReq = new Request('https://werewolf.gametime-library-f5948618.workers.dev/api/room/1234/ws', {
+      headers: { Cookie: gameCookie, 'X-NF-Account-Nameplate': 'np_gold' },
+    });
+    const authedMe = await currentPlayer(wsUpgradeReq, { GAME_DB: db }, now + 3100);
+    const wsHeaders = new Headers(wsUpgradeReq.headers);
+    applyWsAccountHeaders(wsHeaders, authedMe);
+    assert.deepEqual(parseWsShopHeaders(wsHeaders), {
+      nameplate: 'np_flame',
+      entrance: 'ent_coinrain',
+      title: 'title_win_again',
+    });
+
+    // 再點一次拿下（傳空字串），恢復預設
+    const unequipTitle = await callGame(db, 'shop/equip', { method: 'POST', cookie, body: { category: 'title', itemId: '' }, now: now + 4000 });
+    assert.equal(unequipTitle.status, 200);
+    assert.equal(unequipTitle.data.shop.equipped.title, '');
+  }
+
+  // ==================== 流程 6-3：改名（第 1 次免費、無 7 天限制、第 2 次需改名卡、失敗不扣卡） ====================
+  {
+    const now = Date.parse('2026-12-16T06:00:00Z');
+    const db = createMockD1();
+    seedPlayer(db, 'g:renamer', '舊名字', 6000, now);
+    const cookie = seedSession(db, 'g:renamer');
+
+    // 空白、跟原本一樣、過長、特殊符號：全部不扣免費次數
+    for (const bad of ['', '   ', '舊名字', '壞<script>', '壞\u0007字']) {
+      const r = await callGame(db, 'rename', { method: 'POST', cookie, body: { name: bad }, now });
+      assert.equal(r.status, 400, `不合格名稱 "${bad}" 應回 400`);
+    }
+    let me = (await callGame(db, 'me', { cookie, now })).data;
+    assert.equal(me.name, '舊名字');
+    assert.equal(me.rename.freeAvailable, true, '改名失敗不得消耗免費次數');
+
+    // 第一次免費改名（剛創帳號 0 秒也能改，舊 7 天限制已移除）
+    const first = await callGame(db, 'rename', { method: 'POST', cookie, body: { name: '第一次免錢' }, now: now + 100 });
+    assert.equal(first.status, 200);
+    assert.equal(first.data.name, '第一次免錢');
+    assert.equal(first.data.rename.freeAvailable, false);
+    assert.equal(first.data.coins, 6000, '第一次改名免費不扣金幣');
+
+    // 立刻（不到 1 秒，不必等 7 天！）改第二次，沒卡被擋下並回 402 need-rename-card
+    const noCard = await callGame(db, 'rename', { method: 'POST', cookie, body: { name: '想白嫖改名' }, now: now + 200 });
+    assert.equal(noCard.status, 402);
+    assert.equal(noCard.data.error, 'need-rename-card');
+    assert.equal(db.sql.prepare('SELECT name FROM players WHERE id = ?').get('g:renamer').name, '第一次免錢');
+
+    // 去商店買 1 張改名卡（扣 5,000 -> 剩 1,000）
+    const buyCard = await callGame(db, 'shop/buy', {
+      method: 'POST',
+      cookie,
+      body: { itemId: RENAME_CARD_ID, orderId: 'ord_rename_flow_card1' },
+      now: now + 300,
+    });
+    assert.equal(buyCard.status, 200);
+    assert.equal(buyCard.data.shop.renameCards, 1);
+
+    // 有卡時輸入同名或空白：不扣卡！
+    const sameErr = await callGame(db, 'rename', { method: 'POST', cookie, body: { name: '第一次免錢' }, now: now + 400 });
+    assert.equal(sameErr.status, 400);
+    me = (await callGame(db, 'me', { cookie, now: now + 410 })).data;
+    assert.equal(me.shop.renameCards, 1, '同名錯誤不得扣改名卡');
+
+    // 模擬資料庫斷線失敗：不扣卡！
+    const origBatch = db.batch;
+    db.batch = async () => { throw new Error('simulated network drop'); };
+    const netFail = await callGame(db, 'rename', { method: 'POST', cookie, body: { name: '斷線新名字' }, now: now + 450 });
+    assert.equal(netFail.status, 500);
+    db.batch = origBatch;
+    me = (await callGame(db, 'me', { cookie, now: now + 460 })).data;
+    assert.equal(me.shop.renameCards, 1, '網路／交易失敗不得扣改名卡');
+    assert.equal(me.name, '第一次免錢');
+
+    // 正常第二次改名（距離第一次僅半秒，完全無 7 天限制）：成功改名並精準扣 1 張改名卡
+    const second = await callGame(db, 'rename', { method: 'POST', cookie, body: { name: '第二次用卡改' }, now: now + 500 });
+    assert.equal(second.status, 200);
+    assert.equal(second.data.name, '第二次用卡改');
+    assert.equal(second.data.shop.renameCards, 0);
+  }
+
+  // ==================== 流程 6-6：救濟金（< 100 且終身僅一次補到 500，隔天／隔月永不再出現） ====================
+  {
+    const now = Date.parse('2026-12-16T07:00:00Z');
+    const db = createMockD1();
+    seedPlayer(db, 'g:relief1', '東山再起', 100, now);
+    const cookie = seedSession(db, 'g:relief1');
+
+    // 剛好 100 金幣（>= 100）：不出現、不能領
+    let me = (await callGame(db, 'me', { cookie, now })).data;
+    assert.equal(me.relief.available, false);
+    const at100 = await callGame(db, 'relief', { method: 'POST', cookie, now });
+    assert.equal(at100.status, 409);
+
+    // 輸到剩 35 金幣（< 100）且從未領過：出現救濟金，領取補到 500（+465）
+    db.sql.prepare('UPDATE players SET coins = 35 WHERE id = ?').run('g:relief1');
+    me = (await callGame(db, 'me', { cookie, now: now + 1000 })).data;
+    assert.equal(me.relief.available, true);
+    assert.equal(me.relief.used, false);
+
+    const claim = await callGame(db, 'relief', { method: 'POST', cookie, now: now + 2000 });
+    assert.equal(claim.status, 200);
+    assert.equal(claim.data.coins, 500);
+    assert.equal(claim.data.amount, 465);
+    assert.equal(claim.data.relief.available, false);
+    assert.equal(claim.data.relief.used, true);
+
+    // 之後又花到剩 10 金幣，就算過了 30 天（跨日、跨月）也永遠不再出現、不能再領！
+    db.sql.prepare('UPDATE players SET coins = 10 WHERE id = ?').run('g:relief1');
+    const thirtyDaysLater = now + 30 * 86400_000;
+    const futureCookie = seedSession(db, 'g:relief1', crypto.randomBytes(32).toString('hex'), thirtyDaysLater + 86400e3);
+    me = (await callGame(db, 'me', { cookie: futureCookie, now: thirtyDaysLater })).data;
+    assert.equal(me.relief.available, false, '領過一次後隔月再破產也永不出現');
+    assert.equal(me.relief.used, true);
+    const again = await callGame(db, 'relief', { method: 'POST', cookie: futureCookie, now: thirtyDaysLater });
+    assert.equal(again.status, 409);
+    assert.equal(db.sql.prepare('SELECT coins FROM players WHERE id = ?').get('g:relief1').coins, 10);
+  }
+
+  // ==================== 互動道具原子扣款帳本 chargePropThrow ====================
+  {
+    const now = Date.parse('2026-12-16T08:00:00Z');
+    const db = createMockD1();
+    const sumProps = PROPS.reduce((s, p) => s + p.price, 0); // 20+20+50+50+80+100 = 320
+    seedPlayer(db, 'g:thrower', '神射手', sumProps + 15, now);
+
+    let remain = sumProps + 15;
+    for (const p of PROPS) {
+      const txId = `tx_${p.id}_01`;
+      const r = await chargePropThrow(db, { txId, accountId: 'g:thrower', game: 'liar-dice', propId: p.id, now });
+      assert.equal(r.ok, true);
+      assert.equal(r.price, p.price);
+      remain -= p.price;
+      assert.equal(r.coins, remain);
+
+      // 重複 txId 冪等不重複扣
+      const dup = await chargePropThrow(db, { txId, accountId: 'g:thrower', game: 'liar-dice', propId: p.id, now });
+      assert.equal(dup.ok, true);
+      assert.equal(dup.alreadyDone, true);
+      assert.equal(dup.coins, remain);
+    }
+    assert.equal(remain, 15);
+
+    // 剩 15 金幣丟 20 金幣番茄：拒絕且餘額維持 15
+    const fail = await chargePropThrow(db, {
+      txId: 'tx_poor_tomato',
+      accountId: 'g:thrower',
+      game: 'liar-dice',
+      propId: PROP_BY_ID.tomato.id,
+      now,
+    });
+    assert.equal(fail.ok, false);
+    assert.equal(fail.code, 'insufficient-coins');
+    assert.equal(fail.coins, 15);
+    assert.equal(db.sql.prepare('SELECT coins FROM players WHERE id = ?').get('g:thrower').coins, 15);
+  }
+
+  console.log('PASS 商店 19 品項購買冪等、穿戴同步、改名卡新規則、救濟金終身一次、6 道具扣款與五專案共用檔案核對');
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  runShopTests().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

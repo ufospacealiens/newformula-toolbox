@@ -1,8 +1,8 @@
 /* 版面：上方是箱子的標誌和收納的螺帽球，下面左邊是工具格、右邊是說明牌；手機時說明牌從底部滑出。 */
 /*FONTS*/
-@font-face { font-family: 'NF Sans'; font-weight: 400; font-display: swap; src: url(fonts/sans-400.ecaa767d.woff2) format('woff2'); }
-@font-face { font-family: 'NF Sans'; font-weight: 500; font-display: swap; src: url(fonts/sans-500.39e4bbe5.woff2) format('woff2'); }
-@font-face { font-family: 'NF Sans'; font-weight: 900; font-display: swap; src: url(fonts/sans-900.d31b77e1.woff2) format('woff2'); }
+@font-face { font-family: 'NF Sans'; font-weight: 400; font-display: swap; src: url(fonts/sans-400.6657a966.woff2) format('woff2'); }
+@font-face { font-family: 'NF Sans'; font-weight: 500; font-display: swap; src: url(fonts/sans-500.ddc1221e.woff2) format('woff2'); }
+@font-face { font-family: 'NF Sans'; font-weight: 900; font-display: swap; src: url(fonts/sans-900.af11107b.woff2) format('woff2'); }
 @font-face { font-family: 'NF Mono'; font-weight: 500; font-display: swap; src: url(fonts/mono.49b98fba.woff2) format('woff2'); }
 @font-face { font-family: 'NF Pixel'; font-weight: 400; font-display: swap; src: url(fonts/pixel.4442e9ca.woff2) format('woff2'); }
 /*/FONTS*/
@@ -393,11 +393,13 @@ body:not(.is-games) .player { display: none; }
 .acct-cam svg { width: 20px; height: 20px; }
 @media (hover: hover) { .acct-cam:hover { background: #3D3932; } }
 .acct-head { display: flex; align-items: center; justify-content: center; gap: 10px; }
-.acct-head[hidden], .u-rename[hidden] { display: none; }
+.acct-head[hidden], .u-rename[hidden], .u-rename-row[hidden], .acct-shop-jump[hidden] { display: none; }
 .gdlg .acct-head h2 { padding-right: 0; overflow-wrap: anywhere; font-size: clamp(17px, 4.5vw, 20px); }
+.acct-title-row { display: flex; align-items: center; justify-content: center; min-height: 22px; margin-top: -8px; }
+.acct-lv-sub { font-size: 13.5px; font-weight: 700; color: var(--dim); }
 .acct-edit { flex: none; min-height: 32px; padding: 0 11px; border: 2px solid var(--ink); border-radius: 8px; background: var(--slot); color: var(--ink); font-size: 14px; font-weight: 700; cursor: pointer; }
 @media (hover: hover) { .acct-edit:hover { background: #FFFFFF; } }
-.u-rename { display: grid; gap: 6px; text-align: left; }
+.u-rename { display: grid; gap: 8px; text-align: left; }
 .u-rename-row { display: flex; gap: 8px; }
 .u-rename-row input { flex: 1; min-width: 0; min-height: 42px; padding: 0 12px; border: 2px solid var(--ink); border-radius: 8px; background: #FFFDF6; color: var(--ink); font-size: 18px; font-weight: 700; }
 .u-rename-row input:disabled { opacity: .6; background: var(--plate); }
@@ -405,6 +407,12 @@ body:not(.is-games) .player { display: none; }
 .u-rename-row button:disabled { opacity: .5; cursor: default; }
 .u-rename-msg { margin: 0; font-size: 12.5px; color: var(--dim); line-height: 1.45; }
 .u-rename-msg.err { color: #B82914; font-weight: 700; }
+.acct-shop-jump { width: 100%; min-height: 42px; border: 2px solid var(--ink); border-radius: 9px; background: var(--gold); color: var(--ink); font-size: 15px; font-weight: 900; cursor: pointer; box-shadow: 0 2px 0 var(--ink); }
+.acct-shop-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.acct-shop-btn, .acct-bag-btn { min-height: 44px; border: 2px solid var(--ink); border-radius: 10px; font-size: 15px; font-weight: 900; cursor: pointer; }
+.acct-shop-btn { background: #1b0f24; color: #fff3c8; box-shadow: inset 0 0 0 1.5px #ff5fb0, 0 2px 0 var(--ink); text-shadow: 0 0 4px #ffb300; }
+.acct-bag-btn { background: var(--slot); color: var(--ink); box-shadow: 0 2px 0 var(--ink); }
+@media (hover: hover) { .acct-bag-btn:hover { background: #FFFFFF; } }
 .acct-lv-card { display: grid; gap: 10px; padding: 14px 16px; border: 1.5px solid var(--seam); border-radius: 12px; background: var(--slot); text-align: left; }
 .acct-lv-top, .acct-lv-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .acct-lv-name { font-size: 18px; font-weight: 900; }

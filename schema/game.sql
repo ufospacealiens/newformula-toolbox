@@ -17,8 +17,8 @@ CREATE TABLE IF NOT EXISTS players (
   gift_pos INTEGER NOT NULL DEFAULT 0, -- 下一次領第幾天（0～6）
   gift_count INTEGER NOT NULL DEFAULT 0,
   gift_day TEXT,                       -- 最後一次領禮包的日期（台灣時間 YYYY-MM-DD）
-  relief_day TEXT,                     -- 最後一次領救濟金的日期
-  name_changed_at INTEGER,             -- 最後一次修改共用名稱的時間（毫秒，7 天冷卻）
+  relief_day TEXT,                     -- 領過救濟金的日期（NULL 代表這輩子還沒領過；每個帳號一生限領一次）
+  name_changed_at INTEGER,             -- 最後一次修改共用名稱的時間（毫秒）
   created_at INTEGER NOT NULL
 );
 
@@ -137,3 +137,45 @@ CREATE TABLE IF NOT EXISTS xp_log (
   PRIMARY KEY (match_key, player_id)
 );
 CREATE INDEX IF NOT EXISTS xp_log_player_at ON xp_log(player_id, at);
+
+-- 玩家商店狀態：改名卡張數、首次免費改名是否已用、目前穿戴的名牌底色／登場動畫／稱號
+CREATE TABLE IF NOT EXISTS player_shop (
+  player_id TEXT PRIMARY KEY,
+  rename_cards INTEGER NOT NULL DEFAULT 0 CHECK (rename_cards >= 0),
+  free_rename_used INTEGER NOT NULL DEFAULT 0 CHECK (free_rename_used IN (0, 1)),
+  eq_nameplate TEXT,
+  eq_entrance TEXT,
+  eq_title TEXT,
+  updated_at INTEGER NOT NULL
+);
+
+-- 玩家永久擁有的商店商品（名牌底色、登場動畫、稱號；主鍵防止重複購買）
+CREATE TABLE IF NOT EXISTS player_items (
+  player_id TEXT NOT NULL,
+  item_id TEXT NOT NULL,
+  bought_at INTEGER NOT NULL,
+  PRIMARY KEY (player_id, item_id)
+);
+CREATE INDEX IF NOT EXISTS player_items_player ON player_items(player_id, bought_at);
+
+-- 商店購買訂單紀錄（主鍵 player_id + order_id 確保網路斷線重送或連點兩次絕不重複扣款）
+CREATE TABLE IF NOT EXISTS shop_orders (
+  order_id TEXT NOT NULL,
+  player_id TEXT NOT NULL,
+  item_id TEXT NOT NULL,
+  price INTEGER NOT NULL CHECK (price >= 0),
+  at INTEGER NOT NULL,
+  PRIMARY KEY (player_id, order_id)
+);
+CREATE INDEX IF NOT EXISTS shop_orders_player_at ON shop_orders(player_id, at);
+
+-- 遊戲內丟互動道具扣款紀錄（主鍵 tx_id 防重，與 players 扣款及 coin_log 在同一筆交易完成）
+CREATE TABLE IF NOT EXISTS prop_ledger (
+  tx_id TEXT PRIMARY KEY,
+  player_id TEXT NOT NULL,
+  game TEXT NOT NULL,
+  prop_id TEXT NOT NULL,
+  price INTEGER NOT NULL CHECK (price > 0),
+  at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS prop_ledger_player_at ON prop_ledger(player_id, at);

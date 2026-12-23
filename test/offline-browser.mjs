@@ -12,7 +12,7 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
 const PAGES = [
   ['官網', path.join(ROOT, 'public'), 'https://newformula.pages.dev/#games', '#p-av-frame .nf-ph', '#wallet-num'],
   ...[['吹牛骰子', 'liar-dice'], ['象棋', 'chinese-chess'], ['德州', 'texas-holdem'], ['狼人殺', 'werewolf']].map(([n, g]) => [n, path.resolve(ROOT, '..', g, 'public'), `https://${g}.gametime-library-f5948618.workers.dev/`, '.hall-name', '.hall-coin']),
-].filter(([, dir]) => fs.existsSync(dir) || !console.log('提醒：隔壁沒有 ' + dir + '，這次沒測'));
+].filter(([, dir]) => fs.existsSync(dir) || (console.log('提醒：隔壁沒有 ' + dir + '，這次沒測'), false));
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 const ME = { ready: true, logged: true, name: '小魚乾', coins: 1234567, gift: { claimed: true, pos: 3, count: 3, amounts: [100, 100, 150, 150, 200, 200, 500] }, level: { lv: 3, name: '手感來了', points: 200, at: 100, next: 300 }, avatar: { slug: '', v: 0 }, shop: { equipped: {} }, rename: {}, relief: { available: false } };
 const browser = await chromium.launch({ channel: 'chrome' }).catch(() => chromium.launch({ channel: 'msedge' })).catch(() => chromium.launch());

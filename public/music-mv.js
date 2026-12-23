@@ -48,6 +48,7 @@ export class MvPlayer {
     this.time = 0;
     this.duration = 0;
     this.movedTo = -1;
+    this.captionTicks = 40; // 約前十秒
     clearTimeout(this.watchTimer);
     this.lock();
   }
@@ -135,7 +136,10 @@ export class MvPlayer {
   post(message) { this.frame?.contentWindow?.postMessage(JSON.stringify(message), YT); }
   send(func, args = []) { this.post({ event: 'command', func, args, id: 'nf-mv', channel: 'widget' }); }
 
-  play() { this.send('playVideo'); }
+  play() {
+    this.send('playVideo');
+    if (!this.started) this.watch(); // 還是沒動的話，再提醒一次要點影片
+  }
   pause() { this.send('pauseVideo'); }
   seek(sec) { this.time = sec; this.send('seekTo', [sec, true]); }
 
@@ -177,8 +181,11 @@ export class MvPlayer {
     if (Number.isFinite(info.playerState)) this.setState(info.playerState);
     if (this.started && Number.isFinite(info.currentTime) && info.currentTime !== this.movedTo) {
       this.movedTo = info.currentTime;
+      this.captionTicks--;
       this.lock();
     }
+    // 有些影片會自己跑出字幕，畫面鎖住就關不掉：預設關閉。字幕開播後才載入、早晚不一定，所以剛開始多送幾次
+    if (this.started && this.captionTicks > 0) this.send('unloadModule', ['captions']);
     if (this.started) this.cb.onTime();
   }
 

@@ -34,22 +34,23 @@ const tracks = [
   ["d","第四首","B 另外一輯"],["e","第五首","B 另外一輯"], ["f","第六首","B 另外一輯"]
 ].map(([id,title,folder],i)=>({id,name:title+".wav",title,artist:"測試歌手 "+(i%3),album:folder,folder,trackNo:i+1,size:384044,duration:12,ext:"WAV",streamUrl:"/api/music/stream/"+id,lyricsUrl:id==="a"?"/api/music/lyrics/a":"",addedAt:Date.now()}));
 
-// 假的 YouTube 嵌入框：照官方嵌入框的訊息格式回話。影片長 12 秒；編號 bad 開頭的不給嵌入
+// 假的 YouTube 嵌入框：照官方嵌入框的訊息格式回話。影片長 12 秒（long 開頭 40 秒）；bad 開頭的不給嵌入，tap 開頭的要點一下影片才播
 const fakeYoutube = `<!doctype html><body style="background:#224"><script>
 let id=location.pathname.split("/").pop(), state=-1, t=Number(new URLSearchParams(location.search).get("start")||0), hello=false;
 window.calls=[];
+const len=()=>id.startsWith("long")?40:12;
 const tell=(event,info)=>parent.postMessage(JSON.stringify({event,info,id:"nf-mv",channel:"widget"}),"*");
-const info=(extra)=>tell("infoDelivery",{currentTime:t,duration:id.startsWith("long")?40:12,playerState:state,videoData:{video_id:id},...extra});
-const go=()=>{ if(id.startsWith("bad")) { tell("onError",150); return; } state=3; info(); setTimeout(()=>{state=1;tell("onStateChange",1);info();},120); };
+const info=(extra)=>tell("infoDelivery",{currentTime:t,duration:len(),playerState:state,videoData:{video_id:id},...extra});
+const go=()=>{ if(id.startsWith("bad")) { tell("onError",150); return; } if(id.startsWith("tap")&&!window.clicks) return; state=3; info(); setTimeout(()=>{state=1;tell("onStateChange",1);info();},120); };
 addEventListener("message",e=>{ const m=JSON.parse(e.data);
   if(m.event==="listening"){ if(!hello){hello=true; tell("initialDelivery",{playerState:-1,videoData:{video_id:id}}); setTimeout(go,60);} return; }
   window.calls.push([m.func,m.args]);
-  if(m.func==="pauseVideo"){state=2;tell("onStateChange",2);} if(m.func==="playVideo"){state=1;tell("onStateChange",1);}
+  if(m.func==="pauseVideo"){state=2;tell("onStateChange",2);} if(m.func==="playVideo"&&(window.clicks||!id.startsWith("tap"))){state=1;tell("onStateChange",1);}
   if(m.func==="seekTo"){t=m.args[0];info();}
   if(m.func==="loadVideoById"){ id=m.args[0]; t=m.args[1]||0; state=-1; go(); } });
 window.finish=()=>{t=12;state=0;tell("onStateChange",0);};
-addEventListener('click',()=>{window.clicks=(window.clicks||0)+1;});
-setInterval(()=>{ if(state===1&&!window.stuck){t=Math.min(12,t+.1);info();} },100);
+addEventListener('click',()=>{window.clicks=(window.clicks||0)+1; if(id.startsWith("tap")&&state<0) go();});
+setInterval(()=>{ if(state===1&&!window.stuck){t=Math.min(len(),t+.1);info();} },100);
 <\/script>`;
 
 async function fixture(browser, { options = {}, songs = tracks, start = [], overrides = {}, prefs, expiredStatus = false, mv = {}, mvAlt = {}, mvOffline = false } = {}) {
@@ -166,6 +167,24 @@ const mvState = (page, state) => page.waitForFunction(state => document.querySel
 const box = locator => locator.evaluate(el => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); });
 const audioPaused = page => page.evaluate(() => window.fixtureDecks.every(d => d.paused));
 const mvSongs = Object.fromEntries(tracks.map(t => [`${t.title}|${t.artist}`.toLowerCase(), { a:["videoAAAAAA","videoAAAAA2"], b:"videoBBBBBB", d:["bad__DDDDDD","videoDDDDDD"], e:"bad__EEEEEE" }[t.id]]).filter(([, v]) => v));
+
+const longMv = { "焦點甲 龘麤驫|測試歌手 0":["longAAAAAAA","longAAAAAA2"], "焦點乙|測試歌手 1":"longBBBBBBB" };
+const longSongs = { a:{ duration:40 }, b:{ duration:40 } };
+const musicAt = (page, from, to) => page.waitForFunction(([from, to]) => window.fixtureDecks.some(d => !d.paused && d.currentTime >= from && d.currentTime < to), [from, to]);
+const lastLoad = (frame, id, from) => frame.waitForFunction(([id, from]) => { const c = window.calls.filter(c => c[0] === "loadVideoById").at(-1); return c?.[1][0] === id && c[1][1] >= from; }, [id, from]);
+const setHidden = (page, hidden) => page.evaluate(hidden => {
+  Object.defineProperty(document, "visibilityState", { configurable:true, get:() => hidden ? "hidden" : "visible" });
+  document.dispatchEvent(new Event("visibilitychange"));
+}, hidden);
+async function phoneMv(p) { // 手機：放第一首、打開「正在播放」、開 MV，播到第 5 秒
+  await row(p,"a").click();
+  await waitForPlaying(p,"a");
+  await p.locator(".mz-dock-info").click();
+  await p.locator(".mz-sheet-head .mz-mv-chip").click();
+  await mvState(p,"phone");
+  await p.waitForFunction(() => document.querySelector(".mz-mctrl .mz-time").textContent === "0:05");
+  return mvFrame(p);
+}
 
 const cases = [
   ["沒有音量條，以前記住的小聲和靜音也不再有作用", { prefs:{ volume:.2, muted:true } }, async ({p}) => {
@@ -351,6 +370,124 @@ const cases = [
     await mvState(p,"phone");
     await p.waitForFunction(() => document.body.classList.contains("mz-sheet-open"));
     assert.equal(embeds.length, 1);
+  }],
+  ["換一支、這首不要 MV：都接著原本的進度；影片自己帶的字幕會關掉", { mv:longMv, overrides:longSongs, mvAlt:{ "焦點甲 龘麤驫|測試歌手 0":[["longAAAAAAA","第一支","頻道甲",200],["longAAAAAA2","第二支","頻道乙",215]] } }, async ({p}) => {
+    await row(p,"a").click();
+    await waitForPlaying(p,"a");
+    await mvChip(p).click();
+    const frame = await mvFrame(p);
+    const at = text => p.waitForFunction(text => document.querySelector(".mz-dock .mz-time").textContent === text, text);
+    const captionsOff = () => frame.waitForFunction(() => window.calls.some(c => c[0] === "unloadModule" && c[1][0] === "captions"));
+    await at("0:05");
+    await captionsOff();
+    await p.locator(".mz-dock-vol .mz-mv-link", { hasText:"換一支" }).click();
+    await frame.evaluate(() => { window.calls.length = 0; });
+    await p.locator(".mz-mv-dlg .mz-q-item").nth(1).click();
+    await lastLoad(frame, "longAAAAAA2", 5);
+    await captionsOff();
+    await at("0:07");
+    await p.locator(".mz-dock-vol .mz-mv-link", { hasText:"換一支" }).click();
+    await p.locator(".mz-mv-dlg", { hasText:"第一支" }).getByText("這首不要 MV").click();
+    await musicAt(p, 6.9, 11);
+  }],
+  ["手機看 MV 收起面板就改播音樂，換歌不會自己彈出來，打開再接回 MV", { options:phone, mv:longMv, overrides:longSongs }, async ({p,embeds}) => {
+    const frame = await phoneMv(p);
+    const sheetOpen = () => p.evaluate(() => document.body.classList.contains("mz-sheet-open"));
+    const sheetPlay = p.locator(".mz-mctrl .mz-play-btn");
+    await p.locator(".mz-sheet-close").click();
+    await musicAt(p, 4.9, 9);
+    assert.equal(await frame.evaluate(() => window.calls.at(-1)[0]), "pauseVideo", "收起後影片要停，不可以繼續吃流量");
+    await frame.evaluate(() => { window.calls.length = 0; });
+    await p.waitForTimeout(450); // 面板滑走
+    await row(p,"b").click(); // 收著面板換一首有 MV 的歌
+    await waitForPlaying(p,"b");
+    await musicAt(p, .3, 6);
+    assert.equal(await sheetOpen(), false, "面板不可以自己彈出來");
+    assert.deepEqual(await frame.evaluate(() => window.calls.map(c => c[0])), [], "收著面板時不可以去載影片");
+    await musicAt(p, 3.6, 9);
+    await p.locator(".mz-dock-info").click();
+    await mvState(p,"phone");
+    await lastLoad(frame, "longBBBBBBB", 3.1);
+    assert.equal(await audioPaused(p), true);
+    await p.waitForFunction(() => document.querySelector(".mz-mctrl .mz-time").textContent === "0:06");
+    await sheetPlay.click(); // 暫停後收起：不會自己響起來，按播放才接著放音樂
+    await p.locator(".mz-sheet-close").click();
+    await p.waitForTimeout(600);
+    assert.equal(await audioPaused(p), true, "暫停中收起面板不可以自己開始播");
+    await dockPlay(p).click();
+    await musicAt(p, 5.9, 9);
+    await dockPlay(p).click(); // 音樂暫停後打開：也不會自己播，按播放才接回 MV
+    await p.waitForFunction(() => window.fixtureDecks.every(d => d.paused));
+    await frame.evaluate(() => { window.calls.length = 0; });
+    await p.locator(".mz-dock-info").click();
+    await p.waitForTimeout(500);
+    assert.deepEqual(await frame.evaluate(() => window.calls.map(c => c[0])), []);
+    await sheetPlay.click();
+    await mvState(p,"phone");
+    await lastLoad(frame, "longBBBBBBB", 5.9);
+    assert.equal(embeds.length, 1);
+  }],
+  ["手機鎖螢幕或切走時 MV 改播音樂接著放，回來再接回 MV", { options:phone, mv:longMv, overrides:longSongs }, async ({p}) => {
+    const frame = await phoneMv(p);
+    await setHidden(p, true);
+    await musicAt(p, 4.9, 8);
+    await p.waitForTimeout(500);
+    await setHidden(p, false);
+    await lastLoad(frame, "longAAAAAAA", 5.3);
+    await mvState(p,"phone");
+    await p.waitForFunction(() => document.querySelector(".mz-mctrl .mz-time").textContent === "0:07");
+    await frame.evaluate(() => { state = 2; tell("onStateChange", 2); }); // 系統搶先一步停掉影片
+    await p.waitForFunction(() => document.querySelector(".mz-mctrl .mz-play-btn use").getAttribute("href").includes("ic-play"));
+    await setHidden(p, true);
+    await musicAt(p, 6.9, 10);
+    await setHidden(p, false);
+    await mvState(p,"phone");
+    await p.waitForFunction(() => document.querySelector(".mz-mctrl .mz-time").textContent === "0:09");
+    await p.locator(".mz-mctrl .mz-play-btn").click(); // 自己暫停的就不會響
+    await setHidden(p, true);
+    await p.waitForTimeout(500);
+    assert.equal(await audioPaused(p), true, "自己按暫停後鎖螢幕，不可以又響起來");
+  }],
+  ["電腦切到別的分頁，MV 照放不換", { mv:longMv, overrides:longSongs }, async ({p}) => {
+    await row(p,"a").click();
+    await waitForPlaying(p,"a");
+    await mvChip(p).click();
+    const frame = await mvFrame(p);
+    await p.waitForFunction(() => document.querySelector(".mz-dock .mz-time").textContent === "0:03");
+    await setHidden(p, true);
+    await p.waitForTimeout(400);
+    assert.equal(await audioPaused(p), true);
+    assert.equal(await frame.evaluate(() => window.calls.some(c => c[0] === "pauseVideo")), false);
+  }],
+  (() => { const mv = {}; return ["按同步時 MV 清單一起更新；沒抓到就留著原本的", { mv }, async ({p}) => {
+    await row(p,"a").click();
+    await waitForPlaying(p,"a");
+    assert.equal(await mvChip(p).textContent(), "沒有 MV");
+    Object.assign(mv, longMv);
+    await p.locator(".mz-st-actions button").click();
+    await p.waitForFunction(() => document.querySelector(".mz-dock .mz-mv-chip").textContent === "MV");
+    await p.route("**/api/music/mv", route => route.fulfill({ status:502, body:"" }));
+    const failed = p.waitForResponse(r => r.url().endsWith("/api/music/mv"));
+    await p.locator(".mz-st-actions button").click();
+    await failed;
+    await p.waitForTimeout(200);
+    assert.equal(await mvChip(p).textContent(), "MV");
+  }]; })(),
+  ["瀏覽器擋住自動播放時說「請點一下影片」，點了就播", { options:phone, mv:{ "焦點甲 龘麤驫|測試歌手 0":"tapAAAAAAAA" } }, async ({p}) => {
+    await p.evaluate(async () => { (await import(document.querySelector('link[href*="music-mv.js"]').href)).MvPlayer.blockedMs = 700; });
+    await row(p,"a").click();
+    await waitForPlaying(p,"a");
+    await p.locator(".mz-dock-info").click();
+    await p.locator(".mz-sheet-head .mz-mv-chip").click();
+    const hint = () => p.waitForFunction(() => document.querySelector(".mz-now-artist").textContent === "請點一下影片");
+    await hint();
+    await p.locator(".mz-mctrl .mz-play-btn").click(); // 按播放鍵沒用時要再提醒一次
+    await p.waitForFunction(() => document.querySelector(".mz-now-artist").textContent !== "請點一下影片");
+    await hint();
+    await p.waitForTimeout(300);
+    const [l,t,r,b] = await box(p.locator(".mz-mv"));
+    await p.mouse.click((l+r)/2, (t+b)/2);
+    await p.waitForFunction(() => document.querySelector(".mz-mctrl .mz-time").textContent === "0:01" && document.querySelector(".mz-now-artist").textContent.startsWith("測試歌手"));
   }],
   ["連不上 YouTube 時自己退回聽音樂", { mv:mvSongs, mvOffline:true }, async ({p}) => {
     const url = await p.evaluate(() => performance.getEntriesByType("resource").map(r => r.name).find(n => n.includes("music-mv.js")));

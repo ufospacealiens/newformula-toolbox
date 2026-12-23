@@ -4,7 +4,7 @@ import { setStatsUnlocked } from './private-stats.js?v=1111c514';
 import { initAccount, accountMode, passUrl } from './account.js?v=aa3dc00d';
 import { guardBack } from './nf-ui.js?v=5a8b048f';
 import { initChat, chatMode } from './chat.js?v=309d45a5';
-import { initMusic, setMusicUnlocked, setMusicActive } from './music.js?v=d6f0a294';
+import { initMusic, setMusicUnlocked, setMusicActive } from './music.js?v=48c30285';
 
 const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';

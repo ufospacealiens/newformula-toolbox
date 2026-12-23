@@ -1,7 +1,7 @@
 // 第三格私人音樂區：電腦瀏覽器版音樂播放器 ＋ DJ 級對拍自動混音引擎 ＋ 真隨機洗牌（對接 /api/music/*）
 // 僅在輸入密碼解鎖後才啟用；鎖上後立即停播並清空記憶體資料。
 import { analyzeAudioPCM, computeBeatmatchPlan, buildSmartShuffleOrder } from './music-engine.js?v=7c706196';
-import { MvPlayer, YT_LOGIN_URL, videoIdOf, videoIdInTags } from './music-mv.js?v=5c8e14bf';
+import { MvPlayer, YT_LOGIN_URL, videoIdOf, videoIdInTags } from './music-mv.js?v=d76439be';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const IS_IOS = typeof navigator !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
@@ -363,6 +363,9 @@ class CrossfadeEngine {
     // MV 模式：mvOn＝使用者開著 MV；mvTrack＝現在這首真的在播影片（沒有影片的歌照常走音軌）
     this.mvOn = false;
     this.mvTrack = null;
+    // mvAway＝影片現在看不到（手機收起「正在播放」、手機平板鎖螢幕或切走）：先改播音樂，看得到再接回影片
+    this.mvAway = false;
+    this.mvStoppedAt = 0; // 影片不是我們按暫停、自己停下來的時間
     this.mvPlayer = null;
     this.mvIds = [];
     this.mvStart = 0;
@@ -618,7 +621,7 @@ class CrossfadeEngine {
     const wasPlaying = this.isPlaying;
     this.mvOn = on;
     if (on) {
-      if (track) this.playMv(track, this.cb.findMv?.(track) || [], pos);
+      if (track && !this.mvAway) this.playMv(track, this.cb.findMv?.(track) || [], pos);
     } else {
       const wasMv = Boolean(this.mvTrack);
       this.leaveMv();
@@ -632,6 +635,26 @@ class CrossfadeEngine {
     this.syncWakeLock();
     this.cb.onMvState?.();
     this.cb.onPlayState();
+  }
+
+  // 看不到影片就從同一秒改播音樂（不白白吃流量，鎖螢幕也不會斷）；看得到了再接回影片。暫停中的先不動，按播放時才換
+  setMvAway(away) {
+    if (this.mvAway === away) return;
+    this.mvAway = away;
+    // 手機鎖螢幕時系統可能搶先一步停掉影片，剛停的也算還在播
+    if (this.mvMisplaced && (this.isPlaying || (away && Date.now() - this.mvStoppedAt < 1000))) this.switchMv();
+  }
+
+  // 現在播的（影片或音樂）和看不看得到不合
+  get mvMisplaced() {
+    if (!this.mvOn) return false;
+    return this.mvTrack ? this.mvAway : !this.mvAway && Boolean(this.cb.findMv?.(this.currentTrack)?.length);
+  }
+
+  switchMv() {
+    const going = this.playTrack(this.currentTrack, { startAt: this.displayTime });
+    this.cb.onMvState?.();
+    return going;
   }
 
   // 回傳有沒有影片可以播。startAt：從音樂切過來時接著原本的秒數（影片比較短、超過片尾時 YouTube 會自己從頭播）
@@ -653,7 +676,10 @@ class CrossfadeEngine {
       onState: () => {
         if (!this.mvTrack) return;
         if (player.playing) this.wantPlaying = true;
-        else if (player.paused) this.wantPlaying = false;
+        else if (player.paused) {
+          if (this.wantPlaying) this.mvStoppedAt = Date.now();
+          this.wantPlaying = false;
+        }
         if (player.buffering) this.showWaiting('loading');
         else if (player.playing) this.setLink('');
         this.syncWakeLock();
@@ -1648,7 +1674,7 @@ class CrossfadeEngine {
 
   // 背景預載下一首歌到閒置軌道，消除雲端串流換歌延遲
   async preloadNext(track) {
-    if (track && this.mvOn && this.cb.findMv?.(track)?.length) return; // 下一首會播影片，不用先抓音檔
+    if (track && this.mvOn && !this.mvAway && this.cb.findMv?.(track)?.length) return; // 下一首會播影片，不用先抓音檔
     if (!track) {
       this.preloadAbort?.abort();
       this.preloadedTrackId = '';
@@ -1766,7 +1792,7 @@ class CrossfadeEngine {
   // 立即播放某首歌（支援 DJ 級變速不變調對拍混音、跳過前奏空白與響度平衡）
   async playTrack(track, { crossfade = false, manual = false, durationSec = null, allowSameTrack = false, startAt: resumeAt = 0, onFailure } = {}) {
     if (!track) return;
-    if (this.mvOn && this.playMv(track, this.cb.findMv?.(track) || [], resumeAt)) return;
+    if (this.mvOn && !this.mvAway && this.playMv(track, this.cb.findMv?.(track) || [], resumeAt)) return;
     this.leaveMv();
     const seq = ++this.playSeq;
     this.wantPlaying = true;
@@ -1948,6 +1974,10 @@ class CrossfadeEngine {
 
   async togglePlay() {
     if (!this.currentTrack) return false;
+    if (!this.isPlaying && this.mvMisplaced) {
+      await this.switchMv();
+      return this.isPlaying;
+    }
     if (this.mvTrack) {
       this.setLink('');
       if (this.isPlaying) {
@@ -2245,11 +2275,13 @@ function setMobileSheet(open) {
   mobileSheetOpen = next;
   document.body.classList.toggle('mz-sheet-open', next);
   if (ui.right) ui.right.setAttribute('aria-hidden', mobileMq.matches && !next ? 'true' : 'false');
+  syncMvAway();
 }
 mobileMq.addEventListener('change', () => {
   if (!mobileMq.matches && mobileSheetOpen) setMobileSheet(false);
   // 手機看 MV 轉成橫的再轉回直的：把「正在播放」打開，影片才不會不見
   if (mobileMq.matches && engine?.mvTrack) setMobileSheet(true);
+  syncMvAway();
 });
 
 // 往下拖收合：拖超過面板四分之一、或往下快速一撥就收合，否則彈回去。
@@ -2860,12 +2892,19 @@ function findMv(track) {
 }
 
 async function loadMvMap() {
-  const read = (path) => fetch('/api/music/' + path).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+  const read = (path) => fetch('/api/music/' + path).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const [map, mine] = await Promise.all([read('mv'), read('mv/mine')]);
   if (!unlocked) return;
-  mvMap = map || {};
-  mvMine = mine || {};
+  // 沒抓到就留著原本的
+  if (map) mvMap = map;
+  if (mine) mvMine = mine;
   updateMvUI();
+}
+
+// 按同步：歌單和 MV 清單一起更新，剛加的新歌才看得到 MV
+function syncCloud() {
+  fetchCloudLibrary(true);
+  loadMvMap();
 }
 
 async function saveMv(track, id) {
@@ -2894,9 +2933,23 @@ function learnMvFromFile(track) {
 
 // ---------- MV：畫面 ----------
 const mvCanShrink = () => window.innerWidth > 1040 && window.innerHeight >= 500;
+const phoneOnSide = () => window.innerHeight < 500 && window.innerWidth > window.innerHeight; // 手機橫放
+
+// 手機收起「正在播放」、手機平板鎖螢幕或切到別的 App：看不到影片。電腦切分頁不算，影片照放
+function syncMvAway() {
+  if (!engine || !unlocked) return;
+  const left = document.visibilityState === 'hidden' && (IS_IOS || !finePointer.matches);
+  engine.setMvAway(left || (mobileMq.matches && !mobileSheetOpen && !phoneOnSide()));
+}
+
+function openMv() {
+  if (mobileMq.matches) setMobileSheet(true);
+  engine.setMv(true);
+}
+
 function mvLayout() {
   if (!engine?.mvOn) return '';
-  if (window.innerHeight < 500 && window.innerWidth > window.innerHeight) return 'big'; // 手機橫放
+  if (phoneOnSide()) return 'big';
   if (mobileMq.matches) return engine.mvTrack ? 'phone' : '';
   if (!mvCanShrink()) return 'big';
   return mvView || (finePointer.matches ? 'mid' : 'big');
@@ -2922,7 +2975,7 @@ function makeMvChip() {
   b.onclick = () => {
     const track = engine.currentTrack;
     if (engine.mvOn) engine.setMv(false);
-    else if (!track || findMv(track).length) engine.setMv(true);
+    else if (!track || findMv(track).length) openMv();
     else openMvPicker(track);
   };
   return b;
@@ -2952,6 +3005,7 @@ function afterMvLogin() {
   if (!mvLoginOpened || document.visibilityState !== 'visible') return;
   mvLoginOpened = false;
   if (engine.mvTrack) engine.mvPlayer.reopen();
+  else engine.mvPlayer?.close(); // 影片正讓給音樂：接回來時重新打開
   updateMvUI();
 }
 
@@ -2999,10 +3053,11 @@ async function openMvPicker(track) {
   const choose = async (id) => {
     dlg.close();
     mvBroken.delete(id);
+    const startAt = engine.displayTime;
     const saving = saveMv(track, id);
     if (engine.currentTrack?.id === track.id) {
-      if (!engine.mvOn && id) engine.setMv(true);
-      else if (engine.mvOn) engine.playTrack(track);
+      if (!engine.mvOn && id) openMv();
+      else if (engine.mvOn) engine.playTrack(track, { startAt }); // 接著原本的進度，不從頭
     }
     if (!await saving) engine.cb.onError('影片沒有存成功，下次要再選一次');
   };
@@ -3217,7 +3272,7 @@ function mountUI() {
   mobileSyncBtn.title = '重新同步雲端歌單';
   mobileSyncBtn.setAttribute('aria-label', '重新同步雲端歌單');
   mobileSyncBtn.append(icon('ic-sync'));
-  mobileSyncBtn.onclick = () => fetchCloudLibrary(true);
+  mobileSyncBtn.onclick = syncCloud;
   tbTitleRow.append(listTitle, mobileSyncBtn);
   const listMeta = el('p', 'mz-meta', '0 首歌曲');
   tbLeft.append(tbTitleRow, listMeta);
@@ -3793,7 +3848,7 @@ function renderStatusCard() {
     syncBtn.type = 'button';
     syncBtn.disabled = cloudState.loading;
     syncBtn.append(icon('ic-sync'), el('span', '', '重新同步'));
-    syncBtn.onclick = () => fetchCloudLibrary(true);
+    syncBtn.onclick = syncCloud;
     actions.append(syncBtn);
     head.append(actions);
   }
@@ -4123,7 +4178,7 @@ function renderChangelogView() {
     btn.type = 'button';
     btn.disabled = cloudState.loading;
     btn.append(icon('ic-sync'), el('span', '', cloudState.loading ? '檢查中…' : '立即檢查更新'));
-    btn.onclick = () => fetchCloudLibrary(true);
+    btn.onclick = syncCloud;
     bar.append(btn);
   }
   ui.trackWrap.append(bar);
@@ -4461,7 +4516,7 @@ function updateNowPlayingUI() {
 
   ui.nowTitle.textContent = t ? t.title : '尚未選擇歌曲';
   // 連線狀態（A 案）：歌手那行換成狀態文字，圈圈與紅色重試鍵由樣式依 data-link 畫
-  const linkText = t ? LINK_TEXT[engine.link] || '' : '';
+  const linkText = t ? (engine.link === 'blocked' && engine.mvTrack ? '請點一下影片' : LINK_TEXT[engine.link] || '') : '';
   ui.dock.dataset.link = ui.right.dataset.link = linkText ? engine.link : '';
   ui.nowArtist.textContent = linkText && mobileMq.matches ? linkText
     : t ? `${t.artist}${t.album ? ' · ' + t.album : ''}` : '點選左側歌曲或載入混音試聽';
@@ -4698,7 +4753,6 @@ export function initMusic(opts = {}) {
     findMv,
     makeMvPlayer: (cb) => new MvPlayer(ui.mvStage, cb),
     onMvState: () => {
-      if (engine.mvTrack && mobileMq.matches) setMobileSheet(true);
       renderRightPanel();
       updateMvUI();
     },
@@ -4811,8 +4865,10 @@ export function initMusic(opts = {}) {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
       saveResumeProgress(true);
+      syncMvAway();
     } else if (engine) {
       afterMvLogin();
+      syncMvAway();
       engine.syncWakeLock();
       // iPhone 切回畫面時，若混音模式正在播但 AudioContext 被系統打斷（interrupted），自動喚醒
       if (engine.useIosWebAudio && engine.isPlaying && engine.iosCtx && engine.iosCtx.state !== 'running') {
@@ -4829,7 +4885,7 @@ export function initMusic(opts = {}) {
   let fitTimer = 0;
   window.addEventListener('resize', () => {
     clearTimeout(fitTimer);
-    fitTimer = setTimeout(() => { fitDesktopLayout(); updateMvUI(); }, 120);
+    fitTimer = setTimeout(() => { fitDesktopLayout(); syncMvAway(); updateMvUI(); }, 120);
     updateMvUI();
     scheduleListAids();
   });

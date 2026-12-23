@@ -589,7 +589,8 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
     for (const bad of [{}, { key: '', id: 'abcdefghijk' }, { key: 'x', id: 'short' }, { key: 'x', id: 5 }, { key: 'x' }, { key: 'x'.repeat(401), id: '' }]) assert.equal((await save(bad)).status, 400);
     assert.equal((await save({ key: 'x', id: '' }, 'text/plain')).status, 400);
     assert.deepEqual((await Promise.all([save({ key: '甲|1', id: 'aaaaaaaaaaa' }), save({ key: '乙|2', id: '' }), save({ key: '__proto__', id: 'ccccccccccc' })])).map((r) => r.status), [200, 200, 200]);
-    assert.equal(await (await mCall('mv/mine', mAuth)).text(), JSON.stringify(Object.fromEntries([['甲|1', 'aaaaaaaaaaa'], ['乙|2', ''], ['__proto__', 'ccccccccccc']])));
+    // 三筆同時存，誰先存完不一定：只比內容，不比順序
+    assert.deepEqual(Object.entries(JSON.parse(await (await mCall('mv/mine', mAuth)).text())).sort(), [['__proto__', 'ccccccccccc'], ['乙|2', ''], ['甲|1', 'aaaaaaaaaaa']]);
     // 兩台裝置都讀到同一份舊資料才寫：後寫的要重讀，不可蓋掉先寫的
     const bucket = mEnvBase.PRIVATE, get = bucket.get;
     const waiting = [];

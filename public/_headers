@@ -2,7 +2,7 @@
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
-  Content-Security-Policy: default-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' blob: https://cloudflareinsights.com https://newformula-chat.gametime-library-f5948618.workers.dev wss://newformula-chat.gametime-library-f5948618.workers.dev; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' blob: https://cloudflareinsights.com https://newformula-chat.gametime-library-f5948618.workers.dev wss://newformula-chat.gametime-library-f5948618.workers.dev; frame-src https://www.youtube.com; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   Cache-Control: no-cache
 
 /fonts/*
@@ -42,6 +42,10 @@
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
 /music.js
+  ! Cache-Control
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/music-mv.js
   ! Cache-Control
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 

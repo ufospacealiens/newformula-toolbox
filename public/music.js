@@ -1,6 +1,7 @@
 // 第三格私人音樂區：電腦瀏覽器版音樂播放器 ＋ DJ 級對拍自動混音引擎 ＋ 真隨機洗牌（對接 /api/music/*）
 // 僅在輸入密碼解鎖後才啟用；鎖上後立即停播並清空記憶體資料。
 import { analyzeAudioPCM, computeBeatmatchPlan, buildSmartShuffleOrder } from './music-engine.js?v=7c706196';
+import { MvPlayer, YT_LOGIN_URL, videoIdOf, videoIdInTags } from './music-mv.js?v=3bc0018e';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const IS_IOS = typeof navigator !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
@@ -26,8 +27,6 @@ const DEFAULT_PREFS = {
   crossfade: true,
   crossfadeSec: 6,
   trimSilence: true,
-  volume: 0.85,
-  muted: false,
   shuffle: false,
   repeat: 'all',        // 'all' | 'one' | 'off'
   iosMode: 'lockscreen', // 'lockscreen'（鎖屏省流） | 'automix'（亮屏混音）
@@ -323,6 +322,8 @@ class CrossfadeEngine {
   constructor(callbacks) {
     this.cb = callbacks;
     this.prefs = readStorage(PREF_KEY, DEFAULT_PREFS);
+    delete this.prefs.volume; // 2026-12-23 拿掉音量條：不沿用以前記住的音量和靜音，否則會卡在小聲
+    delete this.prefs.muted;
     this.ctx = null;
     this.decks = [this.makeAudio(), this.makeAudio()];
     this.activeIdx = 0; // 目前主軌道 0 或 1
@@ -358,6 +359,13 @@ class CrossfadeEngine {
     this.authGeneration = 0;
     this.authProbe = null;
     this.wantPlaying = false; // 僅在使用者真的按了播放時才顯示音軌錯誤，避免剛開網頁待命誤報紅字
+
+    // MV 模式：mvOn＝使用者開著 MV；mvTrack＝現在這首真的在播影片（沒有影片的歌照常走音軌）
+    this.mvOn = false;
+    this.mvTrack = null;
+    this.mvPlayer = null;
+    this.mvIds = [];
+    this.mvResume = null;
 
     // iPhone「亮屏混音模式」專用純前端 Web Audio 引擎狀態（AudioBuffer + GainNode + 硬體時鐘排程）
     this.iosCtx = null;
@@ -424,7 +432,7 @@ class CrossfadeEngine {
         if (i === this.activeIdx && !this.recovering) this.clearWaiting();
       });
       this.decks[i].addEventListener('error', () => {
-        if (i !== this.activeIdx || !this.wantPlaying || this.isRecovering) return;
+        if (i !== this.activeIdx || !this.wantPlaying || this.isRecovering || this.mvTrack) return;
         if (!this.decks[i].getAttribute('src')) return;
         this.recoverMidway();
       });
@@ -501,17 +509,20 @@ class CrossfadeEngine {
   get standByIdx() { return 1 - this.activeIdx; }
   get standByAudio() { return this.decks[this.standByIdx]; }
   get currentTrack() {
+    if (this.mvTrack) return this.mvTrack;
     if (this.useIosWebAudio) return this.iosActive?.track || this.iosPausedTrack || null;
     return this.deckTracks[this.activeIdx];
   }
   get isPlaying() {
+    if (this.mvTrack) return this.wantPlaying && (this.mvPlayer.playing || !this.mvPlayer.started);
     if (this.useIosWebAudio) return Boolean(this.iosActive);
     if (this.isRecovering && this.wantPlaying) return true; // 重新連線的空檔仍算播放中，按鈕與鎖定畫面不會閃成暫停
     return !this.activeAudio.paused && !this.activeAudio.ended;
   }
   get isRecovering() { return Boolean(this.recovering && this.recovering.seq === this.playSeq); }
-  get isDecoding() { return Boolean(this.useIosWebAudio && this.iosLoadingTrackId); }
+  get isDecoding() { return Boolean(!this.mvTrack && this.useIosWebAudio && this.iosLoadingTrackId); }
   get displayTime() {
+    if (this.mvTrack) return this.mvPlayer.time;
     if (this.useIosWebAudio) {
       if (this.iosActive && this.iosCtx) {
         const elapsed = Math.max(0, this.iosCtx.currentTime - this.iosActive.startCtx);
@@ -522,6 +533,7 @@ class CrossfadeEngine {
     return this.pendingSeekSec > 0 ? this.pendingSeekSec : (this.activeAudio.currentTime || 0);
   }
   get displayDuration() {
+    if (this.mvTrack) return this.mvPlayer.duration;
     if (this.useIosWebAudio) {
       return this.iosActive?.duration || this.iosPausedDur || this.restoredDuration || this.currentTrack?.duration || 0;
     }
@@ -596,8 +608,100 @@ class CrossfadeEngine {
     return this.iosCtx;
   }
 
+  // ---------- MV 模式 ----------
+  // 開著 MV 時：有影片的歌停掉音軌改播影片，播完一樣接下一首；沒有影片的照常播音樂。都不混音。
+  async setMv(on) {
+    if (this.mvOn === on) return;
+    const track = this.currentTrack;
+    const pos = this.displayTime;
+    const dur = this.displayDuration;
+    const wasPlaying = this.isPlaying;
+    this.mvOn = on;
+    if (on) {
+      if (track) this.playMv(track, this.cb.findMv?.(track) || [], { pos, dur });
+    } else {
+      const wasMv = Boolean(this.mvTrack);
+      this.leaveMv();
+      this.mvPlayer?.close();
+      if (wasMv && track && wasPlaying) {
+        await this.playTrack(track, { startAt: pos });
+      } else if (wasMv && track) {
+        this.restoreTrack(track, pos, dur, { scroll: false });
+      }
+    }
+    this.syncWakeLock();
+    this.cb.onMvState?.();
+    this.cb.onPlayState();
+  }
+
+  // 回傳有沒有影片可以播
+  playMv(track, ids, resume = null) {
+    if (!ids.length) return false;
+    ++this.playSeq;
+    this.wantPlaying = true;
+    this.cancelMix();
+    this.stopIosPlayback(false);
+    this.decks[0].pause();
+    this.decks[1].pause();
+    this.preloadAbort?.abort();
+    this.preloadedTrackId = '';
+    this.preloadStatus = 'idle';
+    this.mvIds = [...ids];
+    this.mvResume = resume?.pos > 3 ? resume : null;
+    const player = this.mvPlayer ||= this.cb.makeMvPlayer({
+      onState: () => {
+        if (!this.mvTrack) return;
+        if (player.playing) this.wantPlaying = true;
+        else if (player.paused) this.wantPlaying = false;
+        if (player.buffering) this.showWaiting('loading');
+        else if (player.playing) this.setLink('');
+        this.syncWakeLock();
+        this.cb.onPlayState();
+      },
+      onTime: () => {
+        if (!this.mvTrack) return;
+        // 從音樂切過來：影片和音檔一樣長（同一個來源）才接著原本的秒數，不一樣長就從頭看
+        if (this.mvResume && player.duration) {
+          if (Math.abs(player.duration - this.mvResume.dur) <= 4) player.seek(this.mvResume.pos);
+          this.mvResume = null;
+        }
+        this.cb.onTimeUpdate();
+      },
+      onEnded: () => { if (this.mvTrack) this.cb.onTrackEnded(); },
+      onBlocked: () => { if (this.mvTrack) { this.wantPlaying = false; this.setLink('blocked'); this.cb.onPlayState(); } },
+      onError: (reason) => {
+        const lost = this.mvTrack;
+        if (!lost) return;
+        if (reason === 'offline') { // 連不上 YouTube：退回聽音樂
+          this.setMv(false);
+          return;
+        }
+        this.cb.onMvBroken?.(lost, this.mvIds.shift());
+        if (this.mvIds.length) player.load(this.mvIds[0]);
+        else this.playTrack(lost);
+      },
+    });
+    this.mvTrack = track;
+    this.setLink('');
+    this.showWaiting('loading');
+    player.load(ids[0]);
+    this.cb.onTrackChanged(track);
+    this.cb.onMvState?.();
+    this.cb.onPlayState();
+    return true;
+  }
+
+  leaveMv() {
+    if (!this.mvTrack) return;
+    this.mvTrack = null;
+    this.mvResume = null;
+    // 還開著 MV 只是這首沒影片：留著播放器，下一首影片才能自動接著播（手機要靠第一次的點擊）
+    this.mvPlayer.pause();
+    this.setLink('');
+  }
+
   async syncWakeLock() {
-    const need = this.useIosWebAudio && this.prefs.keepAwake && this.isPlaying && document.visibilityState === 'visible';
+    const need = (this.mvOn || (this.useIosWebAudio && this.prefs.keepAwake)) && this.isPlaying && document.visibilityState === 'visible';
     if (need) {
       if (!this.wakeLock && navigator.wakeLock?.request) {
         try {
@@ -765,7 +869,7 @@ class CrossfadeEngine {
 
   // 用硬體時鐘 ctx.currentTime 預先排定下一首歌的起播與等功率混音淡入淡出
   scheduleIosAutoNext(nextTrack, nextBuf) {
-    if (!this.useIosWebAudio || !this.iosActive || !this.iosCtx || !this.prefs.crossfade) return;
+    if (this.mvOn || !this.useIosWebAudio || !this.iosActive || !this.iosCtx || !this.prefs.crossfade) return;
     if (!nextTrack || !nextBuf || this.iosActive.duration <= 6) return;
     this.cancelIosScheduled();
 
@@ -1113,6 +1217,7 @@ class CrossfadeEngine {
   // 重開網頁時原地還原上次聽到的歌與秒數（延遲載入不搶先發串流，等按播放再連線，完全不誤報錯誤也省流量）
   restoreTrack(track, sec = 0, savedDur = 0, { scroll = true } = {}) {
     if (!track) return;
+    this.leaveMv();
     ++this.playSeq;
     this.wantPlaying = false;
     this.setLink('');
@@ -1150,7 +1255,7 @@ class CrossfadeEngine {
   }
 
   applyVolume() {
-    const v = this.prefs.muted ? 0 : Math.max(0, Math.min(1, Number(this.prefs.volume) || 0));
+    const v = 1; // 音量固定 100%，大小聲由電腦、手機或喇叭調（2026-12-23 主意大師）
     if (this.iosMaster && this.iosCtx) {
       this.iosMaster.gain.setTargetAtTime(v, this.iosCtx.currentTime, 0.02);
     }
@@ -1166,8 +1271,7 @@ class CrossfadeEngine {
       this.deckGains[idx].gain.cancelScheduledValues(this.ctx.currentTime);
       this.deckGains[idx].gain.setValueAtTime(value, this.ctx.currentTime);
     } else {
-      const vol = this.prefs.muted ? 0 : this.prefs.volume;
-      this.decks[idx].volume = Math.max(0, Math.min(1, value * vol));
+      this.decks[idx].volume = Math.max(0, Math.min(1, value));
     }
   }
 
@@ -1513,7 +1617,7 @@ class CrossfadeEngine {
     this.watchPos = -1;
     if (this.watchTimer) return;
     this.watchTimer = setInterval(() => {
-      if (!this.wantPlaying || this.useIosWebAudio) {
+      if (!this.wantPlaying || this.useIosWebAudio || this.mvTrack) {
         clearInterval(this.watchTimer);
         this.watchTimer = 0;
         return;
@@ -1540,6 +1644,7 @@ class CrossfadeEngine {
 
   // 背景預載下一首歌到閒置軌道，消除雲端串流換歌延遲
   async preloadNext(track) {
+    if (track && this.mvOn && this.cb.findMv?.(track)?.length) return; // 下一首會播影片，不用先抓音檔
     if (!track) {
       this.preloadAbort?.abort();
       this.preloadedTrackId = '';
@@ -1657,9 +1762,12 @@ class CrossfadeEngine {
   // 立即播放某首歌（支援 DJ 級變速不變調對拍混音、跳過前奏空白與響度平衡）
   async playTrack(track, { crossfade = false, manual = false, durationSec = null, allowSameTrack = false, startAt: resumeAt = 0, onFailure } = {}) {
     if (!track) return;
+    if (this.mvOn && this.playMv(track, this.cb.findMv?.(track) || [])) return;
+    this.leaveMv();
     const seq = ++this.playSeq;
     this.wantPlaying = true;
     this.setLink('');
+    if (this.mvOn) crossfade = false;
     if (this.useIosWebAudio) {
       return this.playIosTrack(track, { crossfade, manual, durationSec, startOffset: resumeAt || null, seq, onFailure });
     }
@@ -1836,6 +1944,18 @@ class CrossfadeEngine {
 
   async togglePlay() {
     if (!this.currentTrack) return false;
+    if (this.mvTrack) {
+      this.setLink('');
+      if (this.isPlaying) {
+        this.wantPlaying = false;
+        this.mvPlayer.pause();
+      } else {
+        this.wantPlaying = true;
+        this.mvPlayer.play();
+      }
+      this.cb.onPlayState();
+      return this.wantPlaying;
+    }
     if (this.useIosWebAudio) {
       const seq = ++this.playSeq;
       this.setLink('');
@@ -1912,6 +2032,12 @@ class CrossfadeEngine {
     if (!Number.isFinite(dur) || dur <= 0) return;
     this.silenceStart = 0;
     const target = Math.max(0, Math.min(dur - 0.1, sec));
+    if (this.mvTrack) {
+      this.mvPlayer.seek(target);
+      this.cb.onTimeUpdate();
+      this.cb.onSeeked?.();
+      return;
+    }
     if (this.useIosWebAudio) {
       this.cancelIosScheduled();
       if (this.isPlaying) {
@@ -1937,7 +2063,7 @@ class CrossfadeEngine {
   tryAutoCrossfade(now) {
     const dur = this.activeAudio.duration;
     const cur = this.activeAudio.currentTime;
-    if (IS_IOS || !this.deckGains || !this.isPlaying || !this.prefs.crossfade || this.mixing || !Number.isFinite(dur) || dur <= 8 || !this.cb.getNextTrack?.()) return;
+    if (this.mvOn || IS_IOS || !this.deckGains || !this.isPlaying || !this.prefs.crossfade || this.mixing || !Number.isFinite(dur) || dur <= 8 || !this.cb.getNextTrack?.()) return;
     const rem = dur - cur;
     const cf = Math.min(this.prefs.crossfadeSec, dur * 0.42);
     const info = this.getAnalysis(this.currentTrack?.id);
@@ -2038,6 +2164,10 @@ class CrossfadeEngine {
   }
 
   stopAllAndClear() {
+    this.mvOn = false;
+    this.leaveMv();
+    this.mvPlayer?.destroy();
+    this.mvPlayer = null;
     ++this.playSeq;
     ++this.authGeneration;
     this.authProbe = null;
@@ -2114,6 +2244,8 @@ function setMobileSheet(open) {
 }
 mobileMq.addEventListener('change', () => {
   if (!mobileMq.matches && mobileSheetOpen) setMobileSheet(false);
+  // 手機看 MV 轉成橫的再轉回直的：把「正在播放」打開，影片才不會不見
+  if (mobileMq.matches && engine?.mvTrack) setMobileSheet(true);
 });
 
 // 往下拖收合：拖超過面板四分之一、或往下快速一撥就收合，否則彈回去。
@@ -2705,6 +2837,212 @@ function addLocalFiles(fileList) {
   if (!engine.currentTrack) playFromList(added, 0);
 }
 
+// ---------- MV：哪首歌配哪支影片 ----------
+const mvKey = (track) => `${String(track.title || '').trim().toLowerCase()}|${String(track.artist || '').trim().toLowerCase()}`;
+let mvMap = {};             // 先配好的：歌名|歌手 → [影片編號…]
+let mvMine = {};            // 自己換過的：影片編號，空字串＝這首不要 MV
+let mvBroken = new Set();   // 這次打不開的影片（被下架、不給嵌入）
+let mvAsked = new Set();    // 已經看過檔案標籤的歌
+let mvView = null;          // 'mid'（中間歌單的位置）| 'big'（整頁）| 'side'（挑歌時縮到右邊）
+let mvLoginOpened = false;
+const MV_LOGIN_KEY = 'nf-music-yt-login';
+const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
+
+function findMv(track) {
+  if (!track || track.isLocal) return [];
+  const key = mvKey(track);
+  const ids = key in mvMine ? [mvMine[key]] : [mvMap[key] || []].flat();
+  return ids.filter((id) => id && !mvBroken.has(id));
+}
+
+async function loadMvMap() {
+  const read = (path) => fetch('/api/music/' + path).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+  const [map, mine] = await Promise.all([read('mv'), read('mv/mine')]);
+  if (!unlocked) return;
+  mvMap = map || {};
+  mvMine = mine || {};
+  updateMvUI();
+}
+
+async function saveMv(track, id) {
+  const key = mvKey(track);
+  if (id === null) delete mvMine[key]; else mvMine[key] = id;
+  updateMvUI();
+  const res = await fetch('/api/music/mv', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, id }),
+  }).catch(() => null);
+  return Boolean(res?.ok);
+}
+
+// 還沒配到影片的歌：下載來的檔案常把來源影片寫在標籤裡，播了一會兒（已經在暫存區）再看一眼
+function learnMvFromFile(track) {
+  if (!track || track.isLocal || mvAsked.has(track.id) || mvKey(track) in mvMine || mvMap[mvKey(track)]) return;
+  setTimeout(async () => {
+    if (!unlocked || mvAsked.has(track.id) || engine.mvTrack || engine.currentTrack?.id !== track.id || !engine.isPlaying) return;
+    mvAsked.add(track.id);
+    try {
+      const res = await fetch(track.streamUrl, { headers: { Range: 'bytes=0-262143' } });
+      const id = res.status === 206 ? videoIdInTags(await res.arrayBuffer()) : '';
+      if (id && unlocked) saveMv(track, id);
+    } catch { /* 下次播到再看 */ }
+  }, 10000);
+}
+
+// ---------- MV：畫面 ----------
+const mvCanShrink = () => window.innerWidth > 1040 && window.innerHeight >= 500;
+function mvLayout() {
+  if (!engine?.mvOn) return '';
+  if (window.innerHeight < 500 && window.innerWidth > window.innerHeight) return 'big'; // 手機橫放
+  if (mobileMq.matches) return engine.mvTrack ? 'phone' : '';
+  if (!mvCanShrink()) return 'big';
+  return mvView || (finePointer.matches ? 'mid' : 'big');
+}
+
+function growMv() {
+  const now = mvLayout();
+  mvView = now === 'mid' ? 'big' : 'mid';
+  updateMvUI();
+}
+
+// 看 MV 時點左邊的分類或資料夾：影片先縮到右邊，讓歌單出來
+function showListBesideMv() {
+  if (mvLayout() !== 'mid') return;
+  mvView = 'side';
+  updateMvUI();
+}
+
+function makeMvChip() {
+  const b = el('button', 'mz-mix-chip mz-mv-chip');
+  b.type = 'button';
+  b.append(icon('ic-mv'), el('span', '', 'MV'));
+  b.onclick = () => {
+    const track = engine.currentTrack;
+    if (engine.mvOn) engine.setMv(false);
+    else if (!track || findMv(track).length) engine.setMv(true);
+    else openMvPicker(track);
+  };
+  return b;
+}
+
+function makeMvSwap(label) {
+  const b = el('button', 'mz-mv-link', label);
+  b.type = 'button';
+  b.onclick = () => openMvPicker(engine.currentTrack);
+  return b;
+}
+
+// 在這個瀏覽器登入 YouTube 之後，嵌入的影片才認得 Premium。回到這一頁時重新打開影片，讓它認人
+function makeMvLogin() {
+  const b = el('button', 'mz-mv-link mz-mv-login', '登入 YouTube');
+  b.type = 'button';
+  b.title = '用有 Premium 的帳號登入，影片就不放廣告';
+  b.onclick = () => {
+    mvLoginOpened = true;
+    try { localStorage.setItem(MV_LOGIN_KEY, '1'); } catch { /* 無痕模式略過 */ }
+    window.open(YT_LOGIN_URL, '_blank', 'noopener');
+  };
+  return b;
+}
+
+function afterMvLogin() {
+  if (!mvLoginOpened || document.visibilityState !== 'visible') return;
+  mvLoginOpened = false;
+  if (engine.mvTrack) engine.mvPlayer.reopen();
+  updateMvUI();
+}
+
+function updateMvUI() {
+  if (!mounted || !engine) return;
+  const layout = mvLayout();
+  const track = engine.currentTrack;
+  const has = Boolean(engine.mvTrack || findMv(track).length);
+  ui.root.dataset.mv = layout;
+  document.documentElement.classList.toggle('mz-mv-big', layout === 'big' && activeTab);
+  ui.root.classList.toggle('mv-on', engine.mvOn);
+  ui.root.classList.toggle('mv-none', engine.mvOn && !engine.mvTrack);
+  for (const chip of ui.mvChips) {
+    chip.classList.toggle('on', engine.mvOn);
+    chip.classList.toggle('none', Boolean(track) && !has);
+    chip.lastChild.textContent = track && !has ? '沒有 MV' : 'MV';
+    chip.setAttribute('aria-pressed', String(engine.mvOn));
+  }
+  let used = false;
+  try { used = localStorage.getItem(MV_LOGIN_KEY) === '1'; } catch { /* 略過 */ }
+  for (const b of ui.root.querySelectorAll('.mz-dock-vol .mz-mv-login, .mz-mv-links .mz-mv-login')) b.hidden = used && !mvLoginOpened;
+  ui.mvGrow.replaceChildren(icon(layout === 'big' ? 'ic-shrink' : 'ic-grow'));
+  ui.mvGrow.title = layout === 'big' ? '縮小（Esc）' : '放大';
+  ui.mvGrow.setAttribute('aria-label', layout === 'big' ? '縮小影片' : '放大影片');
+  ui.mvGrow.hidden = layout === 'big' && !mvCanShrink();
+  if (track?.coverUrl) { if (ui.mvCoverImg.getAttribute('src') !== track.coverUrl) ui.mvCoverImg.src = track.coverUrl; } else ui.mvCoverImg.removeAttribute('src');
+  if (layout === 'big') ui.root.style.setProperty('--mv-dock', ui.dock.offsetHeight + 'px');
+  if (engine.mvOn && rightTab === 'mix') { rightTab = 'queue'; renderRightPanel(); }
+}
+
+// 換一支：列出找到的其他影片，也可以自己貼網址，或這首不要 MV
+async function openMvPicker(track) {
+  if (!track || track.isLocal) return;
+  const key = mvKey(track);
+  const dlg = el('dialog', 'gdlg mz-mv-dlg');
+  dlg.setAttribute('aria-label', '換一支 MV');
+  const close = el('button', 'gdlg-x', '×');
+  close.type = 'button';
+  close.setAttribute('aria-label', '關閉');
+  close.onclick = () => dlg.close();
+  dlg.onclose = () => dlg.remove();
+  dlg.onclick = (e) => { if (e.target === dlg) dlg.close(); };
+  const list = el('div', 'mz-mv-list');
+  const note = el('p', 'gdlg-note', '找影片中…');
+  const choose = async (id) => {
+    dlg.close();
+    mvBroken.delete(id);
+    const saving = saveMv(track, id);
+    if (engine.currentTrack?.id === track.id) {
+      if (!engine.mvOn && id) engine.setMv(true);
+      else if (engine.mvOn) engine.playTrack(track);
+    }
+    if (!await saving) engine.cb.onError('影片沒有存成功，下次要再選一次');
+  };
+  const paste = el('form', 'mz-mv-paste');
+  const input = el('input', 'mz-search');
+  input.type = 'text';
+  input.placeholder = '貼上 YouTube 網址';
+  input.setAttribute('aria-label', 'YouTube 網址');
+  const ok = el('button', 'mz-mini-btn', '用這支');
+  ok.type = 'submit';
+  paste.append(input, ok);
+  paste.onsubmit = (e) => {
+    e.preventDefault();
+    const id = videoIdOf(input.value);
+    if (id) choose(id);
+    else { note.hidden = false; note.textContent = '這不是 YouTube 影片的網址'; }
+  };
+  const foot = el('div', 'mz-mv-foot');
+  const none = el('button', 'mz-mv-link', '這首不要 MV');
+  none.type = 'button';
+  none.onclick = () => choose('');
+  foot.append(none, makeMvLogin());
+  dlg.append(close, el('h2', '', track.title), list, note, paste, foot);
+  ui.root.append(dlg);
+  dlg.showModal();
+  let shard = 0;
+  for (let i = 0; i < key.length; i++) shard = (shard + key.charCodeAt(i)) % 16;
+  const found = await fetch('/api/music/mv/alt-' + shard).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+  const rows = found[key] || [];
+  const now = engine.mvTrack?.id === track.id ? engine.mvPlayer.id : findMv(track)[0];
+  note.hidden = rows.length > 0;
+  note.textContent = '沒有找到其他影片，可以自己貼網址';
+  for (const [id, title, channel, dur] of rows) {
+    const b = el('button', 'mz-q-item' + (id === now ? ' now' : ''));
+    b.type = 'button';
+    const info = el('span', 'mz-q-info');
+    info.append(el('span', 'mz-q-title', title), el('span', 'mz-q-sub', [channel, dur ? fmtTime(dur) : ''].filter(Boolean).join(' · ')));
+    b.append(info);
+    if (id === now) b.append(el('span', 'mz-q-tag', '現在'));
+    b.onclick = () => choose(id);
+    list.append(b);
+  }
+}
+
 function loadDemoTracks() {
   if (localTracks.some((t) => t.id === 'demo-1')) {
     navView = 'folder';
@@ -2984,7 +3322,8 @@ function mountUI() {
   sheetClose.type = 'button';
   sheetClose.setAttribute('aria-label', '收合播放畫面');
   sheetClose.onclick = () => setMobileSheet(false);
-  sheetHead.append(sheetClose);
+  const mBtnMv = makeMvChip();
+  sheetHead.append(sheetClose, mBtnMv);
 
   // 手機「正在播放」：面板任何地方往下滑都能收合，面板跟著手指走（內容要先捲回最上面）
   bindSheetSwipe(right, sheetVeil);
@@ -3013,7 +3352,16 @@ function mountUI() {
   const nowTitle = el('h3', 'mz-now-title', '尚未選擇歌曲');
   const nowArtist = el('p', 'mz-now-artist', '點選左側歌曲或載入混音試聽');
   const nowBadges = el('div', 'mz-now-badges');
-  nowCard.append(coverBox, nowTitle, nowArtist, nowBadges, lcdBox);
+  // 影片框固定放在這裡，大小和位置全靠樣式換（搬動嵌入框會重新載入、影片從頭開始）
+  const mvStage = el('div', 'mz-mv');
+  const mvCover = el('div', 'mz-mv-none');
+  const mvCoverImg = el('img');
+  mvCoverImg.alt = '';
+  mvCover.append(mvCoverImg, el('p', '', '這首沒有 MV，播放音樂'));
+  mvStage.append(mvCover);
+  const mMvLinks = el('div', 'mz-mv-links');
+  mMvLinks.append(makeMvSwap('不是這支？換一支'), makeMvLogin());
+  nowCard.append(coverBox, mvStage, nowTitle, nowArtist, nowBadges, mMvLinks, lcdBox);
 
   // 手機版大面板專屬播放控制組（大進度條 ＋ 完整按鈕 ＋ 混音切歌，電腦版隱藏）
   const mCtrl = el('div', 'mz-mctrl');
@@ -3234,26 +3582,14 @@ function mountUI() {
   mixNowBtn.append(icon('ic-mix'), el('span', '', '混音切歌'));
   mixNowBtn.onclick = () => playNext({ auto: false, manualMix: true });
 
-  const btnMute = el('button', 'mz-icon-btn');
-  btnMute.type = 'button';
-  btnMute.title = '靜音（M）';
-  btnMute.append(icon('ic-vol'));
-  btnMute.onclick = () => {
-    engine.updatePref({ muted: !engine.prefs.muted });
-    updateControlButtons();
-  };
-  const volRange = el('input', 'mz-vol-input');
-  volRange.type = 'range';
-  volRange.min = '0';
-  volRange.max = '100';
-  volRange.value = String(Math.round(engine.prefs.volume * 100));
-  volRange.setAttribute('aria-label', '音量');
-  volRange.oninput = () => {
-    const v = Number(volRange.value) / 100;
-    engine.updatePref({ volume: v, muted: v === 0 });
-    updateControlButtons();
-  };
-  dockVol.append(mixNowBtn, btnMute, volRange);
+  // MV：登入 YouTube、換一支、放大／縮小、開關
+  const mvLogin = makeMvLogin();
+  const mvSwap = makeMvSwap('換一支');
+  const mvGrow = el('button', 'mz-icon-btn mz-mv-grow');
+  mvGrow.type = 'button';
+  mvGrow.onclick = () => growMv();
+  const btnMv = makeMvChip();
+  dockVol.append(mixNowBtn, mvLogin, mvSwap, mvGrow, btnMv);
 
   dock.append(dockMProg, dockInfo, dockCenter, dockVol);
   root.append(sheetVeil, grid, dock);
@@ -3296,7 +3632,8 @@ function mountUI() {
     coverBox, coverImg, vinyl, lcdDeck, lcdMix, canvas,
     nowTitle, nowArtist, nowBadges, rTabBtns, rBody,
     dockThumbImg, dockThumbIcon, dockTitle, dockSub, dockMProgFill,
-    btnShuffle, btnPlay, btnRepeat, btnMute, volRange, mixNowBtn,
+    btnShuffle, btnPlay, btnRepeat, mixNowBtn,
+    mvStage, mvCover, mvCoverImg, mvGrow, mvChips: [btnMv, mBtnMv],
     mBtnShuffle, mBtnPlay, mBtnRepeat, mBtnMix,
     timeCur, timeDur, progFill, progMixZone, progRange,
     mTimeCur, mTimeDur, mProgFill, mProgMixZone, mProgRange,
@@ -3371,6 +3708,7 @@ function renderSidebar() {
     );
     b.onclick = () => {
       navView = key;
+      showListBesideMv();
       selectedFolder = '';
       selectedGroup = '';
       renderSidebar();
@@ -3393,6 +3731,7 @@ function renderSidebar() {
       b.append(left, el('span', 'mz-cnt', String(f.count)));
       b.onclick = () => {
         navView = 'folder';
+        showListBesideMv();
         selectedFolder = f.name;
         selectedGroup = '';
         renderSidebar();
@@ -4148,6 +4487,7 @@ function updateNowPlayingUI() {
   updateMixLabel();
   updateControlButtons();
   updateMiniPlayer();
+  updateMvUI();
 }
 
 function updateMixLabel(isMixing = engine.mixing, progress = engine.mixProgress) {
@@ -4184,8 +4524,6 @@ function updateControlButtons() {
   ui.mBtnRepeat.classList.toggle('active', engine.prefs.repeat !== 'off');
   ui.btnRepeat.classList.toggle('one', engine.prefs.repeat === 'one');
   ui.mBtnRepeat.classList.toggle('one', engine.prefs.repeat === 'one');
-  ui.btnMute.replaceChildren(icon(engine.prefs.muted || engine.prefs.volume === 0 ? 'ic-mute' : 'ic-vol'));
-  ui.volRange.value = String(engine.prefs.muted ? 0 : Math.round(engine.prefs.volume * 100));
   const noMix = !engine.currentTrack || queue.length < 2;
   ui.mixNowBtn.disabled = noMix;
   ui.mBtnMix.disabled = noMix;
@@ -4353,7 +4691,17 @@ export function initMusic(opts = {}) {
   callbacks = { ...callbacks, ...opts };
   let wasPlaying = false;
   engine = new CrossfadeEngine({
+    findMv,
+    makeMvPlayer: (cb) => new MvPlayer(ui.mvStage, cb),
+    onMvState: () => {
+      if (engine.mvTrack && mobileMq.matches) setMobileSheet(true);
+      renderRightPanel();
+      updateMvUI();
+    },
+    onMvBroken: (track, id) => { mvBroken.add(id); },
     onTrackChanged: (track) => {
+      if (mvView === 'side') mvView = 'mid';
+      learnMvFromFile(track);
       if (queue[queuePos]?.id !== track.id) {
         const index = queue.findIndex((entry) => entry.id === track.id);
         if (index >= 0) queuePos = index;
@@ -4460,6 +4808,7 @@ export function initMusic(opts = {}) {
     if (document.visibilityState === 'hidden') {
       saveResumeProgress(true);
     } else if (engine) {
+      afterMvLogin();
       engine.syncWakeLock();
       // iPhone 切回畫面時，若混音模式正在播但 AudioContext 被系統打斷（interrupted），自動喚醒
       if (engine.useIosWebAudio && engine.isPlaying && engine.iosCtx && engine.iosCtx.state !== 'running') {
@@ -4476,7 +4825,8 @@ export function initMusic(opts = {}) {
   let fitTimer = 0;
   window.addEventListener('resize', () => {
     clearTimeout(fitTimer);
-    fitTimer = setTimeout(fitDesktopLayout, 120);
+    fitTimer = setTimeout(() => { fitDesktopLayout(); updateMvUI(); }, 120);
+    updateMvUI();
     scheduleListAids();
   });
   // 手機歌單跟著整頁捲動：捲動時更新快速捲動把手與浮動按鈕
@@ -4491,8 +4841,9 @@ export function initMusic(opts = {}) {
   // 電腦鍵盤快捷鍵僅在初始化時綁定一次，鎖上再重新解鎖絕不會重複疊加觸發
   document.addEventListener('keydown', (e) => {
     if (!unlocked || !activeTab || !mounted) return;
-    if (e.key === 'Escape' && mobileSheetOpen) { setMobileSheet(false); return; }
     if (document.querySelector('dialog[open]')) return;
+    if (e.key === 'Escape' && mvLayout() === 'big') { if (mvCanShrink()) growMv(); else engine.setMv(false); return; }
+    if (e.key === 'Escape' && mobileSheetOpen) { setMobileSheet(false); return; }
     if (e.defaultPrevented || (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'))) return;
     if (e.code === 'Space') {
       if (e.target instanceof Element && e.target.closest('button, a[href], summary, [role="button"], [role="tab"]')) return;
@@ -4510,9 +4861,6 @@ export function initMusic(opts = {}) {
     } else if (e.key === 'ArrowLeft' && engine.currentTrack) {
       e.preventDefault();
       engine.seek(Math.max(0, engine.displayTime - 5));
-    } else if (e.key === 'm' || e.key === 'M') {
-      engine.updatePref({ muted: !engine.prefs.muted });
-      updateControlButtons();
     }
   });
 }
@@ -4524,7 +4872,13 @@ export function setMusicUnlocked(isUnlocked) {
   if (unlocked) {
     mountUI();
     fetchCloudLibrary(false);
+    loadMvMap();
   } else {
+    mvMap = {};
+    mvMine = {};
+    mvBroken = new Set();
+    mvAsked = new Set();
+    mvView = null;
     libraryRequest?.abort();
     libraryRequest = null;
     activeTab = false;
@@ -4569,7 +4923,10 @@ export function setMusicUnlocked(isUnlocked) {
 
 export function setMusicActive(isActive) {
   activeTab = Boolean(isActive) && unlocked;
-  if (!activeTab) setMobileSheet(false);
+  if (!activeTab) {
+    setMobileSheet(false);
+    engine?.setMv(false); // 離開音樂區看不到影片：接回音樂繼續聽
+  }
   const root = document.getElementById('music-zone');
   if (root) root.hidden = !activeTab;
   if (activeTab && unlocked) {

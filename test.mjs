@@ -7,6 +7,7 @@ import { onRequest as privateApi } from './functions/api/private/[[path]].js';
 import { sha } from './lib/private-auth.js';
 import { handleMusic, parseFilenameMeta, diffMusicLibrary, clearMusicCaches } from './lib/music-server.js';
 import { streamDirect } from './lib/music-direct.js';
+import { videoIdInTags, videoIdOf } from './public/music-mv.js';
 import { analyzeAudioPCM, computeBeatmatchPlan, buildSmartShuffleOrder } from './public/music-engine.js';
 import { runLevelAvatarTests } from './test/level-avatar.mjs';
 import { runPrivateStatsTests } from './test/private-stats.mjs';
@@ -574,6 +575,40 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
 
   const outsideRange = await mCall('stream/101', { headers: { ...mAuth.headers, Range: 'bytes=123457-' } });
   assert.deepEqual([outsideRange.status, outsideRange.headers.get('Content-Range'), invalidRangeCalls], [416, 'bytes */123456', 0]); // 範圍不對直接回答，不用問 pCloud
+
+  // MV：哪首歌配哪支影片（先配好的原樣送出、自己換過的另外存、兩台同時改不互蓋）
+  {
+    assert.equal((await mCall('mv')).status, 401);
+    await mEnvBase.PRIVATE.put('_music/mv/map.json', '{"歌|人":["abcdefghijk"]}');
+    const first = await mCall('mv', mAuth);
+    assert.deepEqual(await first.json(), { '歌|人': ['abcdefghijk'] });
+    assert.equal((await mCall('mv', { headers: { ...mAuth.headers, 'If-None-Match': first.headers.get('ETag') } })).status, 304);
+    assert.deepEqual(await (await mCall('mv/alt-3', mAuth)).json(), {});
+    assert.equal((await mCall('mv/alt-16', mAuth)).status, 404);
+    const save = (body, type = 'application/json') => mCall('mv', { method: 'POST', headers: { ...mAuth.headers, 'Content-Type': type }, body: JSON.stringify(body) });
+    for (const bad of [{}, { key: '', id: 'abcdefghijk' }, { key: 'x', id: 'short' }, { key: 'x', id: 5 }, { key: 'x' }, { key: 'x'.repeat(401), id: '' }]) assert.equal((await save(bad)).status, 400);
+    assert.equal((await save({ key: 'x', id: '' }, 'text/plain')).status, 400);
+    assert.deepEqual((await Promise.all([save({ key: '甲|1', id: 'aaaaaaaaaaa' }), save({ key: '乙|2', id: '' }), save({ key: '__proto__', id: 'ccccccccccc' })])).map((r) => r.status), [200, 200, 200]);
+    assert.equal(await (await mCall('mv/mine', mAuth)).text(), JSON.stringify(Object.fromEntries([['甲|1', 'aaaaaaaaaaa'], ['乙|2', ''], ['__proto__', 'ccccccccccc']])));
+    // 兩台裝置都讀到同一份舊資料才寫：後寫的要重讀，不可蓋掉先寫的
+    const bucket = mEnvBase.PRIVATE, get = bucket.get;
+    const waiting = [];
+    bucket.get = async (...args) => {
+      const object = await get.apply(bucket, args);
+      if (String(args[0]).includes('/mine-') && waiting.length < 2) await new Promise((go) => { waiting.push(go); if (waiting.length === 2) waiting.forEach((f) => f()); });
+      return object;
+    };
+    await Promise.all([save({ key: '丙|3', id: 'ddddddddddd' }), save({ key: '丁|4', id: 'eeeeeeeeeee' })]);
+    bucket.get = get;
+    const both = await (await mCall('mv/mine', mAuth)).json();
+    assert.deepEqual([both['丙|3'], both['丁|4'], both['甲|1']], ['ddddddddddd', 'eeeeeeeeeee', 'aaaaaaaaaaa']);
+    assert.equal((await save({ key: '甲|1', id: null })).status, 200);
+    assert.equal('甲|1' in await (await mCall('mv/mine', mAuth)).json(), false);
+    assert.deepEqual([videoIdOf('https://www.youtube.com/watch?list=x&v=abcdefghijk&t=3'), videoIdOf('https://youtu.be/abcdefghijk?si=1'), videoIdOf('https://www.youtube.com/shorts/abcdefghijk'), videoIdOf('abc'), videoIdOf('https://example.com/watch')],
+      ['abcdefghijk', 'abcdefghijk', 'abcdefghijk', '', '']);
+    const tag = 'Audio of https://www.youtube.com/watch?v=abcdefghijk';
+    assert.deepEqual([videoIdInTags(new TextEncoder().encode('ID3' + tag + '\0')), videoIdInTags(new Uint8Array(new Uint16Array([...tag].map((c) => c.charCodeAt(0))).buffer)), videoIdInTags(new Uint8Array(9))], ['abcdefghijk', 'abcdefghijk', '']);
+  }
 
   // 直接下載（zip 不壓縮、拆檔頭就是原檔）：分段正確、整首暫存、換主機、大小不符改走連結
   {

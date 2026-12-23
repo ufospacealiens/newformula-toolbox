@@ -930,7 +930,6 @@ body.is-music .bench, body.is-music .count { display: none; }
 .mz-mix-chip svg { width: 15px; height: 15px; color: var(--music); }
 .mz-mix-chip:hover:not(:disabled) { background: var(--music-soft); border-color: var(--music-deep); }
 .mz-mix-chip:disabled { opacity: .45; cursor: default; }
-.mz-vol-input { width: 86px; accent-color: var(--music); cursor: pointer; }
 
 /* 切回工具箱／遊戲區時的背景迷你播放條 */
 .mini-player {
@@ -1305,3 +1304,92 @@ body.is-ios.ios-lockscreen .mz-rtab-mix { display: none; }
   .mp-fab svg { width: 24px; height: 24px; pointer-events: none; }
   .mini-player.playing:not(.open) .mp-fab svg { animation: mpBeat 1.2s ease-in-out infinite; }
 }
+
+/* ---------- MV：影片框固定放在右欄（手機是「正在播放」面板）裡，位置和大小只靠樣式換 ----------
+   data-mv：mid＝中間歌單的位置、side＝挑歌時縮到右邊、big＝整頁、phone＝手機面板裡 */
+.mz-mv { display: none; position: relative; overflow: hidden; background: #0D0C0A; }
+.mz-mv iframe { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border: 0; }
+.mz-mv-none { display: none; }
+.mv-none .mz-mv iframe { visibility: hidden; }
+.mv-none .mz-mv-none {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  color: rgba(255, 253, 246, .72); font-size: 14px;
+}
+.mz-mv-none img { width: min(46%, 320px); max-height: 62%; aspect-ratio: 1; object-fit: cover; border-radius: 12px; }
+.mz-mv-none img:not([src]) { display: none; }
+.mz-mv-chip svg { width: 16px; height: 16px; }
+.mz-mv-chip.none { opacity: .5; }
+.mz-mv-chip.on { border-color: var(--music-deep); background: var(--music); color: #FFFDF6; opacity: 1; }
+@media (hover: hover) { .mz-dock .mz-mv-chip.on:hover { background: var(--music-deep); } }
+.mz-mv-chip.on svg { color: #FFFDF6; }
+.mz-mv-link { padding: 6px 2px; border: 0; background: none; color: var(--dim); font-size: 12.5px; white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.mz-mv-link:hover { color: var(--ink); }
+.mz-dock-vol .mz-mv-link, .mz-mv-grow, .mz-mv-links { display: none; }
+.mz-sheet-head .mz-mv-chip { position: absolute; left: 0; top: 4px; height: 32px; padding: 0 12px; border: 1.5px solid rgba(255, 253, 246, .4); border-radius: 999px; background: none; color: #FFFDF6; }
+.mz-sheet-head .mz-mv-chip svg { color: #4FD1A5; }
+.mz-sheet-head .mz-mv-chip.on, .mz-sheet-head .mz-mv-chip.on:hover, [data-mv="big"] .mz-dock .mz-mv-chip.on, [data-mv="big"] .mz-dock .mz-mv-chip.on:hover { border-color: #4FD1A5; background: #4FD1A5; color: #10251E; }
+.mz-sheet-head .mz-mv-chip.on svg, [data-mv="big"] .mz-dock .mz-mv-chip.on svg { color: #10251E; }
+
+/* 開著 MV 時不混音，和混音有關的先收起來 */
+.music-zone.mv-on :is(.mz-lcd, .mz-now-badges, .mz-dock .mz-mix-chip:not(.mz-mv-chip), .mz-msub, .mz-rtab-mix, .mz-prog-mix, .mz-ios-mode.in-sheet) { display: none !important; }
+.music-zone.mv-on .mz-rtabs { grid-template-columns: 1fr 1fr; }
+.music-zone[data-mv]:not([data-mv=""]) :is(.mz-mv, .mz-dock-vol .mz-mv-link) { display: block; }
+.music-zone[data-mv]:not([data-mv=""]) .mz-mv-grow { display: grid; }
+
+.music-zone[data-mv="mid"] .mz-grid { position: relative; }
+.music-zone[data-mv="mid"] .mz-right { position: static; }
+.music-zone[data-mv="mid"] .mz-main { visibility: hidden; }
+.music-zone[data-mv="mid"] .mz-mv { position: absolute; z-index: 4; left: 252px; right: 332px; top: 0; bottom: 0; border: 2px solid var(--ink); border-radius: 12px; box-shadow: 0 4px 0 rgba(37, 35, 31, .16); }
+
+.music-zone:is([data-mv="side"], [data-mv="phone"]) .mz-cover-box { display: none; }
+.music-zone[data-mv="side"] .mz-mv { width: 100%; aspect-ratio: 16 / 9; border: 3px solid var(--ink); border-radius: 12px; box-shadow: 0 4px 0 rgba(37, 35, 31, .16); }
+
+/* 整頁大畫面：電腦按放大、平板、手機橫放 */
+html.mz-mv-big { overflow: hidden; }
+.music-zone[data-mv="big"] .mz-right { position: static; transform: none; opacity: 1; visibility: hidden; pointer-events: none; will-change: auto; transition: none; }
+.music-zone[data-mv="big"] .mz-mv { position: fixed; z-index: 60; inset: 0 0 var(--mv-dock, 90px); visibility: visible; pointer-events: auto; }
+.music-zone[data-mv="big"] .mz-dock {
+  position: fixed; z-index: 61; left: 0; right: 0; bottom: 0; height: auto;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 1.3fr) minmax(0, 1fr); gap: 16px;
+  padding: 10px max(20px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px));
+  border: 0; border-radius: 0; background: #1B1915; box-shadow: none; color: #FFFDF6;
+}
+.music-zone[data-mv="big"] .mz-dock :is(.mz-time, .mz-mv-link), .music-zone[data-mv="big"] .mz-dock[data-link=""] .mz-dock-sub { color: rgba(255, 253, 246, .66); }
+.music-zone[data-mv="big"] .mz-dock .mz-mv-link:hover { color: #FFFDF6; }
+.music-zone[data-mv="big"] .mz-dock { --mz-wait: #4FD1A5; --mz-warn: #F2B807; --mz-bad: #FF8A6B; }
+.music-zone[data-mv="big"] .mz-dock-thumb { border: 0; background: #2E2C27; color: #4FD1A5; }
+.music-zone[data-mv="big"] .mz-dock-title { color: #FFFDF6; }
+.music-zone[data-mv="big"] .mz-dock .mz-dock-center { flex-direction: column; }
+.music-zone[data-mv="big"] .mz-dock .mz-ctrls > button { display: grid !important; order: 0; }
+.music-zone[data-mv="big"] .mz-dock .mz-prog-row { display: flex; }
+.music-zone[data-mv="big"] .mz-dock-vol { display: flex; justify-content: flex-end; gap: 12px; }
+.music-zone[data-mv="big"] .mz-dock .mz-icon-btn { background: none; color: #FFFDF6; }
+.music-zone[data-mv="big"] .mz-dock .mz-icon-btn:hover { background: rgba(255, 255, 255, .1); }
+.music-zone[data-mv="big"] .mz-dock .mz-icon-btn.active { color: #4FD1A5; }
+.music-zone[data-mv="big"] .mz-dock:not([data-link="failed"]) .mz-play-btn { border: 0; background: #FFFDF6; box-shadow: none; color: #1D1C19; }
+.music-zone[data-mv="big"] .mz-dock .mz-prog-track { height: 4px; border: 0; background: rgba(255, 255, 255, .22); }
+.music-zone[data-mv="big"] .mz-dock .mz-prog-fill { background: #FFFDF6; border-radius: 99px; }
+/* 手機橫放：控制列縮成一條，影片才夠大 */
+@media (max-height: 499px) {
+  .music-zone[data-mv="big"] .mz-dock { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 12px; padding-block: 6px calc(6px + env(safe-area-inset-bottom, 0px)); }
+  .music-zone[data-mv="big"] .mz-dock .mz-prog-row { display: none; }
+  .music-zone[data-mv="big"] .mz-dock-mprog { display: block; position: absolute; left: 0; right: 0; top: 0; height: 3px; border-radius: 0; background: rgba(255, 255, 255, .2); }
+  .music-zone[data-mv="big"] .mz-dock-mprog i { display: block; height: 100%; width: 0; background: #FFFDF6; }
+  .music-zone[data-mv="big"] .mz-dock-thumb { width: 36px; height: 36px; }
+  .music-zone[data-mv="big"] .mz-dock .mz-play-btn { width: 38px; height: 38px; }
+}
+
+/* 手機：封面的位置變成影片 */
+.music-zone[data-mv="phone"] .mz-mv { margin: 12px -20px 18px; aspect-ratio: 16 / 9; }
+.music-zone[data-mv="phone"] .mz-mv-links { display: flex; gap: 18px; margin-top: 4px; }
+.mz-mv-links .mz-mv-link { font-size: 13px; color: rgba(255, 253, 246, .72); }
+
+/* 換一支 */
+.mz-mv-dlg { font-family: inherit; }
+.mz-mv-dlg h2 { overflow-wrap: anywhere; }
+.mz-mv-list { display: flex; flex-direction: column; gap: 6px; }
+.mz-mv-list:empty { display: none; }
+.mz-mv-list :is(.mz-q-title, .mz-q-sub) { display: block; white-space: normal; overflow-wrap: anywhere; }
+.mz-mv-paste { display: flex; gap: 8px; }
+.mz-mv-paste .mz-search { flex: 1; min-width: 0; }
+.mz-mv-foot { display: flex; justify-content: space-between; gap: 12px; }

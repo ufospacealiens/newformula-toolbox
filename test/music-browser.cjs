@@ -34,9 +34,28 @@ const tracks = [
   ["d","第四首","B 另外一輯"],["e","第五首","B 另外一輯"], ["f","第六首","B 另外一輯"]
 ].map(([id,title,folder],i)=>({id,name:title+".wav",title,artist:"測試歌手 "+(i%3),album:folder,folder,trackNo:i+1,size:384044,duration:12,ext:"WAV",streamUrl:"/api/music/stream/"+id,lyricsUrl:id==="a"?"/api/music/lyrics/a":"",addedAt:Date.now()}));
 
-async function fixture(browser, { options = {}, songs = tracks, start = [], overrides = {}, prefs, expiredStatus = false } = {}) {
+// 假的 YouTube 嵌入框：照官方嵌入框的訊息格式回話。影片長 12 秒；編號 bad 開頭的不給嵌入
+const fakeYoutube = `<!doctype html><body style="background:#224"><script>
+let id=location.pathname.split("/").pop(), state=-1, t=Number(new URLSearchParams(location.search).get("start")||0), hello=false;
+window.calls=[];
+const tell=(event,info)=>parent.postMessage(JSON.stringify({event,info,id:"nf-mv",channel:"widget"}),"*");
+const info=(extra)=>tell("infoDelivery",{currentTime:t,duration:12,playerState:state,videoData:{video_id:id},...extra});
+const go=()=>{ if(id.startsWith("bad")) { tell("onError",150); return; } state=3; info(); setTimeout(()=>{state=1;tell("onStateChange",1);info();},120); };
+addEventListener("message",e=>{ const m=JSON.parse(e.data);
+  if(m.event==="listening"){ if(!hello){hello=true; tell("initialDelivery",{playerState:-1,videoData:{video_id:id}}); setTimeout(go,60);} return; }
+  window.calls.push([m.func,m.args]);
+  if(m.func==="pauseVideo"){state=2;tell("onStateChange",2);} if(m.func==="playVideo"){state=1;tell("onStateChange",1);}
+  if(m.func==="seekTo"){t=m.args[0];info();}
+  if(m.func==="loadVideoById"){ id=m.args[0]; t=m.args[1]||0; state=-1; go(); } });
+window.finish=()=>{t=12;state=0;tell("onStateChange",0);};
+setInterval(()=>{ if(state===1){t=Math.min(12,t+.1);info();} },100);
+<\/script>`;
+
+async function fixture(browser, { options = {}, songs = tracks, start = [], overrides = {}, prefs, expiredStatus = false, mv = {}, mvAlt = {}, mvOffline = false } = {}) {
   const ctx=await browser.newContext(options);
   const media=[];
+  const embeds=[];
+  const mvSaved=[];
   const fonts=[];
   const errors=[];
   const libraryReplies=[...start];
@@ -82,7 +101,15 @@ async function fixture(browser, { options = {}, songs = tracks, start = [], over
       }
       return route.fulfill({status:200,contentType:"audio/wav",headers:{"Accept-Ranges":"bytes"},body:content});
     }
+    if(urlPath==="/api/music/mv"&&route.request().method()==="POST"){ mvSaved.push(route.request().postDataJSON()); return route.fulfill({status:200,json:{ok:true}}); }
+    if(urlPath==="/api/music/mv") return route.fulfill({status:200,json:mv});
+    if(urlPath.startsWith("/api/music/mv/alt-")) return route.fulfill({status:200,json:mvAlt});
     return route.fulfill({status:200,json:{}});
+  });
+  await ctx.route("https://www.youtube.com/**", route => {
+    if(mvOffline) return route.abort("internetdisconnected");
+    embeds.push(new URL(route.request().url()));
+    return route.fulfill({status:200,contentType:"text/html",body:fakeYoutube});
   });
   const p=await ctx.newPage();
   p.setDefaultTimeout(10000);
@@ -109,7 +136,7 @@ async function fixture(browser, { options = {}, songs = tracks, start = [], over
     const status = document.querySelector(".mz-st-label")?.textContent;
     return status && !status.includes("同步雲端歌單中");
   });
-  return {p,ctx,origin,media,fonts,errors};
+  return {p,ctx,origin,media,fonts,errors,embeds,mvSaved};
 }
 
 const row = (page, id) => page.locator(`.mz-row[data-track-id="${id}"]`);
@@ -132,7 +159,133 @@ async function lock(page) {
   await page.locator("#music-zone").waitFor({ state:"hidden" });
 }
 
+const mvFrame = async page => (await page.locator(".mz-mv iframe").elementHandle()).contentFrame();
+const mvChip = page => page.locator(".mz-dock .mz-mv-chip");
+const mvState = (page, state) => page.waitForFunction(state => document.querySelector("#music-zone").dataset.mv === state, state);
+const box = locator => locator.evaluate(el => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); });
+const audioPaused = page => page.evaluate(() => window.fixtureDecks.every(d => d.paused));
+const mvSongs = Object.fromEntries(tracks.map(t => [`${t.title}|${t.artist}`.toLowerCase(), { a:["videoAAAAAA","videoAAAAA2"], b:"videoBBBBBB", d:["bad__DDDDDD","videoDDDDDD"], e:"bad__EEEEEE" }[t.id]]).filter(([, v]) => v));
+
 const cases = [
+  ["沒有音量條，以前記住的小聲和靜音也不再有作用", { prefs:{ volume:.2, muted:true } }, async ({p}) => {
+    await p.evaluate(() => { window.gains = []; const set = AudioParam.prototype.setTargetAtTime; AudioParam.prototype.setTargetAtTime = function(v, ...rest) { window.gains.push(v); return set.call(this, v, ...rest); }; });
+    await row(p,"a").click();
+    await waitForPlaying(p,"a");
+    assert.equal(await p.locator('.mz-dock input[aria-label="音量"], .mz-dock [title^="靜音"]').count(), 0);
+    await p.keyboard.press("m");
+    const gains = await p.evaluate(() => window.gains);
+    assert.ok(gains.length && gains.every(v => v === 1), "音量固定 100%："+gains);
+  }],
+  ["電腦開 MV：先在中間，放大變整頁，都不重新載入；播完接下一首、沒影片的播音樂", { mv:mvSongs }, async ({p,embeds}) => {
+    await row(p,"a").click();
+    await waitForPlaying(p,"a");
+    await mvChip(p).click();
+    await mvState(p,"mid");
+    const frame = await mvFrame(p);
+    await frame.waitForFunction(() => window.calls.some(c => c[0] === "setVolume" && c[1][0] === 100));
+    await p.waitForFunction(() => document.querySelector(".mz-dock .mz-time").textContent !== "0:00");
+    assert.equal(await audioPaused(p), true, "影片出聲時音樂要停");
+    const main = await box(p.locator(".mz-main")), stage = await box(p.locator(".mz-mv"));
+    assert.ok(stage.every((v,i) => Math.abs(v-main[i]) <= 1), `影片要剛好蓋住歌單：${stage}｜${main}`);
+    await p.locator(".mz-mv-grow").click();
+    await mvState(p,"big");
+    const size = p.viewportSize(), dock = await box(p.locator(".mz-dock"));
+    assert.deepEqual(await box(p.locator(".mz-mv")), [0, 0, size.width, dock[1]]);
+    assert.deepEqual([dock[0], dock[2], dock[3]], [0, size.width, size.height]);
+    await p.keyboard.press("Escape");
+    await mvState(p,"mid");
+    await p.locator(".mz-folder-btn").first().click(); // 看影片時要挑歌：影片縮到右邊，歌單出來
+    await mvState(p,"side");
+    assert.equal(await row(p,"c").isVisible() || await row(p,"b").isVisible(), true);
+    await p.locator(".mz-mv-grow").click();
+    await mvState(p,"mid");
+    await frame.evaluate(() => window.finish()); // 播完自動接下一首影片
+    await frame.waitForFunction(() => window.calls.some(c => c[0] === "loadVideoById" && c[1][0] === "videoBBBBBB"));
+    await p.waitForFunction(() => document.querySelector(".mz-dock-title").textContent === "焦點乙");
+    assert.equal(embeds.length, 1, "整段只載入一次嵌入框");
+    assert.equal(embeds[0].searchParams.get("enablejsapi"), "1");
+    await p.waitForTimeout(400);
+    await frame.evaluate(() => window.finish()); // 下一首沒有影片：播音樂，畫面留著顯示封面
+    await p.waitForFunction(() => document.querySelector(".mz-dock-title").textContent === "另外一首" && window.fixtureDecks.some(d => !d.paused));
+    assert.equal(await p.locator(".mz-mv-none").isVisible(), true);
+    assert.equal(await mvChip(p).textContent(), "沒有 MV");
+    await p.locator('.mz-dock [title^="下一首"]').click(); // 第一支不給嵌入，自動換第二支
+    await frame.waitForFunction(() => window.calls.some(c => c[1][0] === "videoDDDDDD"));
+    await p.waitForFunction(() => document.querySelector(".mz-dock .mz-time").textContent !== "0:00");
+    assert.equal(await audioPaused(p), true);
+    await p.locator('.mz-dock [title^="下一首"]').click(); // 唯一一支也打不開：退回音樂
+    await p.waitForFunction(() => document.querySelector(".mz-dock-title").textContent === "第五首" && window.fixtureDecks.some(d => !d.paused));
+    await mvChip(p).click();
+    await mvState(p,"");
+    assert.equal(await p.locator(".mz-mv iframe").count(), 0);
+  }],
+  ["MV 的播放鍵、拉進度、關掉後接回音樂的同一秒", { mv:mvSongs }, async ({p}) => {
+    await row(p,"a").click();
+    await waitForPlaying(p,"a");
+    await mvChip(p).click();
+    const frame = await mvFrame(p);
+    await p.waitForFunction(() => document.querySelector(".mz-dock .mz-time").textContent !== "0:00");
+    await dockPlay(p).click();
+    await frame.waitForFunction(() => window.calls.some(c => c[0] === "pauseVideo"));
+    await p.waitForFunction(() => document.querySelector(".mz-dock .mz-play-btn use").getAttribute("href").includes("ic-play"));
+    await dockPlay(p).click();
+    await frame.waitForFunction(() => window.calls.some(c => c[0] === "playVideo"));
+    await p.locator(".mz-dock .mz-prog-input").evaluate(el => { el.value = "600"; el.dispatchEvent(new Event("input")); el.dispatchEvent(new Event("change")); });
+    await frame.waitForFunction(() => window.calls.some(c => c[0] === "seekTo" && Math.abs(c[1][0] - 7.2) < .1));
+    await mvChip(p).click();
+    await p.waitForFunction(() => window.fixtureDecks.some(d => !d.paused && d.currentTime > 7 && d.currentTime < 11));
+  }],
+  ["換一支：選其他影片、貼網址、不要 MV 都會存起來", { mv:mvSongs, mvAlt:{ "焦點甲 龘麤驫|測試歌手 0":[["videoAAAAAA","第一支","頻道甲",200],["videoAAAAA2","第二支","頻道乙",215]] } }, async ({p,mvSaved}) => {
+    await row(p,"a").click();
+    await waitForPlaying(p,"a");
+    await mvChip(p).click();
+    const frame = await mvFrame(p);
+    await p.locator(".mz-dock-vol .mz-mv-link", { hasText:"換一支" }).click();
+    await p.locator(".mz-mv-dlg .mz-q-item").nth(1).click();
+    await frame.waitForFunction(() => window.calls.some(c => c[0] === "loadVideoById" && c[1][0] === "videoAAAAA2"));
+    await p.locator(".mz-dock-vol .mz-mv-link", { hasText:"換一支" }).click();
+    await p.locator(".mz-mv-paste input").fill("https://example.com/");
+    await p.locator(".mz-mv-paste button").click();
+    assert.match(await p.locator(".mz-mv-dlg .gdlg-note").textContent(), /不是 YouTube/);
+    await p.locator(".mz-mv-paste input").fill("https://youtu.be/pastedVideo?si=x");
+    await p.locator(".mz-mv-paste button").click();
+    await frame.waitForFunction(() => window.calls.some(c => c[1][0] === "pastedVideo"));
+    await p.locator(".mz-dock-vol .mz-mv-link", { hasText:"換一支" }).click();
+    await p.locator(".mz-mv-dlg", { hasText:"第一支" }).getByText("這首不要 MV").click();
+    await p.waitForFunction(() => window.fixtureDecks.some(d => !d.paused));
+    assert.deepEqual(mvSaved.map(s => s.id), ["videoAAAAA2","pastedVideo",""]);
+    assert.equal(mvSaved[0].key, "焦點甲 龘麤驫|測試歌手 0");
+  }],
+  ["手機開 MV：封面變影片，橫放變整頁、轉回來還在，都不重新載入", { options:phone, mv:mvSongs }, async ({p,embeds}) => {
+    await row(p,"a").click();
+    await waitForPlaying(p,"a");
+    await p.locator(".mz-dock-info").click();
+    await p.locator(".mz-sheet-head .mz-mv-chip").click();
+    await mvState(p,"phone");
+    await p.waitForFunction(() => document.querySelector(".mz-mctrl .mz-time").textContent !== "0:00");
+    const [l, , r] = await box(p.locator(".mz-mv"));
+    assert.deepEqual([l, r], [0, 390]);
+    assert.equal(await p.locator(".mz-cover-box").isVisible(), false);
+    await p.setViewportSize({ width:844, height:390 });
+    await mvState(p,"big");
+    await p.waitForTimeout(250);
+    const stage = await box(p.locator(".mz-mv"));
+    assert.deepEqual([stage[0], stage[1], stage[2]], [0, 0, 844]);
+    assert.ok(stage[3] >= 320, "橫放時影片要夠高："+stage);
+    await p.setViewportSize({ width:390, height:844 });
+    await mvState(p,"phone");
+    await p.waitForFunction(() => document.body.classList.contains("mz-sheet-open"));
+    assert.equal(embeds.length, 1);
+  }],
+  ["連不上 YouTube 時自己退回聽音樂", { mv:mvSongs, mvOffline:true }, async ({p}) => {
+    const url = await p.evaluate(() => performance.getEntriesByType("resource").map(r => r.name).find(n => n.includes("music-mv.js")));
+    await p.evaluate(async url => { (await import(url)).MvPlayer.answerMs = 700; }, url);
+    await row(p,"a").click();
+    await waitForPlaying(p,"a");
+    await mvChip(p).click();
+    await mvState(p,"");
+    await p.waitForFunction(() => window.fixtureDecks.some(d => !d.paused));
+  }],
   ["從未排序的雲端資料還原曲序、歌名數字與資料夾順序", {
     songs:[
       { ...tracks[0], id:"ten", name:"歌10.wav", title:"歌10", trackNo:0, folder:"B" },

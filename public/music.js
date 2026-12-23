@@ -1,7 +1,7 @@
 // 第三格私人音樂區：電腦瀏覽器版音樂播放器 ＋ DJ 級對拍自動混音引擎 ＋ 真隨機洗牌（對接 /api/music/*）
 // 僅在輸入密碼解鎖後才啟用；鎖上後立即停播並清空記憶體資料。
 import { analyzeAudioPCM, computeBeatmatchPlan, buildSmartShuffleOrder } from './music-engine.js?v=7c706196';
-import { MvPlayer, YT_LOGIN_URL, videoIdOf, videoIdInTags } from './music-mv.js?v=b0ef781a';
+import { MvPlayer, YT_LOGIN_URL, videoIdOf, videoIdInTags } from './music-mv.js?v=5c8e14bf';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const IS_IOS = typeof navigator !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
@@ -365,7 +365,7 @@ class CrossfadeEngine {
     this.mvTrack = null;
     this.mvPlayer = null;
     this.mvIds = [];
-    this.mvResume = null;
+    this.mvStart = 0;
 
     // iPhone「亮屏混音模式」專用純前端 Web Audio 引擎狀態（AudioBuffer + GainNode + 硬體時鐘排程）
     this.iosCtx = null;
@@ -618,7 +618,7 @@ class CrossfadeEngine {
     const wasPlaying = this.isPlaying;
     this.mvOn = on;
     if (on) {
-      if (track) this.playMv(track, this.cb.findMv?.(track) || [], { pos, dur });
+      if (track) this.playMv(track, this.cb.findMv?.(track) || [], pos);
     } else {
       const wasMv = Boolean(this.mvTrack);
       this.leaveMv();
@@ -634,8 +634,8 @@ class CrossfadeEngine {
     this.cb.onPlayState();
   }
 
-  // 回傳有沒有影片可以播
-  playMv(track, ids, resume = null) {
+  // 回傳有沒有影片可以播。startAt：從音樂切過來時接著原本的秒數（影片比較短、超過片尾時 YouTube 會自己從頭播）
+  playMv(track, ids, startAt = 0) {
     if (!ids.length) return false;
     ++this.playSeq;
     this.wantPlaying = true;
@@ -647,7 +647,7 @@ class CrossfadeEngine {
     this.preloadedTrackId = '';
     this.preloadStatus = 'idle';
     this.mvIds = [...ids];
-    this.mvResume = resume?.pos > 3 ? resume : null;
+    this.mvStart = startAt > 3 ? startAt : 0;
     const player = this.mvPlayer ||= this.cb.makeMvPlayer({
       onState: () => {
         if (!this.mvTrack) return;
@@ -660,11 +660,6 @@ class CrossfadeEngine {
       },
       onTime: () => {
         if (!this.mvTrack) return;
-        // 從音樂切過來：影片和音檔一樣長（同一個來源）才接著原本的秒數，不一樣長就從頭看
-        if (this.mvResume && player.duration) {
-          if (Math.abs(player.duration - this.mvResume.dur) <= 4) player.seek(this.mvResume.pos);
-          this.mvResume = null;
-        }
         this.cb.onTimeUpdate();
       },
       onEnded: () => { if (this.mvTrack) this.cb.onTrackEnded(); },
@@ -677,14 +672,14 @@ class CrossfadeEngine {
           return;
         }
         this.cb.onMvBroken?.(lost, this.mvIds.shift());
-        if (this.mvIds.length) player.load(this.mvIds[0]);
+        if (this.mvIds.length) player.load(this.mvIds[0], this.mvStart);
         else this.playTrack(lost);
       },
     });
     this.mvTrack = track;
     this.setLink('');
     this.showWaiting('loading');
-    player.load(ids[0]);
+    player.load(ids[0], this.mvStart);
     this.cb.onTrackChanged(track);
     this.cb.onMvState?.();
     this.cb.onPlayState();
@@ -694,7 +689,6 @@ class CrossfadeEngine {
   leaveMv() {
     if (!this.mvTrack) return;
     this.mvTrack = null;
-    this.mvResume = null;
     // 還開著 MV 只是這首沒影片：留著播放器，下一首影片才能自動接著播（手機要靠第一次的點擊）
     this.mvPlayer.pause();
     this.setLink('');

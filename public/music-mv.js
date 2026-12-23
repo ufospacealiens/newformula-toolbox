@@ -82,7 +82,7 @@ export class MvPlayer {
 
   load(id, start = 0) {
     this.reset(id);
-    this.startAt = start;
+    this.startAt = this.time = start;
     if (this.frame && this.answered) {
       this.send('loadVideoById', [id, start]);
     } else {
@@ -118,7 +118,7 @@ export class MvPlayer {
     const at = this.time;
     const id = this.id;
     this.reset(id);
-    this.startAt = at;
+    this.startAt = this.time = at;
     this.open();
     this.watch();
   }
@@ -172,7 +172,8 @@ export class MvPlayer {
     if (!info || typeof info !== 'object') return;
     if (info.videoData?.video_id && info.videoData.video_id !== this.id) return; // 上一支影片晚到的訊息
     if (Number(info.duration) > 0) this.duration = Number(info.duration);
-    if (Number.isFinite(info.currentTime) && this.started) this.time = info.currentTime;
+    // 從中間開始播時，YouTube 會先報一次 0 秒，不理它，進度條才不會閃回開頭
+    if (Number.isFinite(info.currentTime) && this.started && (info.currentTime || !this.startAt)) this.time = info.currentTime;
     if (Number.isFinite(info.playerState)) this.setState(info.playerState);
     if (this.started && Number.isFinite(info.currentTime) && info.currentTime !== this.movedTo) {
       this.movedTo = info.currentTime;

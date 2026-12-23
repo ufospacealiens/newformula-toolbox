@@ -39,7 +39,7 @@ const fakeYoutube = `<!doctype html><body style="background:#224"><script>
 let id=location.pathname.split("/").pop(), state=-1, t=Number(new URLSearchParams(location.search).get("start")||0), hello=false;
 window.calls=[];
 const tell=(event,info)=>parent.postMessage(JSON.stringify({event,info,id:"nf-mv",channel:"widget"}),"*");
-const info=(extra)=>tell("infoDelivery",{currentTime:t,duration:12,playerState:state,videoData:{video_id:id},...extra});
+const info=(extra)=>tell("infoDelivery",{currentTime:t,duration:id.startsWith("long")?40:12,playerState:state,videoData:{video_id:id},...extra});
 const go=()=>{ if(id.startsWith("bad")) { tell("onError",150); return; } state=3; info(); setTimeout(()=>{state=1;tell("onStateChange",1);info();},120); };
 addEventListener("message",e=>{ const m=JSON.parse(e.data);
   if(m.event==="listening"){ if(!hello){hello=true; tell("initialDelivery",{playerState:-1,videoData:{video_id:id}}); setTimeout(go,60);} return; }
@@ -268,6 +268,29 @@ const cases = [
     await frame.waitForFunction(() => window.calls.some(c => c[0] === "seekTo" && Math.abs(c[1][0] - 7.2) < .1));
     await mvChip(p).click();
     await p.waitForFunction(() => window.fixtureDecks.some(d => !d.paused && d.currentTime > 7 && d.currentTime < 11));
+  }],
+  ["MV 和歌不一樣長，切出去再切回來也接著原本的進度，不重播", { mv:{ "焦點甲 龘麤驫|測試歌手 0":"longAAAAAAA" } }, async ({p,embeds}) => {
+    await row(p,"a").click();
+    await waitForPlaying(p,"a");
+    const seek = v => p.locator(".mz-dock .mz-prog-input").evaluate((el, v) => { el.value = v; el.dispatchEvent(new Event("input")); el.dispatchEvent(new Event("change")); }, v);
+    const music = (from, to) => p.waitForFunction(([from, to]) => window.fixtureDecks.some(d => !d.paused && d.currentTime >= from && d.currentTime < to), [from, to]);
+    await seek("400"); // 12 秒的歌拉到 4.8 秒
+    await music(4.7, 7);
+    await p.evaluate(() => { window.seen = []; setInterval(() => window.seen.push(document.querySelector(".mz-dock .mz-time").textContent), 20); });
+    await mvChip(p).click(); // 音樂 → MV
+    await mvFrame(p);
+    assert.ok(Number(embeds.at(-1).searchParams.get("start")) >= 4, "MV 要從原本的秒數開始："+embeds.at(-1).search);
+    await p.waitForFunction(() => document.querySelector(".mz-dock .mz-time").textContent === "0:06");
+    await mvChip(p).click(); // MV → 音樂
+    await music(5.9, 8);
+    await mvChip(p).click(); // 再切回 MV
+    await mvFrame(p);
+    assert.ok(Number(embeds.at(-1).searchParams.get("start")) >= 5, "再切回 MV 不可以重播："+embeds.at(-1).search);
+    assert.equal(embeds.length, 2);
+    await mvChip(p).click(); // 影片還沒跑出來就關掉
+    await music(5.9, 9);
+    const seen = await p.evaluate(() => window.seen);
+    assert.ok(seen.every(t => t >= "0:04"), "進度條不可以閃回開頭："+[...new Set(seen)].join(" "));
   }],
   ["換一支：選其他影片、貼網址、不要 MV 都會存起來", { mv:mvSongs, mvAlt:{ "焦點甲 龘麤驫|測試歌手 0":[["videoAAAAAA","第一支","頻道甲",200],["videoAAAAA2","第二支","頻道乙",215]] } }, async ({p,mvSaved}) => {
     await row(p,"a").click();

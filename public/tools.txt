@@ -19,7 +19,7 @@
 系統：手機、電腦都能用
 顏色：紫
 圖示：trip-planner.webp
-版本：1.4.1
+版本：1.5.0
 更新日期：2026-12-23
 網址：https://jotrip.pages.dev/
 

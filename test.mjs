@@ -609,6 +609,29 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
       assert.match(why.tries[0].note, /another IP address/);
       assert.doesNotMatch(JSON.stringify(why), /203\.0\.113|pcloud\.com/, '失敗原因不可帶出位址或連結');
 
+      // 同一條連結的兩台主機同時試：第一台拒絕、第二台通，不必重新要連結；沒用到的那台要取消
+      clearMusicCaches();
+      const hostFetch = globalThis.fetch;
+      links = 0;
+      let cancelled = 0;
+      globalThis.fetch = async (u, init = {}) => {
+        const url = String(u);
+        if (url.startsWith('https://eapi.pcloud.com/getfilelink')) {
+          links++;
+          return new Response(JSON.stringify({ result: 0, hosts: ['p1.pcloud.com', 'p2.pcloud.com', 'p3.pcloud.com'], path: '/m' }));
+        }
+        if (url === 'https://p1.pcloud.com/m') return new Response('Invalid link', { status: 410 });
+        if (url === 'https://p2.pcloud.com/m') return new Response('SECOND', { status: 200 });
+        if (url === 'https://p3.pcloud.com/m') {
+          return new Promise((resolve, reject) => init.signal.addEventListener('abort', () => { cancelled++; reject(new DOMException('x', 'AbortError')); }));
+        }
+        return new Response(JSON.stringify({ result: 2000 }));
+      };
+      const viaSecond = await mCall('stream/101', mAuth);
+      assert.deepEqual([viaSecond.status, await viaSecond.text(), links, cancelled], [200, 'SECOND', 1, 1]);
+      globalThis.fetch = hostFetch;
+      clearMusicCaches();
+
       links = 0; apiResult = 2009;
       assert.equal((await mCall('stream/101', mAuth)).status, 404, '雲端已經沒有這個檔案');
     } finally {

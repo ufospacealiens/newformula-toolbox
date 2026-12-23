@@ -39,6 +39,7 @@ acct = stamp(acct, 'nf-ui.js', nfuiVer);
 html = stamp(html, 'nf-ui.js', nfuiVer);
 const acctVer = ver(acct);
 app = stamp(app, 'account.js', acctVer);
+app = stamp(app, 'nf-ui.js', nfuiVer);
 html = stamp(html, 'account.js', acctVer);
 
 const nfChatVer = ver(load('nf-chat.js'));
@@ -66,6 +67,10 @@ for (const css of ['styles.css', 'level-frame.css', 'shop-button.css', 'nf-chat.
   html = stamp(html, css, ver(load(css)));
 }
 const same = before === all();
+// 上面漏列一個檔案，來過的人就會拿到自己留著的舊檔、整頁跑不起來（2026-12-23 首頁 nf-ui.js）：全部再核對一次。
+const wrong = [...new Set([...all().matchAll(/(?<=["'\/])([\w-]+\.(?:js|css))\?v=([0-9a-f]+)/g)]
+  .filter(([, file, v]) => v !== ver({ 'app.js': app, 'music.js': music, 'account.js': acct, 'nf-ui.js': nfui, 'shop-fx.js': shopFx, 'chat.js': chat, 'chat-admin.js': chatAdmin, 'private-stats.js': stats }[file] ?? load(file))).map(([ref]) => ref))];
+if (wrong.length) { console.log('FAIL 網址代碼不對，scripts/stamp.mjs 漏了：' + wrong.join('、')); process.exit(1); }
 if (check) { console.log(same ? 'PASS 網址代碼正確' : 'FAIL 請執行 node scripts/stamp.mjs'); process.exit(same ? 0 : 1); }
 fs.writeFileSync(new URL('shop-fx.js', PUB), shopFx);
 fs.writeFileSync(new URL('nf-ui.js', PUB), nfui);

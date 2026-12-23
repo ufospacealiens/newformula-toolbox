@@ -2,7 +2,7 @@ import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=f8
 import { ALL, HEAVY } from './font-chars.js?v=f6a4f21f';
 import { setStatsUnlocked } from './private-stats.js?v=d929e55d';
 import { initAccount, accountMode, passUrl } from './account.js?v=aa3dc00d';
-import { guardBack } from './nf-ui.js?v=1f3d3c02';
+import { guardBack } from './nf-ui.js?v=5a8b048f';
 import { initChat, chatMode } from './chat.js?v=44ae3375';
 import { initMusic, setMusicUnlocked, setMusicActive } from './music.js?v=ba9d8910';
 

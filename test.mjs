@@ -574,6 +574,49 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
   const outsideRange = await mCall('stream/101', { headers: { ...mAuth.headers, Range: 'bytes=123457-' } });
   assert.deepEqual([outsideRange.status, outsideRange.headers.get('Content-Range'), invalidRangeCalls], [416, 'bytes */123456', 1]);
 
+  // pCloud 直連只認要連結的那個位址：被拒絕（410）要自動換新連結，成功的連結要記住，真的不行才回 502
+  {
+    const normalFetch = globalThis.fetch;
+    const warn = console.warn;
+    console.warn = () => {};
+    let links = 0, files = 0, goodFrom = 4, apiResult = 0;
+    globalThis.fetch = async (u) => {
+      const url = String(u);
+      if (url.startsWith('https://eapi.pcloud.com/getfilelink')) {
+        links++;
+        return new Response(JSON.stringify(apiResult ? { result: apiResult } : { result: 0, hosts: ['c88.pcloud.com'], path: `/n/${links}` }));
+      }
+      const n = Number(/^https:\/\/c88\.pcloud\.com\/n\/(\d+)$/.exec(url)?.[1]);
+      if (!n) return new Response(JSON.stringify({ result: apiResult || 2000 }));
+      files++;
+      return n >= goodFrom ? new Response('GOOD', { status: 200 })
+        : new Response('<b>This link was generated for another IP address 203.0.113.9. Try again</b>', { status: 410 });
+    };
+    try {
+      clearMusicCaches();
+      const ok = await mCall('stream/101', mAuth);
+      assert.deepEqual([ok.status, await ok.text(), Number(ok.headers.get('X-Music-Retries')) >= 3], [200, 'GOOD', true]);
+      const usedLinks = links;
+      assert.equal(await (await mCall('stream/101', mAuth)).text(), 'GOOD');
+      assert.equal(links, usedLinks, '成功的連結要記住，不重複要');
+
+      clearMusicCaches();
+      goodFrom = Infinity; links = 0; files = 0;
+      const bad = await mCall('stream/101', mAuth);
+      const why = await bad.json();
+      assert.deepEqual([bad.status, why.error, why.status, why.tries.length, links], [502, 'upstream', 410, 9, 9]);
+      assert.match(why.tries[0].note, /another IP address/);
+      assert.doesNotMatch(JSON.stringify(why), /203\.0\.113|pcloud\.com/, '失敗原因不可帶出位址或連結');
+
+      links = 0; apiResult = 2009;
+      assert.equal((await mCall('stream/101', mAuth)).status, 404, '雲端已經沒有這個檔案');
+    } finally {
+      globalThis.fetch = normalFetch;
+      console.warn = warn;
+      clearMusicCaches();
+    }
+  }
+
   // 封面與歌詞代理（含分享連結模式的內嵌專輯封面 getpubthumb）
   const cov = await mCall('cover/f-103', mAuth);
   assert.deepEqual([cov.status, cov.headers.get('Content-Type'), await cov.text()], [200, 'image/jpeg', 'JPGDATA']);

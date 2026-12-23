@@ -67,9 +67,9 @@ const MARKUP = (login) => `<div class="ch-main" id="ch-main">
 /**
  * root＝視窗在哪（官網是整個網頁，遊戲是獨立的一塊，樣式才不會互相影響）；host＝聊天伺服器，空的就是預覽，不連線
  * admin＝這裡有沒有大廳管理（只有官網有）；me()＝帳號；ui＝共用畫面小工具；icons＝遊戲圖示資料夾；login＝登入按鈕；room(r)＝加入房間的網址
- * onState()＝人數、紅點變了；onClose(最新兩句)；onOpen()；gap()＝鍵盤打開時上面要留多少
+ * onState()＝人數、紅點變了；onShut()＝遊戲區關了；onClose(最新兩句)；onOpen()；gap()＝鍵盤打開時上面要留多少
  */
-export function createChat({ root = document, host, me: myAccount, ui, icons = '/icons/', login, room: roomUrl, admin = false, onState = () => {}, onOpen = () => {}, onClose = () => {}, onLock, gap = () => 8 }) {
+export function createChat({ root = document, host, me: myAccount, ui, icons = '/icons/', login, room: roomUrl, admin = false, onState = () => {}, onOpen = () => {}, onClose = () => {}, onShut = () => {}, onLock, gap = () => 8 }) {
   const { applyNameplateEl, avatarUrlOf, colorIndexOf, firstCharOf } = ui;
   const $ = (id) => root.getElementById(id);
   const dlg = $('ch-dlg');
@@ -128,6 +128,7 @@ export function createChat({ root = document, host, me: myAccount, ui, icons = '
     ws = null;
     try { old?.close(); } catch { /* 已關 */ }
     if (!dlg.open) return;
+    if (code === 4010) { dlg.close(); onShut(); return; } // 遊戲區關了，聊天也停
     // 自己開太多分頁、送太快被斷線：不要一直自動連，讓人自己按
     if (code === 4001 || code === 4008) {
       showLost('已離線');

@@ -60,14 +60,14 @@ async function run() {
 
   // ---------- 真的大廳 ----------
   const game = { reply: { code: '4321' }, status: 200, info: { exists: true, playerCount: 2, maxPlayers: 8, phase: 'waiting' }, asked: [] };
-  const gameBind = { fetch: async (url, init) => { game.asked.push([url, init]); return Response.json(String(url).endsWith('/api/new') ? game.reply : game.info, { status: String(url).endsWith('/api/new') ? game.status : 200 }); } };
+  const gameBind = { fetch: async (url, init) => { game.asked.push([url, init]); if (String(url).endsWith('/api/zone')) return Response.json({ ok: true }); return Response.json(String(url).endsWith('/api/new') ? game.reply : game.info, { status: String(url).endsWith('/api/new') ? game.status : 200 }); } };
   const hallEnv = { GAME_DB: db, ...Object.fromEntries(Object.values(rules.GAMES).map((g) => [g.bind, gameBind])) };
   const h = makeHall(makeStore(), hallEnv);
   let shift = 0;
   h.hall.clock = () => Date.now() + shift;
   let who = null;
   const env = { ...hallEnv, ORIGINS: SITE, HALL: { idFromName: (x) => x, get: () => ({ fetch: async (r, init) => { const u = typeof r === 'string' ? r : r.url; if (!u.endsWith('/ws')) return h.hall.fetch(new Request(u, init)); who = JSON.parse(decodeURIComponent(r.headers.get('X-Chat-Who'))); return new Response(null); } }) } };
-  const viaDoor = (url, up) => worker.default.fetch(new Request(url, { headers: { Origin: SITE, ...(up && { Upgrade: 'websocket' }) } }), env);
+  const viaDoor = (url, up, post) => worker.default.fetch(new Request(url, { ...(post && { method: 'POST', body: post }), headers: { Origin: SITE, ...(up && { Upgrade: 'websocket' }) } }), env);
   const join = async (p) => { const ws = fakeSocket(); await h.hall.join(ws, p); return ws; };
   const talk = async (ws, x) => { await h.do(ws, { type: 'say', x, id: randomBytes(6).toString('hex') }); };
   const prof = (p, lv, np) => ({ pid: p.id, n: p.name, lv, np });
@@ -88,7 +88,7 @@ async function run() {
       if (url.hostname === 'fonts.googleapis.com') { fontAsked.push(url.searchParams.get('text') || ''); return route.fulfill({ contentType: 'text/css', body: '' }); }
       if (url.hostname === HOST) {
         if (!net || (url.pathname === '/peek' && peekFails-- > 0)) return route.abort();
-        const res = await viaDoor(url.href);
+        const res = await viaDoor(url.href, false, q.method() === 'POST' && q.postData());
         return route.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: await res.text() });
       }
       if (url.origin !== SITE) return route.abort();
@@ -596,6 +596,68 @@ async function run() {
       await mobile.context().close();
       assert.deepEqual(await pc.evaluate(() => ['ch-list', 'ch-note', 'ch-sheet', 'ch-card-last', 'ch-bar-last', 'ch-admin-in'].filter((id) => !document.getElementById(id).closest('[data-private-content]'))), [], '放聊天內容的地方都要標記，才不會送去補字型');
       for (const t of fontAsked) assert.ok(!/[缺哲瓜]/.test(t), '聊天內容不能送到 Google 字型');
+    });
+
+    await step('關閉遊戲區：再按一次才算；遊戲和聊天大廳馬上停用，登入、商店、工具箱照常；同一顆再打開', async () => {
+      const boss = await open({ as: mia, unlocked: true });
+      const talker = await open({ as: cher, width: 390, height: 844, phone: true });
+      await enter(talker, '#ch-bar');
+      assert.equal(await pc.locator('#zone-sw').isVisible(), false, '沒解鎖看不到開關');
+      await boss.locator('#stats-toggle').click();
+      const sw = boss.locator('#zone-sw'), said = (t) => until(async () => (await boss.locator('#zone-sw-t').textContent()) === t, '開關寫「' + t + '」');
+      await said('開放中');
+      assert.equal(await sw.getAttribute('aria-checked'), 'true');
+      await sw.click();
+      await said('再按一次就關閉');
+      assert.equal(h.hall.zone.closed, false, '按一次不能就關');
+      await shot(boss, '電腦-開關-再按一次');
+      await sw.click();
+      await said('目前關閉中');
+      assert.deepEqual([h.hall.zone.closed, h.hall.zone.left, sql.prepare("SELECT enabled FROM game_controls WHERE name = 'zone_closed'").get().enabled], [true, [], 1]);
+      assert.equal(game.asked.filter(([u, i]) => String(u).endsWith('/api/zone') && JSON.parse(i.body).closed === true).length, 4, '四款都要通知');
+      await shot(boss, '電腦-開關-關閉後');
+      // 正在聊天的人：視窗收起來、斷線，後面就是大叉叉
+      const look = (page) => page.evaluate(() => {
+        const seen = (e) => Boolean(e && e.checkVisibility()), sign = document.querySelector('#rack .zone-x');
+        return { sign: seen(sign) && sign.textContent, cards: [...document.querySelectorAll('#rack .slot')].map((e) => e.inert), balls: document.getElementById('balls').inert, chat: document.getElementById('ch-dlg').open,
+          bar: ['ch-card', 'ch-bar'].map((id) => document.getElementById(id)).filter(seen).map((e) => [e.inert, e.textContent.includes('目前關閉中')]), wide: document.documentElement.scrollWidth <= document.documentElement.clientWidth };
+      });
+      const SHUT = { sign: '目前關閉中', cards: [true, true, true, true], balls: true, chat: false, bar: [[true, true]], wide: true };
+      await talker.locator('.zone-x').waitFor();
+      assert.deepEqual(await look(talker), SHUT);
+      assert.equal(h.hall.online(), h.hall.sockets('chat').filter((s) => s.readyState === 1).length);
+      await shot(talker, '手機-關閉中');
+      const card = await talker.locator('#rack .slot').first().boundingBox();
+      await talker.touchscreen.tap(card.x + card.width / 2, card.y + card.height / 2);
+      await talker.waitForTimeout(200);
+      assert.equal(await talker.evaluate(() => document.body.classList.contains('sheet-ready')), false, '點卡片沒反應');
+      // 剛打開網頁的人：沒登入、登入都一樣；工具箱不受影響，帳號和商店打得開
+      for (const o of [{ width: 1280, height: 800 }, { as: arco, width: 320, height: 568, phone: true }, { as: arco, width: 844, height: 390, phone: true }]) {
+        const page = await open(o);
+        await page.locator('.zone-x').waitFor();
+        assert.deepEqual(await look(page), SHUT, JSON.stringify(o));
+        await shot(page, `關閉中-${o.width}`);
+        await page.locator('#tab-tools').click();
+        assert.equal(await page.locator('.zone-x').count(), 0, '工具箱照常');
+        await page.locator('#rack .slot').first().click();
+        await page.locator('#panel').waitFor();
+        await page.context().close();
+      }
+      const shopper = await open({ as: arco });
+      await shopper.locator('.zone-x').waitFor();
+      await shopper.locator('#p-shop').first().click({ trial: true });
+      await shopper.context().close();
+      // 同一顆再按一次就開放，不用確認
+      await sw.click();
+      await said('開放中');
+      assert.equal(h.hall.zone.closed, false);
+      assert.deepEqual([await boss.locator('.zone-x').count(), await boss.locator('#rack .slot').first().evaluate((e) => e.inert)], [0, false]);
+      await talker.reload();
+      await talker.locator('#ch-bar-n').waitFor();
+      assert.equal(await talker.locator('.zone-x').count(), 0);
+      await enter(talker, '#ch-bar');
+      await boss.context().close();
+      await talker.context().close();
     });
 
     if (SHOTS) {

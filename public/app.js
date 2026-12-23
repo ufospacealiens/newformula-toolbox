@@ -1,9 +1,9 @@
 import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=f89b1338';
 import { ALL, HEAVY } from './font-chars.js?v=f6a4f21f';
-import { setStatsUnlocked } from './private-stats.js?v=d929e55d';
+import { setStatsUnlocked } from './private-stats.js?v=1111c514';
 import { initAccount, accountMode, passUrl } from './account.js?v=aa3dc00d';
 import { guardBack } from './nf-ui.js?v=5a8b048f';
-import { initChat, chatMode } from './chat.js?v=44ae3375';
+import { initChat, chatMode } from './chat.js?v=309d45a5';
 import { initMusic, setMusicUnlocked, setMusicActive } from './music.js?v=d6f0a294';
 
 const $ = (id) => document.getElementById(id);
@@ -134,7 +134,27 @@ function drawRack() {
   const cols = phone.matches ? 2 : 4;
   const total = Math.max(cols * 2, Math.ceil(tools.length / cols) * cols);
   for (let i = tools.length; i < total; i++) { const s = el('div', 'slot-empty'); s.setAttribute('aria-hidden', 'true'); rack.append(s); }
+  drawZone();
 }
+
+// 遊戲區關閉中（主意大師 2026-12-23 選 A）：遊戲卡片變灰、中間一個大叉叉，點不進去；登入、金幣、禮包、商店照常
+let zoneClosed = false;
+const ZONE_X = '<svg viewBox="0 0 120 120" aria-hidden="true"><g transform="rotate(45 60 60)" stroke="#211D18" stroke-width="5" stroke-linejoin="round"><path d="M46 6h28v40h40v28H74v40H46V74H6V46h40z" fill="#E0401C"/></g><g transform="rotate(45 60 60)"><path d="M50 10h8v40H50z M10 50h40v7H10z" fill="#FF7A55"/></g></svg>';
+function drawZone() {
+  const on = zoneClosed && mode === 'games' && tools.length > 0, rack = $('rack');
+  rack.classList.toggle('shut', on);
+  $('balls').inert = on;
+  for (const e of rack.querySelectorAll('.slot')) e.inert = on;
+  rack.querySelector('.zone-x')?.remove();
+  if (!on) return;
+  if (document.body.classList.contains('sheet-ready')) closeSheet(); else deselect();
+  const sign = el('div', 'zone-x');
+  sign.setAttribute('role', 'status');
+  sign.style.gridRow = `1 / ${Math.ceil(tools.length / (phone.matches ? 2 : 4)) + 1}`;
+  sign.innerHTML = ZONE_X + '<b>目前關閉中</b>';
+  rack.append(sign);
+}
+document.addEventListener('nf-zone', (e) => { zoneClosed = e.detail; drawZone(); });
 
 // 滑鼠移到球或格子上，兩邊一起亮
 function light(i, on) {
@@ -213,6 +233,7 @@ function fillPanel(t) {
 }
 
 function select(i, byUser) {
+  if (i >= 0 && zoneClosed && mode === 'games') return;
   selected = i;
   [...$('rack').children].forEach((c, j) => { if (c.matches('.slot')) c.setAttribute('aria-pressed', String(j === i)); });
   showPanel();

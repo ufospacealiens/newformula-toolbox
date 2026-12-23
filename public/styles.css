@@ -889,6 +889,21 @@ body.is-music .bench, body.is-music .count { display: none; }
 .mz-play-btn svg { width: 21px; height: 21px; }
 .mz-play-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--music-deep); }
 
+/* 連線狀態：圈圈繞著播放鍵轉＝載入中（綠）、重新連線中（黃）；失敗時播放鍵變成紅色重試鍵 */
+[data-link] { --mz-wait: var(--music); --mz-warn: #B26A00; --mz-bad: var(--red); }
+.mz-play-btn { position: relative; }
+[data-link="loading"] .mz-play-btn::after, [data-link="reconnect"] .mz-play-btn::after {
+  content: ""; position: absolute; inset: -8px; border-radius: 50%; pointer-events: none;
+  border: 3.5px solid color-mix(in srgb, var(--mz-ring) 22%, transparent);
+  border-top-color: var(--mz-ring); border-right-color: var(--mz-ring);
+  animation: mzSpin 1s linear infinite;
+}
+[data-link="loading"] { --mz-ring: var(--mz-wait); }
+[data-link="reconnect"], [data-link="blocked"] { --mz-ring: var(--mz-warn); }
+[data-link="failed"], [data-link="gone"] { --mz-ring: var(--mz-bad); }
+.mz-dock[data-link]:not([data-link=""]) .mz-dock-sub { color: var(--mz-ring); font-weight: 700; }
+.mz-dock[data-link="failed"] .mz-play-btn { border-color: var(--red-deep); background: var(--red); box-shadow: 0 3px 0 var(--red-deep); }
+
 .mz-prog-row { display: flex; align-items: center; gap: 8px; width: 100%; }
 .mz-time { flex: none; width: 40px; font: 500 12px/1 var(--mono); color: var(--dim); font-variant-numeric: tabular-nums; text-align: center; }
 .mz-prog { position: relative; flex: 1; height: 22px; display: flex; align-items: center; }
@@ -1137,9 +1152,13 @@ body.is-ios.ios-lockscreen .mz-rtab-mix { display: none; }
   .mz-dock-center .mz-ctrls > button:nth-child(2),
   .mz-dock-center .mz-ctrls > button:nth-child(5),
   .mz-dock-vol { display: none; }
-  .mz-dock-center .mz-ctrls { gap: 6px; }
+  .mz-dock-center .mz-ctrls { gap: 10px; margin-right: 3px; } /* 留位置給繞著播放鍵的圈圈 */
   .mz-dock-center .mz-play-btn { order: 2; width: 40px; height: 40px; border: 0; background: #FFFDF6; box-shadow: none; color: #1D1C19; }
   .mz-dock-center .mz-play-btn:active { transform: scale(.94); box-shadow: none; }
+  [data-link] { --mz-wait: #4FD1A5; --mz-warn: #F2B807; --mz-bad: #FF8A66; }
+  .mz-dock .mz-play-btn::after { inset: -5px !important; border-width: 3px !important; }
+  .mz-dock[data-link="failed"] .mz-play-btn, .mz-right[data-link="failed"] .mz-play-btn { background: var(--red); box-shadow: none; color: #FFFDF6; }
+  .mz-right[data-link]:not([data-link=""]) .mz-now-artist { color: var(--mz-ring); font-weight: 700; }
   .mz-dock-center .mz-icon-btn { order: 1; width: 38px; height: 38px; color: #FFFDF6; }
   .mz-dock-center .mz-icon-btn:hover { background: rgba(255, 255, 255, .1); color: #FFFDF6; }
 

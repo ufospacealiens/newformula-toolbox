@@ -64,6 +64,11 @@ async function fixture(browser, { options = {}, songs = tracks, start = [], over
     if(urlPath.startsWith("/api/music/stream/")){
       const id=urlPath.split("/").at(-1);
       const cfg=overrides[id]||{};
+      const attempt = media.filter(req => req.id === id && req.kind === "media").length + 1;
+      if (cfg.failMediaUntil && route.request().resourceType() === "media" && attempt <= cfg.failMediaUntil) {
+        media.push({id,kind:"media",range:"",status:502});
+        return route.fulfill({status:502,body:"fixture upstream rejected"});
+      }
       if (cfg.delay) await new Promise(resolve => setTimeout(resolve, cfg.delay));
       const headers=route.request().headers();
       media.push({id,kind:route.request().resourceType(),range:headers.range||"",status:cfg.status||200});
@@ -272,8 +277,113 @@ const cases = [
     await row(p,"a").click();
     await waitForPlaying(p,"a");
     await p.waitForFunction(() => document.querySelector(".mz-row.playing")?.dataset.trackId === "e"
-      && document.querySelector(".mz-st-err")?.textContent.includes("換一首"), null, {timeout:15000});
+      && document.querySelector(".mz-dock").dataset.link === "failed", null, {timeout:20000});
+    assert.equal(await p.locator(".mz-dock-sub").textContent(), "連不上，按紅色鍵重試");
+    assert.equal(await p.locator(".mz-st-err").count(), 0, "左邊的紅字不再出現");
     assert.equal(await p.evaluate(() => navigator.mediaSession.playbackState), "paused");
+  }],
+  ["起播被拒絕會自動重試，等待時顯示載入中，不出現失敗", {
+    songs:tracks.slice(0,2), prefs:{crossfade:false}, overrides:{a:{failMediaUntil:2}},
+  }, async ({p,media}) => {
+    await p.evaluate(() => {
+      window.seenLinks = [];
+      new MutationObserver(() => window.seenLinks.push(document.querySelector(".mz-dock").dataset.link))
+        .observe(document.querySelector(".mz-dock"), {attributes:true, attributeFilter:["data-link"]});
+    });
+    await row(p,"a").click();
+    await p.waitForFunction(() => document.querySelector(".mz-dock-sub").textContent === "載入中…");
+    await p.waitForFunction(() => window.fixtureDecks.some(audio => audio.currentTime > 0.3));
+    assert.equal(await p.locator(".mz-dock").getAttribute("data-link"), "");
+    assert.equal(await p.locator(".mz-dock-sub").textContent(), tracks[0].artist);
+    assert.deepEqual(await p.evaluate(() => window.seenLinks.filter((kind, i, all) => kind !== all[i - 1])), ["", "loading", ""]);
+    assert.equal(media.filter(req => req.id === "a" && req.status === 502).length, 2);
+  }],
+  ["真的連不上：播放鍵變重試，連線恢復後按一下就播", {
+    songs:tracks.slice(0,2), prefs:{crossfade:false}, overrides:{a:{failMediaUntil:3}},
+  }, async ({p}) => {
+    await row(p,"a").click();
+    await p.waitForFunction(() => document.querySelector(".mz-dock").dataset.link === "failed", null, {timeout:15000});
+    assert.equal(await dockPlay(p).getAttribute("aria-label"), "重試");
+    assert.equal(await dockPlay(p).locator("use").getAttribute("href"), "#ic-sync");
+    assert.equal(await dockPlay(p).evaluate(el => getComputedStyle(el).backgroundColor), "rgb(201, 58, 16)");
+    await dockPlay(p).click();
+    await p.waitForFunction(() => window.fixtureDecks.some(audio => audio.currentTime > 0.3));
+    assert.equal(await dockPlay(p).getAttribute("aria-label"), "播放或暫停");
+    assert.equal(await p.locator(".mz-dock").getAttribute("data-link"), "");
+  }],
+  ["播到一半斷線：自動從原來的秒數接回去", {
+    options:phone, songs:tracks.slice(0,2), prefs:{crossfade:false},
+  }, async ({p}) => {
+    await row(p,"a").click();
+    await waitForPlaying(p,"a");
+    await p.evaluate(() => { window.fixtureDecks[0].currentTime = 6; });
+    await p.waitForFunction(() => window.fixtureDecks[0].currentTime > 6.3);
+    // 把來源換成壞的，等同播放途中連線中斷；秒數由播放器記住
+    await p.evaluate(() => {
+      const audio = window.fixtureDecks[0];
+      const broken = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "currentTime");
+      Object.defineProperty(audio, "currentTime", { configurable:true, get:() => 6.4, set:v => broken.set.call(audio, v) });
+      audio.dispatchEvent(new Event("error"));
+      delete audio.currentTime;
+    });
+    await p.waitForFunction(() => window.fixtureDecks[0].getAttribute("src").includes("r=")
+      || window.fixtureDecks[0].getAttribute("src").startsWith("blob:"));
+    await p.waitForFunction(() => window.fixtureDecks[0].currentTime > 0.2 && !window.fixtureDecks[0].paused);
+    const state = await p.evaluate(() => ({ time:window.fixtureDecks[0].currentTime, link:document.querySelector(".mz-dock").dataset.link }));
+    assert.ok(state.time > 6 && state.time < 9, "要從原秒數附近接，不是從頭或跳到別處：" + state.time);
+    assert.equal(state.link, "");
+  }],
+  ["播到一半卡住：太久沒有新資料就自動重接", {
+    songs:tracks.slice(0,2), prefs:{crossfade:false},
+  }, async ({p}) => {
+    // 「每秒看一次」加快成每 0.1 秒，不用真的等十幾秒
+    await p.evaluate(() => {
+      const every = window.setInterval.bind(window);
+      window.setInterval = (run, ms, ...rest) => every(run, ms === 1000 ? 100 : ms, ...rest);
+    });
+    await row(p,"a").click();
+    await p.waitForFunction(() => window.fixtureDecks[0].currentTime > 0.3);
+    await p.evaluate(() => {
+      const audio = window.fixtureDecks[0];
+      window.oldSrc = audio.getAttribute("src");
+      const frozen = audio.currentTime;
+      const native = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "currentTime");
+      const stop = () => audio.getAttribute("src") === window.oldSrc;
+      Object.defineProperty(audio, "currentTime", { configurable:true, get:() => stop() ? 4.2 : native.get.call(audio), set:v => native.set.call(audio, v) });
+      Object.defineProperty(audio, "readyState", { configurable:true, get:() => stop() ? 2 : 4 });
+      audio.dispatchEvent(new Event("waiting"));
+    });
+    await p.waitForFunction(() => document.querySelector(".mz-dock").dataset.link === "loading");
+    await p.waitForFunction(() => window.fixtureDecks[0].getAttribute("src") !== window.oldSrc);
+    await p.waitForFunction(() => window.fixtureDecks[0].currentTime > 4.3 && document.querySelector(".mz-dock").dataset.link === "");
+  }],
+  ["重新連線時按暫停就停，不會自己又響起來", {
+    songs:tracks.slice(0,2), prefs:{crossfade:false}, overrides:{a:{failMediaUntil:9}},
+  }, async ({p}) => {
+    await row(p,"a").click();
+    await p.waitForFunction(() => document.querySelector(".mz-dock").dataset.link === "loading");
+    await dockPlay(p).click();
+    await p.waitForTimeout(3000);
+    assert.deepEqual(await p.evaluate(() => [document.querySelector(".mz-dock").dataset.link,
+      window.fixtureDecks.every(audio => audio.paused), navigator.mediaSession.playbackState]), ["", true, "paused"]);
+  }],
+  ["網頁開著時雲端換過歌：自動更新歌單改播新的那首", {
+    songs:tracks.slice(0,3), start:["ok",[{ ...tracks[0], id:"a2", streamUrl:"/api/music/stream/a2" }, tracks[1], tracks[2]]],
+    prefs:{crossfade:false}, overrides:{a:{status:404}},
+  }, async ({p}) => {
+    await row(p,"a").click();
+    await waitForPlaying(p,"a2");
+    assert.equal(await p.locator(".mz-dock-title").textContent(), tracks[0].title);
+    await p.locator(".mz-rtab-queue").click();
+    assert.deepEqual(await p.locator(".mz-q-title").allTextContents(), tracks.slice(0,3).map(track => track.title), "待播順序不變");
+  }],
+  ["雲端已經移除的歌：說清楚，不叫人重試", {
+    songs:tracks.slice(0,3), start:["ok",tracks.slice(1,3)], prefs:{crossfade:false}, overrides:{a:{status:404}},
+  }, async ({p}) => {
+    await row(p,"a").click();
+    await p.waitForFunction(() => document.querySelector(".mz-dock").dataset.link === "gone");
+    assert.equal(await p.locator(".mz-dock-sub").textContent(), "雲端已經沒有這首歌");
+    assert.equal(await dockPlay(p).getAttribute("aria-label"), "播放或暫停");
   }],
   ["兩首搜尋結果原樣還原，不預載，補字不傳私人名稱", {}, async ({p,media,fonts}) => {
     await p.locator(".mz-search").fill("焦點");

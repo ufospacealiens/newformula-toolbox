@@ -4,6 +4,11 @@
 
 ## 接力紀錄（最新在上）
 
+- **2026-12-23｜Claude｜音樂區：播放紅字修好、斷線自動接回**
+  - 原因：pCloud 的播放連結只認來要連結的網路位址，Cloudflare 每次對外的位址不固定，對不上就回 410。`lib/music-server.js` 的 `openCloudFile` 改成被拒絕就換新連結，最多五輪，第二輪起同時要兩條；不同請求不共用等待中的連結。
+  - 失敗原因看回應標頭 `X-Music-Retries`（重試次數）、`X-Music-Retry-Reason`（最後一次的原因）；真的失敗時內容有 `tries`。
+  - `public/music.js`：播到一半斷線或卡住，從原秒數接回；歌在雲端換過編號會自動更新歌單改播新的；背景分析抓下來的整首歌留著當備援。
+  - 畫面：等待時圈圈繞著播放鍵、失敗時播放鍵變紅色重試鍵（主意大師選 A），取代左邊的紅字。狀態寫在 `.mz-dock`、`.mz-right` 的 `data-link`。
 - **2026-12-23｜Claude｜四款遊戲裡也能聊天、手機點工具上方不再閃**
   - 聊天視窗拆成共用的 `public/nf-chat.js`、`public/nf-chat.css`（官網是本尊，四款遊戲是複本，`scripts/check-shared.mjs` 核對）；`public/chat.js` 只剩官網的卡片和窄條。改了視窗要把遊戲 `nf-chat-game.js`、`index.html` 裡的 `?v=` 一起換。
   - 聊天通行證改由 `lib/game-server.js` 發（`/api/game/chat/enter`、`/api/game/chat/peek`），舊網址 `/api/chat/*` 照樣能用。

@@ -596,6 +596,7 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
       clearMusicCaches();
       const ok = await mCall('stream/101', mAuth);
       assert.deepEqual([ok.status, await ok.text(), Number(ok.headers.get('X-Music-Retries')) >= 3], [200, 'GOOD', true]);
+      assert.match(ok.headers.get('X-Music-Retry-Reason'), /^410 This link was generated for another IP address ~/);
       const usedLinks = links;
       assert.equal(await (await mCall('stream/101', mAuth)).text(), 'GOOD');
       assert.equal(links, usedLinks, '成功的連結要記住，不重複要');

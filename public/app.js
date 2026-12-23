@@ -3,7 +3,7 @@ import { ALL, HEAVY } from './font-chars.js?v=f6a4f21f';
 import { setStatsUnlocked } from './private-stats.js?v=220cd835';
 import { initAccount, accountMode, passUrl } from './account.js?v=b4ed25b2';
 import { initChat, chatMode } from './chat.js?v=32d6b5aa';
-import { initMusic, setMusicUnlocked, setMusicActive } from './music.js?v=6fce46f3';
+import { initMusic, setMusicUnlocked, setMusicActive } from './music.js?v=1093825a';
 
 const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';

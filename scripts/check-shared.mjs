@@ -42,6 +42,8 @@ const GAME4_SHARED_FILES = [
   'public/nf-chat-game.css',
   'test-people.mjs',
   'test-nap.mjs',
+  'test-table.mjs',
+  'test-zone.mjs',
   // hall.css 各款有自己的版面微調（12/18 以後），不列入逐位元組比對
 ];
 
@@ -98,6 +100,9 @@ for (const g of presentGames) {
   for (const f of ['liar-dice-cup.webp', 'werewolf.webp', 'chinese-chess.webp', 'texas-holdem-chip.webp']) {
     syncOrCheck(path.join(TOOLBOX, 'public', 'icons', f), path.join(gameRoot, 'public', 'chat-img', f), `${g}/public/chat-img/${f}`);
   }
+  // 版號一升，app.js 的戳記要跟著換（v0.14.0 → ?v=0140）：開著網頁的人靠它知道有新版（hall.js 的 watchVersion）
+  const ver = JSON.parse(fs.readFileSync(path.join(gameRoot, 'package.json'), 'utf8')).version, home = fs.readFileSync(path.join(gameRoot, 'public', 'index.html'), 'utf8');
+  if (!home.includes(`app.js?v=${ver.replaceAll('.', '')}"`)) errors.push(`${g}/public/index.html 的 app.js 戳記和版號 ${ver} 對不起來`);
   // 3. 確認舊的 shop-closed.css 已拿掉
   const legacyClosed = path.join(gameRoot, 'public', 'shop-closed.css');
   if (syncMode && fs.existsSync(legacyClosed)) fs.unlinkSync(legacyClosed);

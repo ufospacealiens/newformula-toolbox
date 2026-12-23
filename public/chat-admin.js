@@ -1,5 +1,5 @@
 // 大廳管理＋聊天用量。要先用私人區密碼解鎖，通行證由伺服器檢查過才發，光改網頁打不開。
-import { CHAT_HOST, CHAT_GAMES, LIVE, btn, clock, el, face, howLong, post, setManage } from './chat.js?v=44ae3375';
+import { CHAT_HOST, CHAT_GAMES, LIVE, btn, clock, el, face, howLong, post, setManage, zoneShut } from './chat.js?v=309d45a5';
 
 const $ = (id) => document.getElementById(id);
 const dlg = $('ch-admin'), box = $('ch-admin-in'), fmt = new Intl.NumberFormat('zh-TW');
@@ -147,6 +147,18 @@ export async function chatUsage() {
   try {
     const r = await fetch(`https://${CHAT_HOST}/usage?t=${data.t}`, { cache: 'no-store' });
     return r.ok ? await r.json() : null;
+  } catch { return null; }
+}
+// 關閉、重新開放遊戲區；成功回傳現在的狀態，沒成功回傳 null（什麼都沒變）
+export async function flipZone(closed) {
+  if (!LIVE) return null;
+  const { status, data } = await enter();
+  if (status !== 200) return null;
+  try {
+    const r = await fetch(`https://${CHAT_HOST}/zone?t=${data.t}`, { method: 'POST', body: JSON.stringify({ closed }) });
+    const zone = r.ok ? await r.json() : null;
+    if (zone) zoneShut(zone.closed);
+    return zone;
   } catch { return null; }
 }
 export function setChatAdmin(on) {

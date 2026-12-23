@@ -1,4 +1,4 @@
-import { chatUsage, openChatAdmin, setChatAdmin } from './chat-admin.js?v=1ca7aeec';
+import { chatUsage, flipZone, openChatAdmin, setChatAdmin } from './chat-admin.js?v=dc0b304e';
 
 const $ = (id) => document.getElementById(id);
 const button = $('stats-toggle');
@@ -90,6 +90,34 @@ function renderChat(use) {
     : `聊天大廳的用量${unavailable}。`;
 }
 
+// 遊戲區總開關（主意大師 2026-12-23）。關閉會讓所有人馬上斷線，所以要再按一次才算；開放按一次就好
+const zoneSw = $('zone-sw'), zoneText = $('zone-sw-t');
+let zone = null, zoneSure = 0, zoneBusy = false;
+function drawZone(text = '') {
+  const known = Boolean(zone), closed = Boolean(zone?.closed), late = zone?.left?.length || 0;
+  zoneSw.disabled = !known || zoneBusy;
+  zoneSw.classList.toggle('off', closed);
+  zoneSw.setAttribute('aria-checked', String(known && !closed));
+  zoneText.textContent = text || (!known ? unavailable : (closed ? '目前關閉中' : '開放中') + (late ? `，還有 ${late} 款沒通知到，會自動再試` : ''));
+}
+zoneSw.onclick = async () => {
+  if (!zone || zoneBusy) return;
+  const closed = !zone.closed;
+  if (closed && Date.now() > zoneSure) {
+    zoneSure = Date.now() + 4000;
+    drawZone('再按一次就關閉');
+    setTimeout(() => { if (!zoneBusy && Date.now() >= zoneSure) drawZone(); }, 4050);
+    return;
+  }
+  zoneSure = 0;
+  zoneBusy = true;
+  drawZone(closed ? '關閉中…' : '開放中…');
+  const done = await flipZone(closed);
+  zoneBusy = false;
+  if (done) zone = done;
+  drawZone(done ? '' : '沒有成功，請再按一次');
+};
+
 function render(data, chat) {
   const { level, red, yellow, incomplete } = data.summary;
   const warnings = [red.length ? `需注意：${red.map(plainName).join('、')}` : '', yellow.length ? `接近上限：${yellow.map(plainName).join('、')}` : '', incomplete ? '部分數據暫時讀不到' : ''].filter(Boolean);
@@ -124,6 +152,9 @@ function render(data, chat) {
     return row;
   }));
   renderChat(chat);
+  zone = chat?.zone || null;
+  drawZone();
+  zoneSw.hidden = false;
   content.hidden = false;
   updatedAt = data.updatedAt;
   updateAge();
@@ -142,7 +173,8 @@ function clear() {
   updatedAt = undefined;
   updateAge();
   showSummary('');
-  content.hidden = true;
+  content.hidden = zoneSw.hidden = true;
+  zone = null;
   for (const id of ['stats-cards', 'stats-quotas', 'stats-d1-quotas', 'stats-rooms-quotas', 'stats-reset', 'stats-chat', 'stats-chat-note', 'stats-sites', 'stats-projects']) $(id).replaceChildren();
 }
 

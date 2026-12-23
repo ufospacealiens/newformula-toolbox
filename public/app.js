@@ -643,3 +643,4 @@ window.addEventListener('hashchange', () => {
   else switchMode('tools', { keepId: h, updateHash: false });
 });
 start();
+window.nfUp = true; // 跑到這裡才算開得起來（heal.js 會看）

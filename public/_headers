@@ -29,6 +29,10 @@
   ! Cache-Control
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
+/heal.js
+  ! Cache-Control
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
 /tools-core.js
   ! Cache-Control
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800

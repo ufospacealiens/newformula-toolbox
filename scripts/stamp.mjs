@@ -1,5 +1,5 @@
 // 在程式和樣式的網址後面加上內容代碼（?v=…），瀏覽器就能放心快取，內容一改就抓新的。
-// 改過 app.js、account.js、nf-ui.js、shop-*.js、chat*.js、nf-chat.js、levels.js、styles.css、shop.css、chat.css、tools-core.js、font-chars.js 之後執行：node scripts/stamp.mjs
+// 改過 app.js、account.js、nf-ui.js、shop-*.js、chat*.js、nf-chat.js、levels.js、styles.css、shop.css、chat.css、heal.js、tools-core.js、font-chars.js 之後執行：node scripts/stamp.mjs
 // 只檢查：node scripts/stamp.mjs --check
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -63,6 +63,7 @@ const musicVer = ver(music);
 app = stamp(app, 'music.js', musicVer);
 html = stamp(html, 'music.js', musicVer);
 html = stamp(html, 'app.js', ver(app));
+html = stamp(html, 'heal.js', ver(load('heal.js')));
 for (const css of ['styles.css', 'level-frame.css', 'shop-button.css', 'nf-chat.css', 'chat.css', 'shop.css']) {
   html = stamp(html, css, ver(load(css)));
 }

@@ -1,6 +1,7 @@
 // 音樂區的 MV：用 YouTube 官方嵌入播放器播影片。
 // 直接和嵌入框互傳訊息控制播放，不載入 YouTube 的程式，網站的安全規則只要放行「嵌入框」。
 // 一定要用 www.youtube.com（不是 youtube-nocookie）：登入過 YouTube 的瀏覽器才認得 Premium，不放廣告。
+// 影片畫面鎖住，點了沒反應（怕誤觸，2026-12-23）：播放、拉進度、放大都用我們自己的按鈕。
 
 const YT = 'https://www.youtube.com';
 export const YT_LOGIN_URL = 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F';
@@ -32,7 +33,10 @@ export class MvPlayer {
     this.cb = cb;
     this.frame = null;
     this.answered = false;
+    this.free = false;
     this.reset('');
+    this.sizer = new ResizeObserver(() => this.fit());
+    this.sizer.observe(stage);
     this.onMessage = (e) => this.receive(e);
     window.addEventListener('message', this.onMessage);
   }
@@ -43,7 +47,35 @@ export class MvPlayer {
     this.started = false;
     this.time = 0;
     this.duration = 0;
+    this.movedTo = -1;
     clearTimeout(this.watchTimer);
+    this.lock();
+  }
+
+  // 平常鎖住。超過 5 秒沒有前進（廣告、瀏覽器擋自動播放）才放行，讓人按得到「略過」或播放；畫面一動就鎖回去
+  lock() {
+    clearTimeout(this.freeTimer);
+    this.setFree(false);
+    if (this.id && !this.paused && this.state !== ENDED) this.freeTimer = setTimeout(() => this.setFree(true), MvPlayer.blockedMs);
+  }
+
+  setFree(free) {
+    if (free === this.free) return;
+    this.free = free;
+    this.stage.classList.toggle('free', free);
+    this.fit();
+  }
+
+  fit() {
+    if (!this.frame) return;
+    const { clientWidth: w, clientHeight: h } = this.stage;
+    if (!w || !h) return;
+    // YouTube 不讓網站指定畫質，只看播放框多大：先排成 4K 的大小再縮回畫面上，它就會給最高畫質。
+    // 手機排到 1080p 就好，螢幕本來就這麼多點，再高只是多耗流量和發燙
+    const wide = Math.min(screen.width, screen.height) < 600 ? 1920 : 3840;
+    // 放行時照原本大小，不然 YouTube 的按鈕會縮到看不見
+    const k = this.free ? 1 : Math.max(1, wide / devicePixelRatio / Math.min(w, h * 16 / 9));
+    Object.assign(this.frame.style, { width: w * k + 'px', height: h * k + 'px', transform: k > 1 ? `scale(${1 / k})` : '' });
   }
 
   get playing() { return this.state === PLAYING || this.state === BUFFERING; }
@@ -65,15 +97,17 @@ export class MvPlayer {
     clearInterval(this.helloTimer);
     this.answered = false;
     const url = new URL('/embed/' + this.id, YT);
-    const params = { enablejsapi: 1, autoplay: 1, playsinline: 1, rel: 0, iv_load_policy: 3, start: Math.floor(this.startAt || 0), origin: location.origin };
+    const params = { enablejsapi: 1, autoplay: 1, playsinline: 1, controls: 0, disablekb: 1, fs: 0, rel: 0, iv_load_policy: 3, start: Math.floor(this.startAt || 0), origin: location.origin };
     for (const [k, v] of Object.entries(params)) url.searchParams.set(k, String(v));
     const frame = document.createElement('iframe');
     frame.title = 'MV';
+    frame.tabIndex = -1;
     frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
     frame.referrerPolicy = 'strict-origin-when-cross-origin'; // YouTube 要看得到是哪個網站嵌入的
     frame.src = url.toString();
     this.frame = frame;
     this.stage.prepend(frame);
+    this.fit();
     const hello = () => this.post({ event: 'listening', id: 'nf-mv', channel: 'widget' });
     frame.onload = hello;
     this.helloTimer = setInterval(hello, 400);
@@ -115,6 +149,7 @@ export class MvPlayer {
 
   destroy() {
     this.close();
+    this.sizer.disconnect();
     window.removeEventListener('message', this.onMessage);
   }
 
@@ -139,6 +174,10 @@ export class MvPlayer {
     if (Number(info.duration) > 0) this.duration = Number(info.duration);
     if (Number.isFinite(info.currentTime) && this.started) this.time = info.currentTime;
     if (Number.isFinite(info.playerState)) this.setState(info.playerState);
+    if (this.started && Number.isFinite(info.currentTime) && info.currentTime !== this.movedTo) {
+      this.movedTo = info.currentTime;
+      this.lock();
+    }
     if (this.started) this.cb.onTime();
   }
 
@@ -151,6 +190,7 @@ export class MvPlayer {
       this.started = true;
       clearTimeout(this.watchTimer);
     }
+    if (!this.free) this.lock();
     this.cb.onState();
     if (state === ENDED) this.cb.onEnded();
   }

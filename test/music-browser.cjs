@@ -48,7 +48,8 @@ addEventListener("message",e=>{ const m=JSON.parse(e.data);
   if(m.func==="seekTo"){t=m.args[0];info();}
   if(m.func==="loadVideoById"){ id=m.args[0]; t=m.args[1]||0; state=-1; go(); } });
 window.finish=()=>{t=12;state=0;tell("onStateChange",0);};
-setInterval(()=>{ if(state===1){t=Math.min(12,t+.1);info();} },100);
+addEventListener('click',()=>{window.clicks=(window.clicks||0)+1;});
+setInterval(()=>{ if(state===1&&!window.stuck){t=Math.min(12,t+.1);info();} },100);
 <\/script>`;
 
 async function fixture(browser, { options = {}, songs = tracks, start = [], overrides = {}, prefs, expiredStatus = false, mv = {}, mvAlt = {}, mvOffline = false } = {}) {
@@ -218,6 +219,39 @@ const cases = [
     await mvChip(p).click();
     await mvState(p,"");
     assert.equal(await p.locator(".mz-mv iframe").count(), 0);
+  }],
+  ["影片畫面鎖住點了沒反應；卡住（廣告、被擋）才放行，一動就鎖回；播放框排成 4K 再縮小", { mv:mvSongs }, async ({p,embeds}) => {
+    await row(p,"a").click();
+    await waitForPlaying(p,"a");
+    await p.evaluate(async () => { (await import(document.querySelector('link[href*="music-mv.js"]').href)).MvPlayer.blockedMs = 900; });
+    await mvChip(p).click();
+    const frame = await mvFrame(p);
+    for (const [k, v] of [["controls","0"],["disablekb","1"],["fs","0"]]) assert.equal(embeds[0].searchParams.get(k), v);
+    await p.waitForFunction(() => document.querySelector(".mz-dock .mz-time").textContent !== "0:00");
+    const tap = async () => { const [l,t,r,b] = await box(p.locator(".mz-mv")); await p.mouse.click((l+r)/2, (t+b)/2); await p.waitForTimeout(80); return frame.evaluate(() => window.clicks || 0); };
+    const wide = () => frame.evaluate(() => innerWidth * devicePixelRatio);
+    const fits = async () => { const a = await box(p.locator(".mz-mv iframe")), [l,t,r,b] = await box(p.locator(".mz-mv")); assert.ok(a[2]-a[0] <= r-l+1 && a[3]-a[1] <= b-t+1 && r-l-(a[2]-a[0]) < 7, `影片要剛好填滿：${a}｜${[l,t,r,b]}`); };
+    assert.equal(await tap(), 0, "中間的影片點了不可以有反應");
+    assert.ok(await wide() >= 3830, "中間也要排成 4K："+await wide());
+    await fits();
+    await p.locator(".mz-mv-grow").click();
+    await mvState(p,"big");
+    assert.equal(await tap(), 0, "放大後點了也不可以有反應");
+    await p.waitForTimeout(100);
+    assert.ok(await wide() >= 3830, "放大後也要排成 4K："+await wide());
+    await fits();
+    await frame.evaluate(() => { window.stuck = true; });
+    await p.waitForFunction(() => document.querySelector(".mz-mv").classList.contains("free"));
+    await p.waitForTimeout(300); // 瀏覽器要一點時間才會把點擊改送進嵌入框
+    assert.equal(await tap(), 1, "卡住時要按得到 YouTube 的按鈕");
+    assert.ok(await wide() < 3000, "放行時照原本大小，按鈕才看得到");
+    await frame.evaluate(() => { window.stuck = false; });
+    await p.waitForFunction(() => !document.querySelector(".mz-mv").classList.contains("free"));
+    await p.waitForTimeout(300);
+    assert.equal(await tap(), 1, "一動就要鎖回去");
+    await dockPlay(p).click(); // 自己按暫停不算卡住
+    await p.waitForTimeout(1300);
+    assert.equal(await p.locator(".mz-mv.free").count(), 0);
   }],
   ["MV 的播放鍵、拉進度、關掉後接回音樂的同一秒", { mv:mvSongs }, async ({p}) => {
     await row(p,"a").click();

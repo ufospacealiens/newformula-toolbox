@@ -134,6 +134,50 @@ export function guardBack(layers = []) {
 export const outsideLine = (href) => { const u = new URL(href, location.href); u.searchParams.set('openExternalBrowser', '1'); return u.toString(); };
 if (typeof navigator !== 'undefined' && /\bLine\/\d/.test(navigator.userAgent) && !location.search.includes('openExternalBrowser=1')) location.replace(outsideLine(location.href));
 
+// ---------- 連不上的時候：名字留著變淡、寫「連線中」，背景自己一直重試（2026-12-23 主意大師選 B） ----------
+// 以前伺服器一出錯，已經登入的人會看到「用 Google 登入」，或整列不見，像是帳號沒了。
+const LAST_ME = 'nf-last-me';
+const link = { off: null, since: 0, timer: 0, again: null };
+const linkWait = (ago) => (ago < 10e3 ? 3e3 : ago < 60e3 ? 5e3 : ago < 300e3 ? 20e3 : 60e3); // 斷越久問越慢，不要幫倒忙
+export const LINKING_HTML = '<span class="nf-linking" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20.5 3.5V8H16"/></svg>連線中</span>';
+/** 連得上＝null；連不上＝上次在這台裝置看到的 { name, level, avatar, shop }，從來沒登入過就是空的 {} */
+export const offlineMe = () => link.off;
+/**
+ * 每次問完「我是誰」都要說一聲。data＝伺服器的回答（出錯、沒網路就給 null），again()＝再問一次。連得上回 true。
+ * shown＝畫面上已經有他了：第一次失敗先安靜再試一次（手機剛切回來，網路常常慢一兩秒），還是不行才變淡
+ */
+export function noteMe(data, again, shown) {
+  clearTimeout(link.timer);
+  if (data && typeof data.logged === 'boolean') {
+    link.off = null; link.since = 0;
+    try {
+      if (data.logged) localStorage.setItem(LAST_ME, JSON.stringify({ name: data.name, level: data.level, avatar: data.avatar, shop: { equipped: data.shop?.equipped } }));
+      else localStorage.removeItem(LAST_ME);
+    } catch { /* 無痕模式 */ }
+    return true;
+  }
+  link.again = again;
+  const first = !link.since;
+  link.since ||= Date.now();
+  if (shown && first) { link.timer = setTimeout(knock, 1500); return false; }
+  try { link.off = { ...JSON.parse(localStorage.getItem(LAST_ME)) }; } catch { link.off = {}; }
+  link.timer = setTimeout(knock, linkWait(Date.now() - link.since));
+  return false;
+}
+function knock() {
+  clearTimeout(link.timer);
+  if (document.hidden) link.timer = setTimeout(knock, 3000); // 沒在看就不問
+  else link.again?.();
+}
+/** 連不上時按了要登入才能用的東西：馬上再試一次，「連線中」跳一下。連得上就回 false，照原本的做 */
+export function retryMe() {
+  if (!link.off) return false;
+  for (const e of document.querySelectorAll('.nf-linking')) e.animate?.([{ transform: 'scale(1)' }, { transform: 'scale(1.3)' }, { transform: 'scale(1)' }], { duration: 320 });
+  knock();
+  return true;
+}
+if (typeof window !== 'undefined') window.addEventListener('online', () => { if (link.off) knock(); });
+
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const fmt = (n) => Math.max(0, Math.round(Number(n) || 0)).toLocaleString('en-US');
 const GEM_LEVELS = new Set([6, 8, 9, 10]);
@@ -998,6 +1042,7 @@ async function fetchLatestShopAccount() {
 }
 
 export async function openShopModal(opts = {}) {
+  if (!opts.account?.logged && retryMe()) return null;
   unlockShopAudio();
   warmShopAssets();
   const dlg = ensureShopDialog();

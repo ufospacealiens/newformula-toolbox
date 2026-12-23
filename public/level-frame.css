@@ -76,3 +76,9 @@
 .nf-lvlup-ok{width:min(256px,100%);min-height:54px;margin-top:4px;border:0;border-radius:12px;background:linear-gradient(#FFD86B,#E0A010);box-shadow:0 4px 0 #8f6206,0 8px 24px rgba(0,0,0,.45);color:#25221E;font-family:inherit;font-weight:900;font-size:19px;cursor:pointer;transition:transform .08s,box-shadow .08s}
 .nf-lvlup-ok:active{transform:translateY(3px);box-shadow:0 1px 0 #8f6206}
 @media(prefers-reduced-motion:reduce){.nf-lvlup-rays,.nf-lvlup-in{animation:none !important}}
+/* 連不上的時候（2026-12-23 主意大師選 B）：名字、金幣框變淡，寫「連線中」 */
+.nf-off{opacity:.6}
+.nf-linking{display:inline-flex;align-items:center;gap:4px;font:700 12px/1.22 'NF Sans','Noto Sans TC','Microsoft JhengHei UI','PingFang TC',sans-serif;letter-spacing:0;white-space:nowrap}
+.nf-linking svg{width:13px;height:13px;flex:none;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;animation:nf-linking 1.2s linear infinite}
+@keyframes nf-linking{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.nf-linking svg{animation:none}}

@@ -6,13 +6,16 @@ import {
   openShopModal,
   createLevelUpTracker,
   applyNameplateEl,
+  noteMe,
+  offlineMe,
+  LINKING_HTML,
   displayTitleOf,
   titleBadgeHtml,
   playStageEntrancePreview,
   unlockShopAudio,
   SHOP_ITEM_BY_ID,
   RENAME_CARD_ID,
-} from './nf-ui.js?v=9e2af944';
+} from './nf-ui.js?v=5a8b048f';
 
 const $ = (id) => document.getElementById(id);
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -161,7 +164,37 @@ function renderLevelCard() {
   }
 }
 
+// 連不上：名字、大頭貼留著變淡，金幣框寫「連線中」；這台裝置沒登入過就只有「連線中」
+function drawLink(off) {
+  const known = Boolean(off?.name);
+  $('wallet').classList.toggle('nf-off', Boolean(off));
+  $('p-avatar').classList.toggle('nf-off', Boolean(off));
+  $('p-avatar').disabled = $('p-gift').disabled = Boolean(off);
+  $('p-avatar').hidden = $('p-gift').hidden = $('p-shop').hidden = Boolean(off) && !known;
+  if (!off) return;
+  $('player').hidden = $('p-me').hidden = false;
+  $('p-guest').hidden = $('p-dot').hidden = true;
+  $('p-gift').classList.remove('ready');
+  $('wallet-num').innerHTML = LINKING_HTML;
+  $('wallet-num').removeAttribute('aria-label');
+  if (known) drawFace(off);
+}
+// 上方的大頭貼、名字和稱號
+function drawFace(who) {
+  const lv = levelInfoOfMe(who), eq = who.shop?.equipped || {}, shownTitle = displayTitleOf(eq.title, lv.lv), slug = who.avatar?.slug || '', avV = who.avatar?.v || 0;
+  syncChipFrameEl($('p-av-frame'), {
+    lv: lv.lv, name: who.name, avatarSlug: slug, avatarV: avV, sizeClass: 'p-av-chip', small: true,
+  });
+  $('p-av-name').textContent = who.name;
+  applyNameplateEl($('p-av-name'), eq.nameplate, { pill: true });
+  $('p-av-lv').textContent = `LV.${lv.lv} ${shownTitle}`;
+  $('p-avatar').setAttribute('aria-label', `我的帳號：${who.name}，LV.${lv.lv} ${shownTitle}`);
+  return { lv, eq, slug, avV };
+}
 function render() {
+  const off = offlineMe();
+  drawLink(off);
+  if (off) return;
   const ready = Boolean(me?.ready);
   const logged = Boolean(ready && me.logged);
   if (logged !== lastLogged) { lastLogged = logged; document.dispatchEvent(new Event('nf-account')); }
@@ -175,18 +208,7 @@ function render() {
   $('p-gift').classList.toggle('ready', can);
   $('p-dot').hidden = !can;
   $('p-gift').setAttribute('aria-label', can ? '每日禮包，今天可以領' : '每日禮包');
-  const lv = levelInfoOfMe(me);
-  const eq = me.shop?.equipped || {};
-  const shownTitle = displayTitleOf(eq.title, lv.lv);
-  const slug = me.avatar?.slug || '';
-  const avV = me.avatar?.v || 0;
-  syncChipFrameEl($('p-av-frame'), {
-    lv: lv.lv, name: me.name, avatarSlug: slug, avatarV: avV, sizeClass: 'p-av-chip', small: true,
-  });
-  $('p-av-name').textContent = me.name;
-  applyNameplateEl($('p-av-name'), eq.nameplate, { pill: true });
-  $('p-av-lv').textContent = `LV.${lv.lv} ${shownTitle}`;
-  $('p-avatar').setAttribute('aria-label', `我的帳號：${me.name}，LV.${lv.lv} ${shownTitle}`);
+  const { lv, eq, slug, avV } = drawFace(me);
   syncChipFrameEl($('acct-av-frame'), {
     lv: lv.lv, name: me.name, avatarSlug: slug, avatarV: avV, sizeClass: 'nf-s136', small: false,
   });
@@ -536,11 +558,12 @@ async function claimGift() {
 
 async function refresh() {
   const { status, data } = await api('me');
-  if (status !== 200) return;
+  if (!noteMe(status === 200 ? data : null, () => refresh().then(() => { if (inGames) enterFlow(); }), me?.ready)) { me ||= { ready: false }; render(); return; }
   const before = me;
   me = data;
   // 從遊戲回來時剛好輸光，再給一次自動出現的機會
   if (me.logged && me.relief.available && !(before?.relief?.available)) reliefTried = false;
+  if (!me.logged) welcomePending = false;
   render();
 }
 
@@ -616,6 +639,7 @@ function wire() {
     await api('logout', true);
     $('logout-btn').disabled = false;
     me = { ready: true, logged: false };
+    noteMe(me); // 這台裝置不要再記得他
     $('acct-dlg').close();
     render();
     toast('已經登出');
@@ -880,10 +904,7 @@ export async function initAccount() {
   if (!$('player')) return;
   wire();
   try { welcomePending = sessionStorage.getItem(NEW_FLAG) === '1'; sessionStorage.removeItem(NEW_FLAG); } catch { /* 無痕模式 */ }
-  const { status, data } = await api('me');
-  me = status === 200 ? data : { ready: false };
+  await refresh();
   lastCheck = Date.now();
-  if (!me.logged) welcomePending = false;
-  render();
   accountMode(inGames);
 }

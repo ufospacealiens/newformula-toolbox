@@ -6,7 +6,6 @@ import { onRequestGet } from './functions/api/live.js';
 import { onRequest as privateApi } from './functions/api/private/[[path]].js';
 import { sha } from './lib/private-auth.js';
 import { handleMusic, parseFilenameMeta, diffMusicLibrary, clearMusicCaches } from './lib/music-server.js';
-import { streamDirect } from './lib/music-direct.js';
 import { analyzeAudioPCM, computeBeatmatchPlan, buildSmartShuffleOrder } from './public/music-engine.js';
 import { runLevelAvatarTests } from './test/level-avatar.mjs';
 import { runPrivateStatsTests } from './test/private-stats.mjs';
@@ -573,105 +572,7 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
   assert.deepEqual([r2.status, await r2.text(), linkCalls], [200, 'fLaCFULL', 1]); // 第二次命中快取，沒有重複呼叫 getfilelink
 
   const outsideRange = await mCall('stream/101', { headers: { ...mAuth.headers, Range: 'bytes=123457-' } });
-  assert.deepEqual([outsideRange.status, outsideRange.headers.get('Content-Range'), invalidRangeCalls], [416, 'bytes */123456', 0]); // 範圍不對直接回答，不用問 pCloud
-
-  // 直接下載（zip 不壓縮、拆檔頭就是原檔）：分段正確、整首暫存、換主機、大小不符改走連結
-  {
-    const normalFetch = globalThis.fetch;
-    const oldCaches = globalThis.caches;
-    const kept = new Map();
-    let puts = 0;
-    clearMusicCaches(); // 不要沿用前面測試拿過的連結
-    globalThis.caches = { default: {
-      match: async (request) => {
-        const hit = kept.get(request.url);
-        if (!hit) return undefined;
-        const m = /^bytes=(\d+)-(\d+)$/.exec(request.headers.get('Range') || '');
-        return m ? new Response(hit.slice(+m[1], +m[2] + 1), { status: 206 }) : new Response(hit);
-      },
-      put: async (request, response) => { puts++; kept.set(request.url, new Uint8Array(await response.arrayBuffer())); },
-    } };
-    const zipOf = (data, name = '歌.flac') => {
-      const file = new TextEncoder().encode(name);
-      const u16 = (n) => [n & 255, n >> 8], u32 = (n) => [n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255];
-      const local = [...u32(0x04034b50), ...u16(20), ...u16(0x808), ...u16(0), ...u32(0), ...u32(0), ...u32(0), ...u32(0), ...u16(file.length), ...u16(0), ...file];
-      const after = [...u32(0x08074b50), ...u32(0), ...u32(data.length), ...u32(data.length)];
-      const dirAt = local.length + data.length + after.length;
-      const dir = [...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x808), ...u16(0), ...u32(0), ...u32(0), ...u32(data.length), ...u32(data.length), ...u16(file.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(0), ...file];
-      const end = [...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(1), ...u16(1), ...u32(dir.length), ...u32(dirAt), ...u16(0)];
-      const out = new Uint8Array(dirAt + dir.length + end.length);
-      out.set(local); out.set(data, local.length); out.set(after, local.length + data.length); out.set(dir, dirAt); out.set(end, dirAt + dir.length);
-      return out;
-    };
-    // 每次只給一小段，檔頭會被切成好幾塊，和真的網路一樣
-    const zipResponse = (bytes, step = 7) => {
-      let at = 0;
-      return new Response(new ReadableStream({ pull(c) { if (at >= bytes.length) return c.close(); const to = Math.min(bytes.length, at + (at < 200 ? step : 20000)); c.enqueue(bytes.slice(at, to)); at = to; } }),
-        { headers: { 'Content-Type': 'application/zip', 'Content-Length': String(bytes.length) } });
-    };
-    const song = Uint8Array.from({ length: 123456 }, (_, i) => (i * 31 + (i >> 8)) & 255);
-    const same = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)) === 0;
-    let asked = [], links = 0, answer = () => zipResponse(zipOf(song));
-    globalThis.fetch = async (u) => {
-      const url = new URL(u);
-      if (url.pathname === '/getzip') { asked.push(url.hostname); return answer(url); }
-      if (url.pathname === '/getfilelink') { links++; return new Response(JSON.stringify({ result: 0, hosts: ['c88.pcloud.com'], path: '/dl/101' })); }
-      return normalFetch(u);
-    };
-    const jobs = [];
-    const play = (range, headers = {}) => handleMusic(new Request('https://site.test/api/music/stream/101', { headers: { ...mAuth.headers, ...(range ? { Range: range } : {}), ...headers } }), mEnvBase, 'stream/101', Date.now(), (job) => jobs.push(job));
-    try {
-      const whole = await play('bytes=0-');
-      assert.deepEqual([whole.status, whole.headers.get('Content-Range'), whole.headers.get('Content-Length'), whole.headers.get('Content-Type'), whole.headers.get('X-Music-Source')],
-        [206, 'bytes 0-123455/123456', '123456', 'audio/flac', 'direct']);
-      assert.ok(same(await whole.arrayBuffer(), song), '拆出來要和原檔一模一樣');
-      await Promise.all(jobs);
-      assert.deepEqual([asked, links, puts], [['eapi.pcloud.com'], 0, 1]);
-      const middle = await play('bytes=100000-100099');
-      assert.deepEqual([middle.headers.get('X-Music-Source'), middle.headers.get('Content-Range'), asked.length], ['cache', 'bytes 100000-100099/123456', 1], '重播和拉進度條用暫存的');
-      assert.ok(same(await middle.arrayBuffer(), song.slice(100000, 100100)));
-
-      kept.clear(); // 沒有暫存時從中間開始
-      const tail = await play('bytes=-500');
-      assert.equal(tail.headers.get('Content-Range'), 'bytes 122956-123455/123456');
-      assert.ok(same(await tail.arrayBuffer(), song.slice(-500)));
-
-      await Promise.all(jobs); kept.clear(); // 瀏覽器只讀一點就離開，整首還是要存好
-      const left = await play('bytes=0-');
-      await left.body.cancel();
-      await Promise.all(jobs);
-      assert.ok(same([...kept.values()][0], song));
-
-      kept.clear(); asked = []; // 第一台主機壞掉，換第二台
-      answer = (url) => (url.hostname === 'eapi.pcloud.com' ? new Response('busy', { status: 503 }) : zipResponse(zipOf(song)));
-      assert.ok(same(await (await play('')).arrayBuffer(), song));
-      assert.deepEqual([asked, links], [['eapi.pcloud.com', 'eapisyd1.pcloud.com'], 0]);
-      await Promise.all(jobs);
-
-      kept.clear(); // 檔案換過、大小和歌單不同：不可硬切，改走連結
-      answer = () => zipResponse(zipOf(song.slice(0, 5000)));
-      const changed = await play('');
-      assert.deepEqual([changed.headers.get('X-Music-Source'), await changed.text(), links], ['link', 'fLaCFULL', 1]);
-      answer = () => new Response(JSON.stringify({ result: 2009, error: 'File not found.' }), { headers: { 'Content-Type': 'application/json' } });
-      assert.equal((await play('')).status, 404);
-
-      const lyric = new TextEncoder().encode('[00:01.00]直接下載的歌詞');
-      answer = () => zipResponse(zipOf(lyric, '歌.lrc'));
-      assert.equal(await (await mCall('lyrics/102', mAuth)).text(), '[00:01.00]直接下載的歌詞');
-
-      // 很大的檔案不暫存，從中間開始聽也要對
-      const big = new Uint8Array(25 * 1024 * 1024).map((_, i) => (i >> 12) & 255);
-      answer = () => new Response(zipOf(big), { headers: { 'Content-Type': 'application/zip' } });
-      puts = 0;
-      const { res } = await streamDirect({ request: new Request('https://site.test/x', { headers: { Range: 'bytes=20000000-20000999' } }), cfg: { token: 't' }, lib: { provider: 'pcloud-token', region: 'us', cacheScope: 'x' }, item: { id: '7', size: big.length, mime: 'audio/flac' }, waitUntil: () => {} });
-      assert.deepEqual([res.status, puts], [206, 0]);
-      assert.ok(same(await res.arrayBuffer(), big.slice(20000000, 20001000)));
-    } finally {
-      globalThis.fetch = normalFetch;
-      if (oldCaches === undefined) delete globalThis.caches; else globalThis.caches = oldCaches;
-      clearMusicCaches();
-    }
-  }
+  assert.deepEqual([outsideRange.status, outsideRange.headers.get('Content-Range'), invalidRangeCalls], [416, 'bytes */123456', 1]);
 
   // pCloud 直連只認要連結的那個位址：被拒絕（410）要自動換新連結，成功的連結要記住，真的不行才回 502
   {

@@ -52,10 +52,14 @@ async function run() {
     window.acct = await (await fetch('/api/game/me')).json();
     window.gc = mountGameChat({ row: $('top-right'), bar: $('top'), className: 'btn-mute btn-ic', account: () => window.acct, loginHref: () => 'https://newformula.pages.dev/login?r=1234', ui: { applyNameplateEl, avatarUrlOf, colorIndexOf, firstCharOf } });
     window.gc.show(true);`;
+  // 挑桌子那一頁：真的那一排，圖示要放在音樂前面
+  const hallHtml = html.match(/<header class="hall-head">[\s\S]*?<\/header>/)[0], roomTop = html.match(/<header class="top"[\s\S]*?<\/header>/)[0];
+  const page1 = html.slice(0, html.indexOf('<body')) + '<body>' + roomTop + '<div class="view-home hall" id="hall-box">' + hallHtml + '</div><script type="module" src="/t.js"></script></body></html>';
+  const boot1 = boot.replace('window.gc.show(true);', `const { HALL_ICON } = await import('./hall.js'); $('btn-home-bgm').innerHTML = HALL_ICON.bgm; $('btn-home-rules').innerHTML = HALL_ICON.rules; window.hallRow = document.querySelector('.hall-right'); window.gc.show(true, window.hallRow);`);
   const MIME = { '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
   const browser = await chromium.launch({ channel: 'chrome' }).catch(() => chromium.launch({ channel: 'msedge' })).catch(() => chromium.launch());
   const errors = [], calls = [], sockets = [];
-  async function open({ as = null, width = 390, height = 780 } = {}) {
+  async function open({ as = null, width = 390, height = 780, hall = false } = {}) {
     const ctx = await browser.newContext({ viewport: { width, height }, isMobile: width < 700, hasTouch: width < 700, deviceScaleFactor: 2 });
     await ctx.route('**/*', async (route) => {
       const q = route.request(), url = new URL(q.url());
@@ -65,8 +69,8 @@ async function run() {
         const res = await handleGame(new Request(url, { method: q.method(), headers: { Origin: SITE, Cookie: as ? 'nf_game=' + as.token : '' } }), { GAME_DB: db, GOOGLE_CLIENT_ID: 'test' }, url.pathname.slice(10), Date.now());
         return route.fulfill({ status: res.status, contentType: 'application/json', body: await res.text() });
       }
-      if (url.pathname === '/') return route.fulfill({ contentType: 'text/html; charset=utf-8', body: page0 });
-      if (url.pathname === '/t.js') return route.fulfill({ contentType: 'text/javascript; charset=utf-8', body: boot });
+      if (url.pathname === '/') return route.fulfill({ contentType: 'text/html; charset=utf-8', body: hall ? page1 : page0 });
+      if (url.pathname === '/t.js') return route.fulfill({ contentType: 'text/javascript; charset=utf-8', body: hall ? boot1 : boot });
       const file = path.join(DICE, url.pathname);
       return fs.existsSync(file) ? route.fulfill({ body: fs.readFileSync(file), contentType: MIME[path.extname(file)] || 'application/octet-stream' }) : route.fulfill({ status: 404 });
     });
@@ -222,6 +226,33 @@ async function run() {
       await shot(g, '遊戲-沒登入');
       assert.equal(sockets.length, at);
       await g.context().close();
+    });
+    await step('挑桌子那一頁：聊天在音樂前面，整排都是圖示；被 @ 不蓋按鈕；進桌子同一條連線、紅點還在', async () => {
+      for (const width of [320, 360, 390, 1280]) {
+        const g = await open({ as: fish, width, hall: true });
+        await until(() => quiet().length === 1, '安靜連線');
+        assert.deepEqual(await g.evaluate(() => [...document.querySelector('.hall-right').children].filter((e) => !e.matches('.hall-bar')).map((e) => e.id || 'exit')), ['btn-chat', 'btn-home-bgm', 'btn-home-rules', 'exit']);
+        const box = await g.evaluate(() => { const q = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom]; }, t = document.createRange(); t.selectNodeContents(document.querySelector('.hall-title h1')); return { h1: q(t), bts: [...document.querySelectorAll('.hall-right > .hall-bt')].map(q) }; });
+        assert.ok(box.h1[1] + 4 <= box.bts[0][0], width + ' 標題被壓到 ' + JSON.stringify(box)); assert.ok(box.bts.at(-1)[1] <= width);
+        assert.equal(new Set(box.bts.map((b) => Math.round(b[1] - b[0]))).size, 1, '一樣大 ' + JSON.stringify(box.bts));
+        assert.equal((await g.locator('.hall-right > .hall-bt').allInnerTexts()).join(''), '', '只有圖示');
+        assert.deepEqual(await g.evaluate(() => { const b = document.getElementById('btn-home-bgm'), v = () => [...b.children].map((e) => getComputedStyle(e).display); const on = v(); b.classList.add('is-off'); const off = v(); b.classList.remove('is-off'); return [on, off]; }), [['block', 'none'], ['none', 'block']], '音樂關掉換成有斜線的');
+        await talk('@小魚乾 來一局嗎' + width);
+        await g.locator('.nf-call', { hasText: '來一局嗎' + width }).waitFor();
+        const c = await rect(g, '.nf-call');
+        const hit = await g.evaluate((c) => [...document.querySelectorAll('.hall-right .hall-bt, .hall-right .hall-bar button')].filter((e) => { const r = e.getBoundingClientRect(); return r.left < c.r && r.right > c.l && r.top < c.b && r.bottom > c.t; }).map((e) => e.id), c);
+        assert.deepEqual(hit, [], width + ' 提示蓋到按鈕'); assert.ok(c.l >= 0 && c.r <= width && c.w > 100, JSON.stringify(c));
+        await shot(g, '挑桌子-' + width);
+        const ws = quiet()[0];
+        await g.evaluate(() => { document.getElementById('hall-box').hidden = true; document.getElementById('top').hidden = false; document.body.className = 'in-room'; window.gc.show(true); });
+        assert.equal(await g.locator('#top-right > *').first().getAttribute('id'), 'btn-chat'); assert.match(await g.locator('#btn-chat').getAttribute('class'), /btn-mute/); assert.doesNotMatch(await g.locator('#btn-chat').getAttribute('class'), /hall-/);
+        assert.equal(await g.locator('.nf-chat-dot').isVisible(), true); assert.equal(quiet().length === 1 && quiet()[0] === ws, true, '不用重新連線');
+        await g.evaluate(() => { document.getElementById('hall-box').hidden = false; document.getElementById('top').hidden = true; document.body.className = ''; window.gc.show(true, window.hallRow); });
+        await g.locator('#btn-chat').click(); await g.locator('.ch-m', { hasText: '來一局嗎' + width }).waitFor();
+        const d = await rect(g, '#ch-dlg'); assert.ok(d.l >= 0 && d.r <= width && d.t >= 0 && d.b <= 780, JSON.stringify(d)); if (width < 700) assert.ok(d.t >= box.bts[0][3], '視窗從圖示下面開始');
+        await shot(g, '挑桌子-點開-' + width);
+        await g.context().close(); await until(() => quiet().length === 0, '斷線');
+      }
     });
     await step('很窄的手機和電腦：不會超出畫面', async () => {
       for (const [width, height] of [[320, 568], [844, 390], [1280, 800]]) {

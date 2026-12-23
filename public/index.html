@@ -12,7 +12,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="site.webmanifest">
-<link rel="stylesheet" href="styles.css?v=12872afb">
+<link rel="stylesheet" href="styles.css?v=1d60d709">
 <link rel="stylesheet" href="level-frame.css?v=ebedc2e3">
 <link rel="stylesheet" href="shop-button.css?v=0d86f94b">
 <link rel="stylesheet" href="nf-chat.css?v=76ae69a7">
@@ -24,7 +24,7 @@
 <link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-500.6e72f93b.woff2">
 <link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-900.9a75a304.woff2">
 <!--/FONTS-->
-<link rel="modulepreload" href="app.js?v=d072fe74">
+<link rel="modulepreload" href="app.js?v=fc3dee84">
 <link rel="modulepreload" href="tools-core.js?v=f89b1338">
 <link rel="modulepreload" href="font-chars.js?v=f6a4f21f">
 <link rel="modulepreload" href="levels.js?v=db0fb1ab">
@@ -32,11 +32,11 @@
 <link rel="modulepreload" href="shop-audio.js?v=51148b20">
 <link rel="modulepreload" href="shop-fx.js?v=35f64493">
 <link rel="modulepreload" href="nf-ui.js?v=1f3d3c02">
-<link rel="modulepreload" href="account.js?v=b4ed25b2">
+<link rel="modulepreload" href="account.js?v=c9a32f9d">
 <link rel="modulepreload" href="nf-chat.js?v=a4b9fb48">
-<link rel="modulepreload" href="chat.js?v=32d6b5aa">
-<link rel="modulepreload" href="chat-admin.js?v=f5fa2f1c">
-<link rel="modulepreload" href="private-stats.js?v=220cd835">
+<link rel="modulepreload" href="chat.js?v=92df9e94">
+<link rel="modulepreload" href="chat-admin.js?v=ae7645c7">
+<link rel="modulepreload" href="private-stats.js?v=106df38e">
 <link rel="modulepreload" href="music.js?v=1093825a">
 <link rel="modulepreload" href="music-engine.js?v=7c706196">
 <link rel="preload" as="fetch" crossorigin href="tools.txt">
@@ -137,8 +137,7 @@
     <button class="nf-shop nf-shop--desk nf-shop--guest" id="p-shop-guest" type="button">商店</button>
   </div>
   <div class="p-me" id="p-me" hidden>
-    <span class="wallet" id="wallet" role="img" aria-label="我的金幣"><svg class="coin" aria-hidden="true"><use href="#coin"/></svg><span id="wallet-num">0</span></span>
-    <button class="p-gift" id="p-gift" type="button" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#k-gift"/></svg><span class="p-gift-full">每日禮包</span><span class="p-gift-short">禮包</span><span class="p-dot" id="p-dot" hidden>可領</span></button>
+    <span class="wallet" id="wallet"><svg class="coin" aria-hidden="true"><use href="#coin"/></svg><span id="wallet-num" role="img" aria-label="我的金幣">0</span><button class="p-gift" id="p-gift" type="button" aria-haspopup="dialog" aria-label="每日禮包" title="每日禮包"><svg aria-hidden="true"><use href="#k-gift"/></svg><i class="p-dot" id="p-dot" hidden></i></button></span>
     <button class="nf-shop nf-shop--desk" id="p-shop" type="button">商店</button>
     <button class="p-avatar" id="p-avatar" type="button" aria-haspopup="dialog" aria-label="我的帳號"><span class="p-av-frame" id="p-av-frame"></span><span class="p-av-meta"><span class="p-av-name" id="p-av-name"></span><span class="p-av-lv" id="p-av-lv">LV.1 路過看看</span></span><span class="p-av-car" aria-hidden="true"></span></button>
   </div>
@@ -250,6 +249,7 @@
       <span class="acct-lv-day" id="acct-lv-day">今天 0 / 150 分</span>
     </div>
   </div>
+  <button type="button" class="acct-gift" id="acct-gift" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#k-gift"/></svg><b>每日禮包</b><span class="acct-gift-days" id="acct-gift-days" role="img"></span></button>
   <div class="acct-shop-row">
     <button type="button" class="acct-shop-btn" id="acct-open-shop">逛商店</button>
     <button type="button" class="acct-bag-btn" id="acct-open-bag">我的收藏</button>
@@ -342,6 +342,6 @@
 </section>
 <noscript><p class="foot">這個網站需要開啟 JavaScript 才能顯示工具。</p></noscript>
 <!--/PAGE-->
-<script type="module" src="app.js?v=d072fe74"></script>
+<script type="module" src="app.js?v=fc3dee84"></script>
 </body>
 </html>

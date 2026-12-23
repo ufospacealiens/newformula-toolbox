@@ -119,7 +119,7 @@ async function api(path, post, payload) {
 // ---------- 上方的帳號列 ----------
 function setWallet(n) {
   $('wallet-num').textContent = fmt(n);
-  $('wallet').setAttribute('aria-label', '我的金幣 ' + fmt(n));
+  $('wallet-num').setAttribute('aria-label', '我的金幣 ' + fmt(n));
 }
 const levelUpTracker = createLevelUpTracker({
   isSafe: () => inGames && !busy && !$('stage')?.open && !$('avatar-crop-dlg')?.open,
@@ -174,6 +174,7 @@ function render() {
   const can = !me.gift.claimed;
   $('p-gift').classList.toggle('ready', can);
   $('p-dot').hidden = !can;
+  $('p-gift').setAttribute('aria-label', can ? '每日禮包，今天可以領' : '每日禮包');
   const lv = levelInfoOfMe(me);
   const eq = me.shop?.equipped || {};
   const shownTitle = displayTitleOf(eq.title, lv.lv);
@@ -269,6 +270,10 @@ function drawDays() {
     if (s === 'done') li.append(el('span', 'stamp', '已領'));
     return li;
   }));
+  // 帳號視窗裡那一列：七個點，實心＝領過了，發光＝今天可以領
+  $('acct-gift-days').replaceChildren(...g.amounts.map((_, i) => el('i', full || i < g.pos ? 'done' : i === g.pos && !g.claimed ? 'today' : '')));
+  $('acct-gift-days').setAttribute('aria-label', g.claimed ? `領到第 ${full ? 7 : g.pos} 天` : `今天可以領第 ${g.pos + 1} 天`);
+  $('acct-gift').classList.toggle('ready', !g.claimed);
   const btn = $('claim');
   btn.disabled = g.claimed;
   btn.textContent = g.claimed ? '今天領過了，明天再來' : `領取第 ${g.pos + 1} 天禮包　+${fmt(g.amounts[g.pos])}`;
@@ -544,7 +549,7 @@ function wire() {
   for (const d of dlgs) d.addEventListener('click', (e) => { if (e.target === d) d.close(); }); // 點視窗外面關閉
   $('gift-x').onclick = () => $('gift-dlg').close();
   $('acct-x').onclick = () => $('acct-dlg').close();
-  $('p-gift').onclick = () => { ac(); if (me?.logged) { drawDays(); $('gift-dlg').showModal(); } };
+  $('p-gift').onclick = $('acct-gift').onclick = () => { ac(); if (me?.logged) { drawDays(); $('gift-dlg').showModal(); } };
   $('p-shop')?.addEventListener('click', () => { ac(); sfx.tap(); void openShopModal({ account: me }); });
   $('p-shop-guest')?.addEventListener('click', () => { ac(); sfx.tap(); void openShopModal({ account: me }); });
   $('acct-open-shop')?.addEventListener('click', () => { ac(); sfx.tap(); void openShopModal({ account: me }); });

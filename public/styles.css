@@ -362,13 +362,15 @@ body:not(.is-games) .player { display: none; }
 .wallet .coin { width: 26px; height: 26px; }
 .wallet.bump { animation: bump .22s ease-out; }
 @keyframes bump { 40% { transform: scale(1.1); } }
-.p-gift { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 46px; padding: 0 16px; border: 0; border-radius: 8px; background: var(--game); box-shadow: 0 4px 0 var(--game-deep); color: #FFFDF6; font-weight: 500; white-space: nowrap; cursor: pointer; transition: transform .1s, box-shadow .1s; }
-.p-gift-short { display: none; }
-.p-gift svg { width: 21px; height: 21px; flex: none; }
-.p-gift:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--game-deep); }
+/* 每日禮包：收在金幣框右邊，只有圖案；還沒領就發光加紅點（主意大師 2026-12-23 選 B，帳號視窗裡另有一列看領到第幾天） */
+.p-gift { position: relative; display: grid; place-items: center; flex: none; width: 34px; height: 32px; margin: 0 -5px 0 5px; padding: 0; border: 0; border-radius: 5px; background: var(--game); color: #FFFDF6; cursor: pointer; transition: transform .1s; }
+.p-gift::after { content: ''; position: absolute; inset: -8px -7px; }
+.p-gift svg { width: 21px; height: 21px; }
+.p-gift:active { transform: scale(.92); }
+.p-gift.ready { background: var(--gold); color: var(--ink); box-shadow: 0 0 12px 2px rgba(242, 184, 7, .9); }
 .p-gift.ready svg { animation: wiggle 1.8s ease-in-out infinite; }
 @keyframes wiggle { 0%, 70%, 100% { transform: rotate(0); } 76% { transform: rotate(-14deg); } 84% { transform: rotate(12deg); } 92% { transform: rotate(-6deg); } }
-.p-dot { position: absolute; top: -10px; right: -8px; padding: 1px 7px; border-radius: 10px; background: var(--red); color: #FFFDF6; font-size: 12px; font-weight: 500; line-height: 1.5; }
+.p-dot { position: absolute; top: -5px; right: -5px; width: 13px; height: 13px; border: 2px solid #FFFDF6; border-radius: 50%; background: var(--red); box-shadow: 0 0 8px var(--red); }
 /* 右上角帳號：籌碼框 46px＋名字＋等級稱號＋小箭頭；手機只留 50px 籌碼框 */
 .p-avatar { display: inline-flex; align-items: center; gap: 9px; flex: none; min-height: 50px; padding: 2px 13px 2px 3px; border: 2px solid var(--ink); border-radius: 26px; background: var(--slot); color: var(--ink); font-size: 15px; font-weight: 700; cursor: pointer; overflow: visible; }
 .p-av-frame { display: inline-flex; align-items: center; flex: none; }
@@ -377,7 +379,7 @@ body:not(.is-games) .player { display: none; }
 .p-av-name { max-width: 7.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 900; }
 .p-av-lv { font-size: 11.5px; font-weight: 500; color: var(--dim); white-space: nowrap; }
 .p-av-car { flex: none; width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 6px solid var(--dim); }
-@media (hover: hover) { .p-avatar:hover, .p-login:hover { background: #FFFFFF; } .p-gift:hover { background: #7B5DB6; } }
+@media (hover: hover) { .p-avatar:hover, .p-login:hover { background: #FFFFFF; } .p-gift:not(.ready):hover { background: #7B5DB6; } }
 
 /* 每日禮包、帳號的小視窗 */
 .gdlg { width: min(440px, calc(100vw - 32px)); max-height: calc(100svh - 32px); padding: 22px 20px 20px; border: 3px solid var(--ink); border-radius: 12px; background: var(--plate); color: var(--ink); box-shadow: 0 6px 0 rgba(37, 35, 31, .25); overflow-y: auto; }
@@ -423,6 +425,12 @@ body:not(.is-games) .player { display: none; }
 .rename-btns #rename-btn { background: var(--ink); color: #FFFDF6; }
 .rename-btns #rename-btn.is-pay { flex: 1.6; background: var(--gold); color: var(--ink); font-weight: 900; }
 .rename-btns button:disabled { opacity: .5; cursor: default; }
+.acct-gift { display: flex; align-items: center; gap: 8px; white-space: nowrap; width: 100%; min-height: 46px; padding: 0 14px; border: 2px solid var(--ink); border-radius: 10px; background: var(--slot); color: var(--ink); font-size: 15px; font-weight: 900; cursor: pointer; }
+.acct-gift svg { width: 23px; height: 23px; flex: none; color: var(--game); }
+.acct-gift-days { display: flex; gap: 4px; margin-left: auto; }
+.acct-gift-days i { flex: none; box-sizing: border-box; width: 11px; height: 11px; border: 2px solid var(--game); border-radius: 50%; }
+.acct-gift-days i.done { background: var(--game); }
+.acct-gift-days i.today { border-color: var(--ink); background: var(--gold); box-shadow: 0 0 8px 2px rgba(242, 184, 7, .9); }
 .acct-shop-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .acct-shop-btn, .acct-bag-btn { min-height: 44px; border: 2px solid var(--ink); border-radius: 10px; font-size: 15px; font-weight: 900; cursor: pointer; }
 .acct-shop-btn { background: #1b0f24; color: #fff3c8; box-shadow: inset 0 0 0 1.5px #ff5fb0, 0 2px 0 var(--ink); text-shadow: 0 0 4px #ffb300; }
@@ -539,10 +547,6 @@ body:not(.is-games) .player { display: none; }
   .p-me { gap: 8px; padding-block: 6px 2px; }
   .p-me #p-shop { margin-right: 8px; }
   .wallet { flex: 1; min-width: 0; justify-content: space-between; padding: 0 10px 0 8px; }
-  .p-gift { flex: 0 1 66px; min-width: 58px; flex-direction: column; gap: 2px; min-height: 46px; height: 46px; padding: 3px 6px; }
-  .p-gift svg { width: 19px; height: 19px; }
-  .p-gift-full { display: none; }
-  .p-gift-short { display: block; font-size: 12.5px; font-weight: 700; line-height: 1.1; }
   .p-avatar { width: 50px; height: 50px; min-height: 50px; padding: 0; border: 0; background: none; justify-content: center; border-radius: 50%; margin-right: 4px; }
   .p-avatar .p-av-chip { --s: 50px; }
   .p-av-meta, .p-av-car { display: none; }
@@ -551,11 +555,16 @@ body:not(.is-games) .player { display: none; }
   .d-label { font-size: 12px; }
   .p-me { gap: 6px; }
   .p-me #p-shop { width: 72px; min-width: 72px; margin-right: 11px; }
-  .p-gift { flex: 0 0 52px; min-width: 52px; padding: 3px 4px; }
   .p-avatar { width: 44px; height: 44px; min-height: 44px; margin-right: 6px; }
   .p-avatar .p-av-chip { --s: 44px; }
   .wallet { font-size: 13.5px; gap: 4px; padding: 0 7px 0 5px; }
   .wallet .coin { width: 20px; height: 20px; }
+}
+@media (max-width: 374px) {
+  #wallet { gap: 2px; padding: 0 4px; }
+  #wallet .coin { width: 16px; height: 16px; }
+  .p-gift { width: 27px; height: 30px; margin: 0 0 0 1px; }
+  .p-gift svg { width: 18px; height: 18px; }
 }
 
 /* 隱私權說明（privacy.html） */

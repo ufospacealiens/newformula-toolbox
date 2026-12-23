@@ -58,6 +58,7 @@ try {
     if (name === '官網') await wait(5100); // 官網 5 秒內不重問
     answer = null; const n = asked; await back(); await p.waitForTimeout(500);
     assert.ok(asked > n, at + ' 切回來要重問'); assert.equal(await linking.count(), 0, at + ' 第一次失敗先不變');
+    assert.equal(await login.count(), 0, at + ' 安靜重試時也不能閃出登入鈕'); assert.ok(await p.locator(NAME).first().isVisible());
     await linking.first().waitFor(); assert.equal(await login.count(), 0, at + ' 開著的時候斷線，也不能叫他登入');
     // 真的登出：看到登入鈕，之後連不上也不能再露出舊名字
     answer = { ready: true, logged: false }; await login.first().waitFor(); assert.equal(await linking.count(), 0);

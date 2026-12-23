@@ -66,7 +66,7 @@ async function build(game, browser, googleRest) {
     }
     return out;
   });
-  const core = chars(seen.sans + (strip(read('levels.js')).match(/name:\s*'([^']+)'/g) || []).join('') + '底注金幣商店登入才能坐桌觀戰人數號等待中對局進行已滿空位暱稱，。：・（）「」'), rest = less(all, core);
+  const core = chars(seen.sans + (strip(read('levels.js')).match(/name:\s*'([^']+)'/g) || []).join('') + '底注金幣商店登入才能坐桌觀戰人數號等待中對局進行已滿空位暱稱連線，。：・（）「」'), rest = less(all, core);
   const serif = chars(seen.serif), serifRest = less(chars(cfg.serif + cfg.serifIn.map((f) => strip(read(f))).join('')), serif);
   const jobs = [
     ['sans', 'Noto+Sans+TC:wght@400..900', 'Noto Sans TC', SANS, [...ascii, ...core], true],

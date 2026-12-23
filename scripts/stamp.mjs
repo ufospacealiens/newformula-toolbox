@@ -1,5 +1,5 @@
 // 在程式和樣式的網址後面加上內容代碼（?v=…），瀏覽器就能放心快取，內容一改就抓新的。
-// 改過 app.js、account.js、nf-ui.js、shop-*.js、chat*.js、levels.js、styles.css、shop.css、chat.css、tools-core.js、font-chars.js 之後執行：node scripts/stamp.mjs
+// 改過 app.js、account.js、nf-ui.js、shop-*.js、chat*.js、nf-chat.js、levels.js、styles.css、shop.css、chat.css、tools-core.js、font-chars.js 之後執行：node scripts/stamp.mjs
 // 只檢查：node scripts/stamp.mjs --check
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -8,7 +8,7 @@ const PUB = new URL('../public/', import.meta.url), check = process.argv.include
 const load = (f) => fs.readFileSync(new URL(f, PUB), 'utf8');
 // 維持既有 Windows 版代碼，並讓 LF 與 CRLF 的 checkout 算出同樣結果。
 const ver = (text) => createHash('sha256').update(text.replace(/\r?\n/g, '\r\n')).digest('hex').slice(0, 8);
-const stamp = (text, file, v) => text.replace(new RegExp(file.replaceAll('.', '\\.') + '(\\?v=[0-9a-f]+)?(?=["\'])', 'g'), file + '?v=' + v);
+const stamp = (text, file, v) => text.replace(new RegExp('(?<![\\w-])' + file.replaceAll('.', '\\.') + '(\\?v=[0-9a-f]+)?(?=["\'])', 'g'), file + '?v=' + v);
 
 let app = load('app.js'), html = load('index.html'), music = load('music.js'), acct = load('account.js'), nfui = load('nf-ui.js'), shopFx = load('shop-fx.js');
 let chat = load('chat.js'), chatAdmin = load('chat-admin.js'), stats = load('private-stats.js');
@@ -41,7 +41,9 @@ const acctVer = ver(acct);
 app = stamp(app, 'account.js', acctVer);
 html = stamp(html, 'account.js', acctVer);
 
-chat = stamp(stamp(chat, 'account.js', acctVer), 'nf-ui.js', nfuiVer);
+const nfChatVer = ver(load('nf-chat.js'));
+chat = stamp(stamp(stamp(chat, 'account.js', acctVer), 'nf-ui.js', nfuiVer), 'nf-chat.js', nfChatVer);
+html = stamp(html, 'nf-chat.js', nfChatVer);
 const chatVer = ver(chat);
 chatAdmin = stamp(chatAdmin, 'chat.js', chatVer);
 const chatAdminVer = ver(chatAdmin);
@@ -58,7 +60,7 @@ const musicVer = ver(music);
 app = stamp(app, 'music.js', musicVer);
 html = stamp(html, 'music.js', musicVer);
 html = stamp(html, 'app.js', ver(app));
-for (const css of ['styles.css', 'level-frame.css', 'shop-button.css', 'chat.css', 'shop.css']) {
+for (const css of ['styles.css', 'level-frame.css', 'shop-button.css', 'nf-chat.css', 'chat.css', 'shop.css']) {
   html = stamp(html, css, ver(load(css)));
 }
 const same = before === all();

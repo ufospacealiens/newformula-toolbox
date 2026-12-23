@@ -21,6 +21,8 @@ const PUBLIC_SHARED_FILES = [
   'shop-audio.js',
   'shop-fx.js',
   'nf-ui.js',
+  'nf-chat.js',
+  'nf-chat.css',
   'level-frame.css',
   'shop-button.css',
   'shop.css',
@@ -35,6 +37,8 @@ const GAME4_SHARED_FILES = [
   'src/lobby.js',
   'src/tables.js',
   'public/hall.js',
+  'public/nf-chat-game.js',
+  'public/nf-chat-game.css',
   'test-people.mjs',
   // hall.css 各款有自己的版面微調（12/18 以後），不列入逐位元組比對
 ];
@@ -87,6 +91,10 @@ for (const g of presentGames) {
       path.join(gameRoot, 'public', rel),
       `${g}/public/${rel}`,
     );
+  }
+  // 聊天視窗裡的四款遊戲小圖示（官網 icons/ → 遊戲 chat-img/）
+  for (const f of ['liar-dice-cup.webp', 'werewolf.webp', 'chinese-chess.webp', 'texas-holdem-chip.webp']) {
+    syncOrCheck(path.join(TOOLBOX, 'public', 'icons', f), path.join(gameRoot, 'public', 'chat-img', f), `${g}/public/chat-img/${f}`);
   }
   // 3. 確認舊的 shop-closed.css 已拿掉
   const legacyClosed = path.join(gameRoot, 'public', 'shop-closed.css');

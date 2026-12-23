@@ -93,6 +93,14 @@
   ! Cache-Control
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
+/nf-chat.js
+  ! Cache-Control
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/nf-chat.css
+  ! Cache-Control
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
 /chat.js
   ! Cache-Control
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800

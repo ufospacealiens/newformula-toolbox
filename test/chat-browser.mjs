@@ -170,7 +170,7 @@ async function run() {
       await page.locator('#ch-login').waitFor();
       assert.equal(await page.locator('#ch-foot').isVisible(), false);
       assert.equal(await page.locator('#ch-login a').getAttribute('href'), '/api/game/auth/start');
-      assert.ok(!calls.includes('POST /api/chat/enter'));
+      assert.ok(!calls.includes('POST /api/game/chat/enter'));
       await shot(page, '電腦-沒登入');
       await page.context().close();
       // 直接打後端也拿不到
@@ -287,8 +287,21 @@ async function run() {
       await bad.click();
       await pc.locator('.ch-sheet button', { hasText: '不看這個人的訊息' }).click();
       assert.equal(await bad.count(), 0);
+      const hid = () => h.hall.hidden(arco.id).length;
+      await until(() => hid() === 1, '不看的人記在帳號裡');
       await pc.locator('.ch-hidden button').click();
       assert.equal(await bad.count(), 1);
+      await until(() => hid() === 0, '恢復');
+      // 以前記在這個瀏覽器裡的名單（舊格式），第一次連上時搬到帳號
+      const u = h.hall.live.find((m) => m.x?.includes('加我 LINE')).u;
+      await pc.evaluate((x) => localStorage.setItem('nf-chat-hide', JSON.stringify({ [x]: '老王賣瓜' })), u);
+      await pc.locator('#ch-x').click();
+      await enter(pc);
+      await until(() => hid() === 1, '搬到帳號');
+      assert.equal(await bad.count(), 0);
+      assert.deepEqual(await pc.evaluate(() => JSON.parse(localStorage.getItem('nf-chat-hide'))), [u]);
+      await pc.locator('.ch-hidden button').click();
+      await until(() => hid() === 0, '恢復');
       await bad.click();
       await pc.keyboard.press('Escape');
       assert.equal(await pc.locator('#ch-sheet').isVisible(), false);
@@ -400,9 +413,14 @@ async function run() {
       game.info = { ...game.info, ids: [guest.id, arco.id], guests: 0 };
       shift += 61e3;
       await talk(seed['Mia'], '有人在玩嗎');
-      await pc.locator('#ch-play', { hasText: '1 人正在玩' }).waitFor();
+      await pc.locator('#ch-play', { hasText: '2 人正在玩' }).waitFor();
       const n = Number((await pc.locator('#ch-n').textContent()).split(' ')[0]);
       assert.equal(n, h.hall.online() + h.hall.around().near.size + 1, 'Arco 開著聊天，不能算兩次');
+      // 名字旁邊的小圖示：正在玩的人才有（假的遊戲四款都回報同一份，所以算最後一款）
+      const icons = (name) => pc.locator('.ch-m:not(.wait)', { has: pc.locator('.ch-h b', { hasText: name }) }).last().locator('.ch-g').evaluate((e) => [e.hidden, e.alt, e.complete && e.naturalWidth > 0]);
+      await until(async () => (await icons('Arco'))[2], 'Arco 旁邊的遊戲圖示');
+      assert.deepEqual(await icons('Arco'), [false, '正在玩德州撲克', true]);
+      assert.equal((await icons('Mia'))[0], true, '沒在玩的不顯示');
       await pc.locator('#ch-in').fill('');
       await pc.evaluate(() => { const real = Date.now; Date.now = () => real() + 11e3; });
       await pc.locator('#ch-in').pressSequentially('@玩');
@@ -410,6 +428,25 @@ async function run() {
       await shot(pc, '電腦-正在玩');
       await pc.locator('#ch-in').fill('');
       game.info = { exists: true, playerCount: 2, maxPlayers: 8, phase: 'waiting' };
+    });
+
+    await step('狼人殺打到一半：官網的聊天也關上，看不到內容；打完再按一次就好', async () => {
+      const was = h.hall.play.by;
+      game.info = { ids: [], guests: 0, busy: [arco.id] };
+      shift += 61e3;
+      await talk(seed['Mia'], '有人是狼嗎');
+      await pc.locator('#ch-note', { hasText: '狼人殺打完這局才能看' }).waitFor();
+      assert.equal(await pc.locator('.ch-m').count(), 0, '一句都不能看到');
+      await shot(pc, '電腦-狼人殺鎖住');
+      shift += 4e3;
+      await pc.locator('#ch-note button').click();
+      await pc.locator('#ch-note', { hasText: '狼人殺打完這局才能看' }).waitFor();
+      assert.equal(await pc.locator('.ch-m').count(), 0);
+      game.info = { exists: true, playerCount: 2, maxPlayers: 8, phase: 'waiting' };
+      shift += 4e3;
+      await pc.locator('#ch-note button').click();
+      await pc.locator('.ch-m', { hasText: '有人是狼嗎' }).waitFor();
+      assert.ok(was);
     });
 
     await step('洗版：禁言倒數、不能打字，時間到自動恢復', async () => {

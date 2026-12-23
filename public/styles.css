@@ -340,8 +340,8 @@ body:not(.is-games) #intro-games, body.is-games #intro { display: none !importan
   .num { font-size: 17px; }
 }
 /* iPhone 的 Safari 會拿「離螢幕最上緣 4px」那一層的顏色去染時間那一條，而且不管淡入淡出，看起來就是閃一下（2026-12-23）。
-   變暗的那層往下讓 6px，時間那一條就一直是網頁的底色。以後新的視窗也要加進來 */
-@supports (-webkit-touch-callout: none) { .veil, .unlock::backdrop, .gdlg::backdrop, .ch-dlg::backdrop, .ch-admin::backdrop { top: 6px; } }
+   變暗的那層往下讓 6px，時間那一條就一直是網頁的底色。以後新的視窗也要加進來（聊天視窗的在 nf-chat.css） */
+@supports (-webkit-touch-callout: none) { .veil, .unlock::backdrop, .gdlg::backdrop, .ch-admin::backdrop { top: 6px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 /* ---------- 遊戲區帳號：登入、金幣、每日禮包（account.js） ---------- */

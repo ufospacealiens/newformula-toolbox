@@ -896,5 +896,6 @@ if (runBrowserTests) {
   await import('./test/private-stats-browser.mjs');
   await import('./test/download-help-browser.mjs');
   await import('./test/chat-browser.mjs');
+  await import('./test/chat-game-browser.mjs');
 }
 console.log('PASS 私人下載、清單解析、手動編輯錯誤、線上更新清單、GitHub 發布、版本比較、來源故障、遊戲帳號、第三格私人音樂區');

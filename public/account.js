@@ -12,7 +12,7 @@ import {
   unlockShopAudio,
   SHOP_ITEM_BY_ID,
   RENAME_CARD_ID,
-} from './nf-ui.js?v=1f3d3c02';
+} from './nf-ui.js?v=9e2af944';
 
 const $ = (id) => document.getElementById(id);
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');

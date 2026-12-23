@@ -1,8 +1,9 @@
 import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=f89b1338';
 import { ALL, HEAVY } from './font-chars.js?v=f6a4f21f';
-import { setStatsUnlocked } from './private-stats.js?v=106df38e';
-import { initAccount, accountMode, passUrl } from './account.js?v=c9a32f9d';
-import { initChat, chatMode } from './chat.js?v=92df9e94';
+import { setStatsUnlocked } from './private-stats.js?v=30235b5d';
+import { initAccount, accountMode, passUrl } from './account.js?v=f183935b';
+import { guardBack } from './nf-ui.js?v=1f3d3c02';
+import { initChat, chatMode } from './chat.js?v=3c427bcb';
 import { initMusic, setMusicUnlocked, setMusicActive } from './music.js?v=1093825a';
 
 const $ = (id) => document.getElementById(id);
@@ -230,7 +231,7 @@ let hashTimer = 0;
 function setHash(url, immediate = false) {
   // 手機等動畫結束再改網址，滑動比較順
   clearTimeout(hashTimer);
-  const run = () => { try { history.replaceState(null, '', url); } catch { /* 預覽環境不支援時略過 */ } };
+  const run = () => { try { history.replaceState(history.state, '', url); } catch { /* 預覽環境不支援時略過 */ } };
   if (phone.matches && !immediate) hashTimer = setTimeout(run, 400); else run();
 }
 
@@ -613,6 +614,7 @@ async function start() {
   }, 600);
   loadPrivate();
 }
+guardBack([{ open: () => phone.matches && document.body.classList.contains('sheet-open'), back: () => $('close').click() }]);
 window.addEventListener('hashchange', () => {
   const h = location.hash.slice(1);
   if (h === 'music' && musicUnlocked) switchMode('music', { updateHash: false });

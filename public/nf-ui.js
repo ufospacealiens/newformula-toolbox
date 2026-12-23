@@ -70,8 +70,8 @@ export function fitNamesNow(root = document) {
   for (const el of root.querySelectorAll(FIT_TITLE_SEL)) {
     if (!el.isConnected || !el.offsetParent) continue;
     setFitFont(el, 0);
-    const seat = el.closest(FIT_SEAT_SEL);
-    const max = Math.max(seat ? seat.getBoundingClientRect().width : 0, 76) + 6;
+    const seat = el.closest(FIT_SEAT_SEL), hall = el.closest('.hall-umeta'); // 挑桌子那頁：不能超過名字那一欄，不然會被金幣框蓋到
+    const max = hall ? hall.clientWidth : Math.max(seat ? seat.getBoundingClientRect().width : 0, 76) + 6;
     const w = el.getBoundingClientRect().width;
     if (w > max) shrinkTo(el, w, max);
   }
@@ -87,11 +87,52 @@ if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') 
     new MutationObserver(queueFit).observe(document.body, { childList: true, subtree: true, characterData: true });
     window.addEventListener('resize', queueFit);
     document.fonts?.ready?.then(queueFit);
+    document.fonts?.addEventListener?.('loadingdone', queueFit); // 字型比較晚到，名字會變寬，要再量一次
     queueFit();
   };
   if (document.body) startFit();
   else document.addEventListener('DOMContentLoaded', startFit, { once: true });
 }
+
+// ---------- 手機的返回鍵：一次只退一層（2026-12-23 主意大師同意）----------
+// 以前按返回會直接離開網頁，坐在桌上的人 90 秒後就算離桌。現在有東西開著時先墊一層：聊天、小視窗先關，坐在桌上等於按「離開」。
+// layers＝由上往下 { open()：開著嗎, back()：退掉它 }；彈出的 <dialog>（聊天、禮包、帳號…）這裡統一處理，商店自己會接。
+function topDialog() {
+  const list = [document, document.getElementById('nf-chat')?.shadowRoot].flatMap((r) => (r ? [...r.querySelectorAll('dialog[open]')] : []));
+  return list.at(-1);
+}
+const dialogLayer = {
+  open: () => Boolean(topDialog()),
+  back() { const d = topDialog(); if (d.dispatchEvent(new Event('cancel', { cancelable: true }))) d.close(); }, // 跟按 Esc 一樣；動畫播到一半的不給關
+};
+export function guardBack(layers = []) {
+  const all = [dialogLayer, ...layers], top = () => all.find((l) => l.open());
+  let armed = Boolean(history.state?.nfBack), url = location.href, leaving = false, mute = 0;
+  const put = (state) => { if (location.href !== url) mute = Date.now(); history.replaceState(state, '', url); };
+  function sync() {
+    if (leaving || history.state?.nfModal) return; // 正在退、或商店開著
+    const busy = Boolean(top());
+    if (busy && !armed) { armed = true; history.pushState({ nfBack: 1 }, '', location.href); }
+    if (armed) url = location.href;
+    if (!busy && armed) { armed = false; leaving = true; history.back(); setTimeout(() => { leaving = false; }, 1000); }
+  }
+  window.addEventListener('popstate', () => {
+    if (leaving) { leaving = false; put(null); return; }
+    if (!armed || history.state?.nfBack) return; // 退掉的是商店那一層
+    armed = false;
+    put(null);
+    top()?.back();
+    sync();
+  });
+  // 墊的那一層網址可能不一樣（例如 #games 和 #liar-dice）：退一層不是要換頁
+  window.addEventListener('hashchange', (ev) => { if (Date.now() - mute < 300) ev.stopImmediatePropagation(); });
+  setInterval(sync, 250);
+  return sync;
+}
+
+// ---------- LINE 裡面打開的網頁，Google 不給登入：請 LINE 改用手機原本的瀏覽器開（LINE 官方的做法） ----------
+export const outsideLine = (href) => { const u = new URL(href, location.href); u.searchParams.set('openExternalBrowser', '1'); return u.toString(); };
+if (typeof navigator !== 'undefined' && /\bLine\/\d/.test(navigator.userAgent) && !location.search.includes('openExternalBrowser=1')) location.replace(outsideLine(location.href));
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const fmt = (n) => Math.max(0, Math.round(Number(n) || 0)).toLocaleString('en-US');

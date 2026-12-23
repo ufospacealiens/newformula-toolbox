@@ -13,7 +13,8 @@ const WORK_ROOT = path.resolve(TOOLBOX, '..');
 const GAMES = ['liar-dice', 'chinese-chess', 'texas-holdem', 'werewolf'];
 const syncMode = process.argv.includes('--sync');
 
-const sha256 = (file) => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+// 換行符號（Windows／Linux）不算不一樣：同一份內容從不同地方抓下來會不同，只看內容
+const sha256 = (file) => createHash('sha256').update(/\.(m?js|css|html|txt|json)$/.test(file) ? fs.readFileSync(file, 'utf8').replaceAll('\r\n', '\n') : fs.readFileSync(file)).digest('hex');
 
 const PUBLIC_SHARED_FILES = [
   'levels.js',
@@ -40,6 +41,7 @@ const GAME4_SHARED_FILES = [
   'public/nf-chat-game.js',
   'public/nf-chat-game.css',
   'test-people.mjs',
+  'test-nap.mjs',
   // hall.css 各款有自己的版面微調（12/18 以後），不列入逐位元組比對
 ];
 

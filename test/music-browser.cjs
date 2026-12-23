@@ -269,6 +269,24 @@ const cases = [
     await mvChip(p).click();
     await p.waitForFunction(() => window.fixtureDecks.some(d => !d.paused && d.currentTime > 7 && d.currentTime < 11));
   }],
+  ["MV 播到一半被 YouTube 停掉：同一支接回，再不行換下一支、回音樂，都接著原本的進度", { mv:{ "焦點甲 龘麤驫|測試歌手 0":["longAAAAAAA","longBBBBBBB"] } }, async ({p}) => {
+    await row(p,"a").click();
+    await waitForPlaying(p,"a");
+    await mvChip(p).click();
+    const frame = await mvFrame(p);
+    const at = text => p.waitForFunction(text => document.querySelector(".mz-dock .mz-time").textContent === text, text);
+    const stopped = (id, from) => frame.waitForFunction(([id, from]) => { const c = window.calls.filter(c => c[0] === "loadVideoById").at(-1); return c?.[1][0] === id && c[1][1] >= from; }, [id, from]);
+    const halt = () => frame.evaluate(() => { window.calls.length = 0; tell("onError", 150); });
+    await at("0:04");
+    await halt();
+    await stopped("longAAAAAAA", 4);
+    await at("0:05");
+    await halt();
+    await stopped("longBBBBBBB", 5);
+    await at("0:06");
+    await halt();
+    await p.waitForFunction(() => window.fixtureDecks.some(d => !d.paused && d.currentTime >= 5 && d.currentTime < 9));
+  }],
   ["MV 和歌不一樣長，切出去再切回來也接著原本的進度，不重播", { mv:{ "焦點甲 龘麤驫|測試歌手 0":"longAAAAAAA" } }, async ({p,embeds}) => {
     await row(p,"a").click();
     await waitForPlaying(p,"a");

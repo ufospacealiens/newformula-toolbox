@@ -648,6 +648,7 @@ class CrossfadeEngine {
     this.preloadStatus = 'idle';
     this.mvIds = [...ids];
     this.mvStart = startAt > 3 ? startAt : 0;
+    this.mvRetried = false;
     const player = this.mvPlayer ||= this.cb.makeMvPlayer({
       onState: () => {
         if (!this.mvTrack) return;
@@ -671,9 +672,18 @@ class CrossfadeEngine {
           this.setMv(false);
           return;
         }
+        // 播到一半被停（同一個 YouTube 帳號在別處也在播，會停掉其中一個）：同一支先從當下的秒數接回一次
+        if (player.started) {
+          this.mvStart = player.time;
+          if (!this.mvRetried) {
+            this.mvRetried = true;
+            player.load(this.mvIds[0], this.mvStart);
+            return;
+          }
+        }
         this.cb.onMvBroken?.(lost, this.mvIds.shift());
         if (this.mvIds.length) player.load(this.mvIds[0], this.mvStart);
-        else this.playTrack(lost);
+        else this.playTrack(lost, { startAt: this.mvStart });
       },
     });
     this.mvTrack = track;
@@ -1756,7 +1766,7 @@ class CrossfadeEngine {
   // 立即播放某首歌（支援 DJ 級變速不變調對拍混音、跳過前奏空白與響度平衡）
   async playTrack(track, { crossfade = false, manual = false, durationSec = null, allowSameTrack = false, startAt: resumeAt = 0, onFailure } = {}) {
     if (!track) return;
-    if (this.mvOn && this.playMv(track, this.cb.findMv?.(track) || [])) return;
+    if (this.mvOn && this.playMv(track, this.cb.findMv?.(track) || [], resumeAt)) return;
     this.leaveMv();
     const seq = ++this.playSeq;
     this.wantPlaying = true;

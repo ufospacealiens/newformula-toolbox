@@ -969,7 +969,7 @@ body.is-music .bench, body.is-music .count { display: none; }
   font-size: 12.5px; font-weight: 700; white-space: nowrap; cursor: pointer;
 }
 .mz-mix-chip svg { width: 15px; height: 15px; color: var(--music); }
-.mz-mix-chip:hover:not(:disabled) { background: var(--music-soft); border-color: var(--music-deep); }
+@media (hover: hover) { .mz-mix-chip:hover:not(:disabled) { background: var(--music-soft); border-color: var(--music-deep); } } /* 手指點過會留著，淺底看不清楚字 */
 .mz-mix-chip:disabled { opacity: .45; cursor: default; }
 
 /* 切回工具箱／遊戲區時的背景迷你播放條 */
@@ -1258,16 +1258,12 @@ body.is-ios.ios-lockscreen .mz-mix-box { display: none; }
   .mz-now-badges:empty { display: none; }
   .mz-right .mz-pill { background: rgba(255, 255, 255, .12); color: rgba(255, 253, 246, .8); }
   .mz-right .mz-pill.ok { background: rgba(79, 209, 165, .18); color: #8DE6C6; }
-  /* 頻譜：封面下面一排跟著音樂跳的白色細條 */
-  .mz-lcd { margin-top: 10px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
-  .mz-lcd-top, .mz-lcd::after { display: none; }
-  .mz-spectrum { height: 28px; }
+  .mz-lcd { margin-top: 10px; border: 1.5px solid rgba(255, 255, 255, .14); }
+  .mz-spectrum { height: 54px; }
   /* iPhone 雙模式介面精簡：鎖屏省流模式隱藏混音專屬元件；亮屏混音模式才展開即時頻譜、混音切歌與混音設定 */
   body.is-ios.ios-lockscreen .mz-lcd,
   body.is-ios.ios-lockscreen .mz-msub,
   body.is-ios.ios-lockscreen .mz-mix-box { display: none; }
-  body.is-ios.ios-automix .mz-lcd { display: block; padding: 0; }
-  body.is-ios.ios-automix .mz-spectrum { height: 32px; }
   .mz-ios-mode.in-sheet { margin: 6px 0 2px; }
   .mz-right .mz-mode-seg { border-color: rgba(255, 255, 255, .16); background: rgba(255, 255, 255, .08); }
   .mz-right .mz-mode-btn { color: rgba(255, 253, 246, .72); }
@@ -1407,7 +1403,18 @@ html.mz-mv-big { overflow: hidden; }
 .music-zone[data-mv="big"] .mz-dock:not([data-link="failed"]) .mz-play-btn { border: 0; background: #FFFDF6; box-shadow: none; color: #1D1C19; }
 .music-zone[data-mv="big"] .mz-dock .mz-prog-track { height: 4px; border: 0; background: rgba(255, 255, 255, .22); }
 .music-zone[data-mv="big"] .mz-dock .mz-prog-fill { background: #FFFDF6; border-radius: 99px; }
-/* 手機橫放：控制列縮成一條，影片才夠大 */
+/* 手機橫放：播放列縮成一排，才看得到歌單；進度是最上面那條線，照樣可以拖 */
+@media (min-width: 721px) and (max-height: 499px) {
+  .music-zone:not([data-mv="big"]) .mz-dock { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 12px; padding: 8px 14px; }
+  .music-zone:not([data-mv="big"]) .mz-dock-vol { justify-content: flex-end; }
+  .music-zone:not([data-mv="big"]) .mz-dock-thumb { width: 38px; height: 38px; }
+  .music-zone:not([data-mv="big"]) .mz-dock .mz-play-btn { width: 40px; height: 40px; }
+  .music-zone:not([data-mv="big"]) .mz-dock .mz-prog-row { position: absolute; left: 10px; right: 10px; top: -14px; width: auto; }
+  .music-zone:not([data-mv="big"]) .mz-dock .mz-time { display: none; }
+  .music-zone:not([data-mv="big"]) .mz-dock .mz-prog { align-items: flex-end; padding-bottom: 4px; }
+  .music-zone:not([data-mv="big"]) .mz-dock .mz-prog-track { height: 4px; border: 0; }
+}
+/* 手機橫放看 MV：控制列縮成一條，影片才夠大 */
 @media (max-height: 499px) {
   .music-zone[data-mv="big"] .mz-dock { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 12px; padding-block: 6px calc(6px + env(safe-area-inset-bottom, 0px)); }
   .music-zone[data-mv="big"] .mz-dock .mz-prog-row { display: none; }

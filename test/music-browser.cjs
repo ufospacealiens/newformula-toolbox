@@ -186,6 +186,23 @@ async function phoneMv(p) { // 手機：放第一首、打開「正在播放」�
 }
 
 const cases = [
+  ["手機的夜光頻譜跟電腦一樣；橫拿播放列縮成一排、進度照樣能拉", { options:phone }, async ({p}) => {
+    await row(p,"a").tap();
+    await waitForPlaying(p,"a");
+    await p.locator(".mz-dock-info").tap();
+    await p.waitForTimeout(700);
+    assert.equal(await p.locator(".mz-lcd-top").isVisible(), true);
+    const green = await p.evaluate(() => { const c = document.querySelector(".mz-spectrum"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i+3] > 200 && d[i+1] > 180 && d[i] < 110) n++; return n; });
+    assert.ok(green > 200, "手機也要是綠色光柱："+green);
+    assert.notEqual(await p.locator(".mz-sheet-head .mz-mv-chip").evaluate(el => { const all = [...document.styleSheets].filter(s => s.href?.includes("styles.css")).flatMap(s => [...s.cssRules]); return all.some(r => r.selectorText === ".mz-mix-chip:hover:not(:disabled)"); }), true, "點過的鍵不可以留著淺色底");
+    await p.locator(".mz-sheet-close").tap();
+    await p.setViewportSize({ width:932, height:400 });
+    await p.waitForTimeout(400);
+    const [l, t, r, b] = await box(p.locator(".mz-dock"));
+    assert.ok(b - t < 80, "橫拿播放列要是一排："+(b - t));
+    await p.touchscreen.tap(l + (r - l) * .75, t + 3);
+    await p.waitForFunction(() => window.fixtureDecks.some(d => !d.paused && d.currentTime > 8.5));
+  }],
   ["夜光頻譜：跟著聲音的高低跳，混音時紫色從左邊接過來，暫停後落下來就停", { prefs:{ crossfade:true, crossfadeSec:4, repeat:"all" } }, async ({p}) => {
     // 每條亮幾格（看畫面上的顏色）：[綠金紅, 紫]
     const read = () => p.evaluate(() => {

@@ -4528,9 +4528,8 @@ function updateTimeUI() {
   }
 }
 
-// ---------- 頻譜：電腦版「夜光音響」（2026-12-24 主意大師選 B），手機維持白色長條 ----------
+// ---------- 頻譜「夜光音響」（2026-12-24 主意大師選 B；手機跟電腦一樣） ----------
 const LCD_BARS = 36;
-const PHONE_BARS = 26;
 const LCD_ROW = 4;          // 一格的高度（含縫）
 const LCD_GAP = 2;
 const LCD_MIRROR = 4;       // 倒影幾格
@@ -4605,15 +4604,14 @@ function drawSpectrum(freqData, playing, rate = 44100) {
   if (!mounted || !activeTab || !s?.w || !s.h) return;
   const ctx = s.canvas.getContext('2d');
   if (!ctx) return;
-  const phone = mobileMq.matches;
-  const bars = phone ? PHONE_BARS : LCD_BARS;
+  const bars = LCD_BARS;
   const d = Math.min(3, window.devicePixelRatio || 1);
-  const key = [s.w, s.h, d, phone].join();
+  const key = [s.w, s.h, d].join();
   if (key !== s.key) {
     s.key = key;
     s.canvas.width = s.w * d;
     s.canvas.height = s.h * d;
-    s.layers = phone ? null : buildLcdLayers(s.w, s.h, d);
+    s.layers = buildLcdLayers(s.w, s.h, d);
     s.level = new Array(bars).fill(0);
     s.peak = new Array(bars).fill(0);
     s.hold = new Array(bars).fill(0);
@@ -4635,45 +4633,35 @@ function drawSpectrum(freqData, playing, rate = 44100) {
     if (s.peak[i] > 0.02) moving = true;
   }
   ctx.clearRect(0, 0, s.canvas.width, s.canvas.height);
-  if (phone) {
-    const step = (s.w + 3) / bars;
-    ctx.fillStyle = 'rgba(255, 255, 255, .5)';
-    for (let i = 0; i < bars; i++) {
-      // 沒在播放時留一排低低的靜止長條，不是一塊空框
-      const h = Math.max(playing ? 2 : 3 + ((i * 5) % 4) * 2, s.level[i] * (s.h - 2));
-      ctx.fillRect(i * step * d, (s.h - h) * d, (step - 3) * d, h * d);
+  // 混音時下一首從左邊慢慢接過來；接完整排淡回綠色
+  const progress = engine.mixing ? engine.mixProgress : 0;
+  if (engine.mixing) s.fade = 0;
+  else if (s.mixed > 0.9) s.fade = 1;
+  else s.fade = Math.max(0, s.fade - dt / 0.8);
+  s.mixed = progress;
+  const { rows, floor, step, off, now: nowLayer, next } = s.layers;
+  ctx.drawImage(off, 0, 0);
+  const paste = (layer, i, y, h) => {
+    const x = Math.round((i * step - LCD_GAP / 2) * d);
+    const w = Math.round(((i + 1) * step - LCD_GAP / 2) * d) - x;
+    ctx.drawImage(layer, Math.max(0, x), y * d, w, h * d, Math.max(0, x), y * d, w, h * d);
+  };
+  const bar = (layer, i) => {
+    const lit = Math.max(1, Math.round(s.level[i] * rows));
+    const top = Math.round(s.peak[i] * rows);
+    paste(layer, i, floor - lit * LCD_ROW, lit * LCD_ROW + 2 + Math.min(lit, LCD_MIRROR) * LCD_ROW);
+    if (top > lit) paste(layer, i, floor - top * LCD_ROW, LCD_ROW);
+  };
+  for (let i = 0; i < bars; i++) {
+    const isNext = engine.mixing && i / (bars - 1) < progress;
+    bar(isNext ? next : nowLayer, i);
+    if (!isNext && s.fade > 0) {
+      ctx.globalAlpha = s.fade;
+      bar(next, i);
+      ctx.globalAlpha = 1;
     }
-  } else {
-    // 混音時下一首從左邊慢慢接過來；接完整排淡回綠色
-    const progress = engine.mixing ? engine.mixProgress : 0;
-    if (engine.mixing) s.fade = 0;
-    else if (s.mixed > 0.9) s.fade = 1;
-    else s.fade = Math.max(0, s.fade - dt / 0.8);
-    s.mixed = progress;
-    const { rows, floor, step, off, now: nowLayer, next } = s.layers;
-    ctx.drawImage(off, 0, 0);
-    const paste = (layer, i, y, h) => {
-      const x = Math.round((i * step - LCD_GAP / 2) * d);
-      const w = Math.round(((i + 1) * step - LCD_GAP / 2) * d) - x;
-      ctx.drawImage(layer, Math.max(0, x), y * d, w, h * d, Math.max(0, x), y * d, w, h * d);
-    };
-    const bar = (layer, i) => {
-      const lit = Math.max(1, Math.round(s.level[i] * rows));
-      const top = Math.round(s.peak[i] * rows);
-      paste(layer, i, floor - lit * LCD_ROW, lit * LCD_ROW + 2 + Math.min(lit, LCD_MIRROR) * LCD_ROW);
-      if (top > lit) paste(layer, i, floor - top * LCD_ROW, LCD_ROW);
-    };
-    for (let i = 0; i < bars; i++) {
-      const isNext = engine.mixing && i / (bars - 1) < progress;
-      bar(isNext ? next : nowLayer, i);
-      if (!isNext && s.fade > 0) {
-        ctx.globalAlpha = s.fade;
-        bar(next, i);
-        ctx.globalAlpha = 1;
-      }
-    }
-    if (s.fade > 0) moving = true;
   }
+  if (s.fade > 0) moving = true;
   // 暫停後讓光柱自己落下來，落完就停，不再重畫
   cancelAnimationFrame(s.raf);
   if (!playing && moving) s.raf = requestAnimationFrame(() => { if (spec === s && !engine.isPlaying) drawSpectrum(null, false); });

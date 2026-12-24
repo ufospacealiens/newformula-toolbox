@@ -8,6 +8,7 @@
 
 - **2026-12-24｜Claude｜數據頁：GitHub、Cloudflare 自動看得到，Firebase 點過去看**
   - 最上面三個燈（`lib/private-stats.js` 的 `lamp`），狀態字在 `public/private-stats.js` 的 `lampWords`；80% 變黃、95% 變紅，和長條同一套。
+  - 錯誤分兩種（`failures`）：程式當掉、超過運算額度，一次就紅；Cloudflare 自己斷線（`internalError`）平常就有，只列「另有斷線 N 次」，同一個程式一天 20 次以上且占 5% 以上才黃。預覽站的錯誤不算。
   - GitHub 改成一次拿整份清單（原本一個專案問一次）。鑰匙 `GITHUB_STATS_TOKEN` 要能讀全部專案，才看得到最大的兩個；只開放那五個時寫「還看不到」，不亂猜。專案的中文名字從 GitHub 上的說明現讀，**私人專案的名字不可以寫進這裡**。
   - Firebase 是一個按鈕，打開它自己的用量頁：免費方案不讓別的網站自動讀（2026-12-24 實測，兩種官方讀法都要先開付費）。網址放在 Cloudflare 的設定 `FIREBASE_USAGE_URL`，**不可以寫進這裡**。
   - 一次打開大約問 20 次別的服務，Cloudflare 免費上限 50 次；再加東西要先算過。結果留 5 分鐘。

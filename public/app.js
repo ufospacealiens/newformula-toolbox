@@ -1,6 +1,6 @@
 import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=f89b1338';
 import { ALL, HEAVY } from './font-chars.js?v=f6a4f21f';
-import { setStatsUnlocked } from './private-stats.js?v=10d9e9dc';
+import { setStatsUnlocked } from './private-stats.js?v=9e375796';
 import { initAccount, accountMode, passUrl } from './account.js?v=02c688d7';
 import { guardBack } from './nf-ui.js?v=5a8b048f';
 import { initChat, chatMode } from './chat.js?v=b8e41efe';

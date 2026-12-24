@@ -23,6 +23,9 @@ const at = { clock: () => Date.parse('2026-12-02T00:02:00Z') };
 const scenes = {
   三個都接好: makeStatsLoader({ ...at, fetcher: statsFixture({ workerRequests: 6240, extra: true }) }),
   快滿了: makeStatsLoader({ ...at, fetcher: statsFixture({ workerRequests: 86000, extra: true }) }),
+  零星斷線: makeStatsLoader({ ...at, fetcher: statsFixture({ workerRequests: 6240, extra: true, invocations: { pages: [['site', 'success', 380, 0], ['site', 'internalError', 4]] } }) }),
+  常斷線: makeStatsLoader({ ...at, fetcher: statsFixture({ workerRequests: 6240, extra: true, invocations: { pages: [['site', 'success', 380, 0], ['site', 'internalError', 1234]] } }) }),
+  當掉: makeStatsLoader({ ...at, fetcher: statsFixture({ workerRequests: 6240, extra: true, errors: 1 }) }),
   讀不到: makeStatsLoader({ ...at, fetcher: statsFixture({ workerRequests: 6240, extra: true, unavailable: ['github'] }) }),
 };
 let legacy = false, urgent = false, delay = 0, scene = '';
@@ -223,6 +226,20 @@ try {
   assert.ok(await page.locator('#stats-lamps dd').evaluateAll((all) => all.every((node) => node.scrollWidth <= node.clientWidth)));
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await toggle.click();
+  // 零星斷線照樣正常，只在錯誤次數旁邊寫；最窄 320 也不能超出去
+  for (const [name, lampText, cardText, message] of [
+    ['零星斷線', 'Cloudflare ✓ 正常 最高用到 12%', '今天錯誤次數 0 次 另有斷線 4 次', '一切正常，免費額度都還很夠'],
+    ['常斷線', 'Cloudflare ⚠ 常斷線 最高用到 12%', '今天錯誤次數 0 次 另有斷線 1,234 次', '今天連線中斷特別多'],
+    ['當掉', 'Cloudflare ⚠ 有錯誤 最高用到 12%', '今天錯誤次數 1 次', '需注意：今天有網站後台錯誤'],
+  ]) {
+    scene = name;
+    await toggle.click();
+    await page.locator('#stats-lamps dd').first().waitFor();
+    const words = (id, i) => page.locator(id + ' .stats-card').nth(i).evaluate((card) => card.innerText.replace(/\s+/g, ' ').trim());
+    assert.deepEqual([await words('#stats-lamps', 1), await words('#stats-cards', 2), await page.locator('#stats-summary').textContent()], [lampText, cardText, message]);
+    assert.ok(await page.locator('.stats-cards dd').evaluateAll((all) => all.every((node) => node.scrollWidth <= node.clientWidth)), name);
+    await toggle.click();
+  }
   scene = '';
   delay = 200;
   await toggle.click();

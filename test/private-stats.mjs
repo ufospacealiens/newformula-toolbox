@@ -12,15 +12,17 @@ const extraRepos = [
   { name: 'fixture-repo-c', description: null, private: true, size: 10, pushed_at: '2026-10-01T00:00:00Z', default_branch: 'main' },
 ];
 const grouped = (values) => [{ sum: values }];
+const invocation = ([scriptName, status, requests, errors = requests]) => ({ dimensions: { scriptName, status }, sum: { requests, errors } });
 const bucket = (storageClass, sample, payloadSize) => ({ dimensions: { bucketName: 'fixture-bucket', storageClass, ...sample }, max: { payloadSize, metadataSize: 0 } });
 
-export function statsFixture({ unavailable = [], errors = 0, failed = false, workerRequests = 81234, extra = false, extraFailed = false } = {}) {
+export function statsFixture({ unavailable = [], errors = 0, failed = false, workerRequests = 81234, invocations = null, extra = false, extraFailed = false } = {}) {
   return async (url, options) => {
     if (url.startsWith('https://api.cloudflare.com/')) {
       const { query } = JSON.parse(options.body);
       const sizes = { max: { databaseSizeBytes: 250000000, storedBytes: 125000000 } };
       const plots = {
-        workers: grouped({ requests: workerRequests, errors }), pages: grouped({ requests: 123, errors: 0 }),
+        workers: [...grouped({ requests: workerRequests, errors }), ...(invocations?.workers ?? []).map(invocation)],
+        pages: [...grouped({ requests: 123, errors: 0 }), ...(invocations?.pages ?? []).map(invocation)],
         views: [['newformula.pages.dev', 645], ['werewolf', 329], ['texas-holdem', 257], ['liar-dice', 186], ['chinese-chess', 104],
           ['private-stats-preview.newformula.pages.dev', 2], ['werewolf-preview', 1], ['texas-holdem-preview', 3],
           ['liar-dice-preview', 4], ['chinese-chess-preview', 5], ['unrelated.example', 999]]
@@ -104,6 +106,29 @@ export async function runPrivateStatsTests() {
   assert.equal((await (await call(cookie)).json()).updatedAt, now);
   assert.equal(calls, 2 * firstCalls);
 
+  // 燈只在真的出事時變色：零星斷線照樣綠；斷線特別多黃；程式當掉、超過運算額度、沒看過的錯誤，一次就紅；預覽站不算
+  const verdict = async (workers, pages = [], more = {}) => {
+    const { summary, lamps, errors, drops } = await makeStatsLoader({ clock: () => start, fetcher: statsFixture({ workerRequests: 100, invocations: { workers, pages }, ...more }) })(statsTestEnv);
+    return [summary.level, lamps.cloudflare.state, errors, drops];
+  };
+  const quietDay = ['site', 'success', 380, 0];
+  for (const [name, wanted, ...rows] of [
+    ['12/24 那天的 4 次斷線', ['green', 'ok', 0, 4], [], [quietDay, ['site', 'internalError', 2], ['trip', 'success', 17, 0], ['trip', 'internalError', 2], ['trip', 'clientDisconnected', 1, 0]]],
+    ['還差一次', ['green', 'ok', 0, 19], [], [quietDay, ['site', 'internalError', 19]]],
+    ['剛好 5%', ['yellow', 'drops', 0, 20], [], [quietDay, ['site', 'internalError', 20]]],
+    ['次數多但比例很小', ['green', 'ok', 0, 40], [], [['site', 'success', 5000, 0], ['site', 'internalError', 40]]],
+    ['小程式整個連不上，不會被別的程式蓋掉', ['yellow', 'drops', 0, 30], [['big', 'success', 9000, 0], ['small', 'internalError', 30]]],
+    ['程式當掉', ['red', 'error', 1, 0], [quietDay, ['site', 'scriptThrewException', 1]]],
+    ['超過運算額度', ['red', 'error', 1, 2], [], [quietDay, ['site', 'exceededResources', 1], ['site', 'internalError', 2]]],
+    ['沒看過的錯誤', ['red', 'error', 1, 0], [['site', 'somethingNew', 1]]],
+    ['預覽站', ['green', 'ok', 0, 0], [['game-preview', 'scriptThrewException', 9]], [['site-preview', 'exceededResources', 67], ['site-preview', 'internalError', 50]]],
+  ]) assert.deepEqual(await verdict(...rows), wanted, name);
+  // 額度照樣把預覽站算進去；快滿了比斷線優先；一半讀不到時，另一半的錯誤還是要紅
+  assert.deepEqual(await verdict([['site', 'internalError', 6000]], [], { workerRequests: 80000 }), ['yellow', 'near', 0, 6000]);
+  assert.deepEqual(await verdict([['game-preview', 'success', 96000, 0]]), ['red', 'full', 0, 0]);
+  assert.deepEqual(await verdict([['site', 'scriptThrewException', 1]], [], { unavailable: ['pages'] }), ['red', 'error', null, null]);
+  assert.deepEqual(await verdict([], [], { unavailable: ['pages'] }), ['yellow', 'part', null, null]);
+
   const partial = await makeStatsLoader({ clock: () => start, fetcher: statsFixture({ unavailable: ['pages', 'r2Ops', 'views'], errors: 1, failed: true }) })(statsTestEnv);
   assert.equal(partial.traffic, null);
   assert.equal(partial.errors, null);
@@ -114,7 +139,7 @@ export async function runPrivateStatsTests() {
   assert.equal(partial.github.projects[1].check, 'failed');
 
   const healthy = await makeStatsLoader({ clock: () => start, fetcher: statsFixture({ workerRequests: 100 }) })(statsTestEnv);
-  assert.deepEqual(healthy.summary, { level: 'green', red: [], yellow: [], incomplete: false });
+  assert.deepEqual(healthy.summary, { level: 'green', red: [], yellow: [], unstable: false, incomplete: false });
   assert.deepEqual(healthy.github.projects.map((p) => p.check), ['passed', 'none', 'none', 'none', 'none']);
   const envHandler = makeStatsHandler(makeStatsLoader({ clock: () => start, fetcher: statsFixture({ workerRequests: 100 }) }));
   const atHost = async (host) => (await envHandler({
@@ -149,7 +174,7 @@ export async function runPrivateStatsTests() {
   // 三個地方都接好
   const three = (options, env = statsFullEnv) => makeStatsLoader({ clock: () => start, fetcher: statsFixture({ workerRequests: 100, extra: true, ...options }) })(env);
   const all = await three();
-  assert.deepEqual(all.summary, { level: 'green', red: [], yellow: [], incomplete: false });
+  assert.deepEqual(all.summary, { level: 'green', red: [], yellow: [], unstable: false, incomplete: false });
   assert.equal(all.firebase, statsFullEnv.FIREBASE_USAGE_URL);
   assert.equal((await three({}, { ...statsFullEnv, FIREBASE_USAGE_URL: 'https://console.firebase.google.com.elsewhere.example/' })).firebase, 'https://console.firebase.google.com/');
   assert.deepEqual(all.github.quotas.map(({ label, used }) => [label, used.toFixed(2)]), [['最大的專案：素材備份', '0.32'], ['第二大：測試有聲書', '0.07']]);

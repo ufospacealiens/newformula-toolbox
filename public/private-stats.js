@@ -70,7 +70,7 @@ function quotaRow({ label, used, limit, unit }) {
 }
 
 // 最上面三個燈：一個地方一格，先看這裡就知道要不要往下滑
-const lampWords = { ok: '✓ 正常', near: '⚠ 快滿了', full: '⚠ 滿了', error: '⚠ 有錯誤', part: '部分讀不到', missing: '讀不到' };
+const lampWords = { ok: '✓ 正常', near: '⚠ 快滿了', full: '⚠ 滿了', error: '⚠ 有錯誤', drops: '⚠ 常斷線', part: '部分讀不到', missing: '讀不到' };
 function lampCard(name, { state, highest }) {
   const card = el('div', 'stats-card');
   card.dataset.state = state;
@@ -143,8 +143,8 @@ zoneSw.onclick = async () => {
 };
 
 function render(data, chat) {
-  const { level, red, yellow, incomplete } = data.summary;
-  const warnings = [red.length ? `需注意：${red.map(plainName).join('、')}` : '', yellow.length ? `接近上限：${yellow.map(plainName).join('、')}` : '', incomplete ? '部分數據暫時讀不到' : ''].filter(Boolean);
+  const { level, red, yellow, unstable, incomplete } = data.summary;
+  const warnings = [red.length ? `需注意：${red.map(plainName).join('、')}` : '', yellow.length ? `接近上限：${yellow.map(plainName).join('、')}` : '', unstable ? '今天連線中斷特別多' : '', incomplete ? '部分數據暫時讀不到' : ''].filter(Boolean);
   showSummary(warnings.join('。') || '一切正常，免費額度都還很夠', level);
 
   $('stats-lamps').replaceChildren(...[['GitHub', 'github'], ['Cloudflare', 'cloudflare']].map(([name, key]) => lampCard(name, data.lamps[key])), doorCard('Firebase', data.firebase));
@@ -157,13 +157,14 @@ function render(data, chat) {
 
   const cards = [
     ['今天流量', data.traffic, '次瀏覽'], ['R2 容量', data.r2Bytes == null ? null : data.r2Bytes / 1e9, 'GB'],
-    ['今天錯誤次數', data.errors, '次'],
+    ['今天錯誤次數', data.errors, '次', data.drops ? `另有斷線 ${format(data.drops, '次')}` : ''], // 斷線不是程式壞掉，只列出來
   ];
-  $('stats-cards').replaceChildren(...cards.map(([label, value, unit]) => {
+  $('stats-cards').replaceChildren(...cards.map(([label, value, unit, side]) => {
     const card = el('div', 'stats-card');
     const metric = el('dd', value == null ? 'stats-unavailable' : '', format(value, unit, false));
     if (value != null) metric.append(el('span', 'stats-unit', ` ${unit}`));
     card.append(el('dt', '', label), metric);
+    if (side) card.append(el('dd', 'stats-side', side));
     return card;
   }));
   $('stats-quotas').replaceChildren(...data.quotas.filter((item) => !item.group).map(quotaRow));

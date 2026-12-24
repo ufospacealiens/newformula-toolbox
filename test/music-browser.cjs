@@ -186,6 +186,35 @@ async function phoneMv(p) { // 手機：放第一首、打開「正在播放」�
 }
 
 const cases = [
+  ["夜光頻譜：跟著聲音的高低跳，混音時紫色從左邊接過來，暫停後落下來就停", { prefs:{ crossfade:true, crossfadeSec:4, repeat:"all" } }, async ({p}) => {
+    // 每條亮幾格（看畫面上的顏色）：[綠金紅, 紫]
+    const read = () => p.evaluate(() => {
+      const c = document.querySelector(".mz-spectrum"), g = c.getContext("2d"), n = 36, floor = Math.round(c.clientHeight * .76), k = c.height / c.clientHeight;
+      return Array.from({ length:n }, (_, i) => {
+        const x = Math.round((i + .5) * c.width / n); let now = 0, next = 0;
+        for (let y = 2; y < floor; y += 4) { const [r, gr, b, al] = g.getImageData(x, Math.round((floor - y) * k), 1, 1).data; if (al < 128) continue; if (b > 180 && r > 120) next++; else now++; }
+        return [now, next];
+      });
+    });
+    await row(p,"a").click();
+    await waitForPlaying(p,"a");
+    await p.waitForTimeout(700);
+    const bars = await read(); // 測試音是 330 赫茲：只有第 12、13 條附近高，兩邊都低
+    const tall = Math.max(...bars.slice(11, 15).map(b => b[0]));
+    assert.ok(tall >= 8 && bars[2][0] <= 3 && bars[30][0] <= 3, "光柱要跟著聲音的高低："+bars.map(b => b[0]));
+    assert.ok(bars.every(b => !b[1] && b[0]), "平常不可以有紫色，也不可以整條不亮");
+    await p.locator(".mz-dock .mz-prog-input").evaluate(el => { el.value = "660"; el.dispatchEvent(new Event("input")); el.dispatchEvent(new Event("change")); });
+    await p.waitForFunction(() => /(MIXING|BEATMATCH) [4-7]\d%/.test(document.querySelector(".mz-lcd-mix").textContent));
+    const mix = await read();
+    assert.ok(mix[1][1] && !mix[1][0] && mix[34][0] && !mix[34][1], "混音到一半：左邊紫、右邊綠："+JSON.stringify(mix));
+    await p.waitForFunction(() => /AUTOMIX/.test(document.querySelector(".mz-lcd-mix").textContent));
+    await p.waitForTimeout(1000);
+    assert.ok((await read()).every(b => !b[1]), "接完要變回綠色");
+    await pause(p);
+    await p.waitForTimeout(2600);
+    assert.ok((await read()).every(b => b[0] === 1), "暫停後只留最底一格");
+    assert.equal(await p.evaluate(async () => { let n = 0; const c = document.querySelector(".mz-spectrum").getContext("2d"), old = c.clearRect; c.clearRect = function (...a) { n++; return old.apply(this, a); }; await new Promise(r => setTimeout(r, 400)); delete c.clearRect; return n; }), 0, "停下來後不可以一直重畫");
+  }],
   ["自動混音一張卡：關掉收起秒數並整首播完，打開才重疊接歌；待播清單直接看得到", { prefs:{ crossfade:true, crossfadeSec:3 } }, async ({p}) => {
     const card = p.locator(".mz-mix-card"), sec = card.locator(".mz-mix-sec"), sw = card.locator(".mz-switch");
     assert.equal(await sec.isVisible(), true);

@@ -832,11 +832,15 @@ body.is-music .bench, body.is-music .count { display: none; }
 .mz-pill { padding: 2px 7px; border-radius: 5px; background: rgba(37, 35, 31, .08); font-size: 11.5px; font-weight: 500; color: var(--dim); }
 .mz-pill.ok { background: var(--music-soft); color: var(--music-deep); font-weight: 700; }
 
-/* 復古掌機 LCD 頻譜螢幕 */
-.mz-lcd { width: 100%; padding: 8px 10px 6px; border: 3px solid var(--ink); border-radius: 9px; background: var(--lcd); color: var(--lcd-ink); }
-.mz-lcd-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; font: 400 11px/1.2 var(--pixel); }
-.mz-lcd-mix.hot { padding: 1px 5px; border-radius: 3px; background: var(--lcd-ink); color: var(--lcd); }
-.mz-spectrum { display: block; width: 100%; height: 36px; image-rendering: pixelated; }
+/* 夜光音響頻譜：黑底螢光、玻璃反光 */
+.mz-lcd {
+  position: relative; overflow: hidden; flex: none; width: 100%; padding: 8px 10px 7px; border: 3px solid var(--ink); border-radius: 9px;
+  background: radial-gradient(120% 120% at 50% 100%, #12322A, #0B1613 70%); color: #7DF0C2; box-shadow: inset 0 2px 8px #000;
+}
+.mz-lcd::after { content: ""; position: absolute; inset: 0; background: linear-gradient(115deg, rgba(255, 255, 255, .05) 0 24%, transparent 24.4%); pointer-events: none; }
+.mz-lcd-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; font: 400 11px/1.2 var(--pixel); text-shadow: 0 0 6px rgba(79, 209, 165, .67); }
+.mz-lcd-mix.hot { color: #D9B8FF; text-shadow: 0 0 6px #9B7BFF; }
+.mz-spectrum { display: block; width: 100%; height: 66px; }
 
 .mz-msub { display: none; }
 .mz-q-title-row { display: flex; align-items: center; justify-content: space-between; min-height: 24px; padding: 0 2px; font-size: 13.5px; font-weight: 700; }
@@ -846,6 +850,7 @@ body.is-music .bench, body.is-music .count { display: none; }
   .mz-cover-box { width: 104px; height: 104px; }
   .mz-vinyl { width: 82px; height: 82px; }
   .mz-vinyl-ring { width: 30px; height: 30px; }
+  .mz-spectrum { height: 50px; }
 }
 
 .mz-mix-box { display: flex; flex-direction: column; gap: 10px; }
@@ -1246,9 +1251,9 @@ body.is-ios.ios-lockscreen .mz-mix-box { display: none; }
   .mz-right .mz-pill { background: rgba(255, 255, 255, .12); color: rgba(255, 253, 246, .8); }
   .mz-right .mz-pill.ok { background: rgba(79, 209, 165, .18); color: #8DE6C6; }
   /* 頻譜：封面下面一排跟著音樂跳的白色細條 */
-  .mz-lcd { margin-top: 10px; padding: 0; border: 0; border-radius: 0; background: none; }
-  .mz-lcd-top { display: none; }
-  .mz-spectrum { height: 28px; image-rendering: auto; }
+  .mz-lcd { margin-top: 10px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+  .mz-lcd-top, .mz-lcd::after { display: none; }
+  .mz-spectrum { height: 28px; }
   /* iPhone 雙模式介面精簡：鎖屏省流模式隱藏混音專屬元件；亮屏混音模式才展開即時頻譜、混音切歌與混音設定 */
   body.is-ios.ios-lockscreen .mz-lcd,
   body.is-ios.ios-lockscreen .mz-msub,

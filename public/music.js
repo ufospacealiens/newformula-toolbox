@@ -32,6 +32,16 @@ const DEFAULT_PREFS = {
   keepAwake: true,       // iPhone 亮屏混音模式自動防止螢幕休眠
 };
 
+// 頻譜的取樣：切得夠細低音才分得開；範圍放寬到 -14，大聲的歌低音才不會整排頂到最高
+const SPEC_MIN_DB = -90;
+const SPEC_MAX_DB = -14;
+function tuneAnalyser(analyser) {
+  analyser.fftSize = 4096;
+  analyser.minDecibels = SPEC_MIN_DB;
+  analyser.maxDecibels = SPEC_MAX_DB;
+  analyser.smoothingTimeConstant = 0.5;
+}
+
 // 產生極短 2 秒無聲單聲道 WAV（約 32KB），作為 iPhone Web Audio 混音模式的背景保活與 MediaSession 錨點
 function makeSilentWavUrl() {
   const sr = 8000;
@@ -451,10 +461,9 @@ class CrossfadeEngine {
     this.compressor.release.value = 0.08;
 
     this.analyser = ctx.createAnalyser();
-    this.analyser.fftSize = 128;
-    this.analyser.smoothingTimeConstant = 0.78;
+    tuneAnalyser(this.analyser);
     this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
-    this.timeData = new Uint8Array(this.analyser.fftSize);
+    this.timeData = new Uint8Array(128); // 只給尾段靜音偵測用
 
     this.masterGain.connect(this.compressor);
     this.compressor.connect(this.analyser);
@@ -543,8 +552,7 @@ class CrossfadeEngine {
       this.iosCompressor.attack.value = 0.002;
       this.iosCompressor.release.value = 0.08;
       this.iosAnalyser = ctx.createAnalyser();
-      this.iosAnalyser.fftSize = 128;
-      this.iosAnalyser.smoothingTimeConstant = 0.78;
+      tuneAnalyser(this.iosAnalyser);
       this.iosFreqData = new Uint8Array(this.iosAnalyser.frequencyBinCount);
 
       this.iosMaster.connect(this.iosCompressor);
@@ -2131,7 +2139,7 @@ class CrossfadeEngine {
         }
         if (this.iosAnalyser && this.iosFreqData) {
           this.iosAnalyser.getByteFrequencyData(this.iosFreqData);
-          this.cb.onSpectrum(this.iosFreqData, playing);
+          this.cb.onSpectrum(this.iosFreqData, playing, this.iosCtx.sampleRate);
         }
         if (playing || this.mixing) {
           this.tickRaf = requestAnimationFrame(loop);
@@ -2160,7 +2168,7 @@ class CrossfadeEngine {
 
       if (this.analyser && this.freqData) {
         this.analyser.getByteFrequencyData(this.freqData);
-        this.cb.onSpectrum(this.freqData, playing);
+        this.cb.onSpectrum(this.freqData, playing, this.ctx.sampleRate);
       }
 
       if (playing || this.mixing) {
@@ -3351,8 +3359,7 @@ function mountUI() {
   const lcdMix = el('span', 'mz-lcd-mix', 'AUTOMIX 待命');
   lcdTop.append(lcdDeck, lcdMix);
   const canvas = el('canvas', 'mz-spectrum');
-  canvas.width = 260;
-  canvas.height = 54;
+  spec = makeSpec(canvas);
   lcdBox.append(lcdTop, canvas);
 
   const nowTitle = el('h3', 'mz-now-title', '尚未選擇歌曲');
@@ -4521,34 +4528,155 @@ function updateTimeUI() {
   }
 }
 
-function drawSpectrum(freqData, playing) {
-  if (!mounted || !activeTab) return;
-  const c = ui.canvas;
-  const ctx = c.getContext('2d');
-  if (!ctx) return;
-  ctx.clearRect(0, 0, c.width, c.height);
-  const bars = 26;
-  const gap = 3;
-  const barW = Math.floor((c.width - gap * (bars - 1)) / bars);
-  const step = Math.max(1, Math.floor((freqData?.length || 0) * 0.72 / bars));
-  // 手機深色「正在播放」：白色細長條；電腦版：復古掌機像素格狀音柱
-  const phone = mobileMq.matches;
-  ctx.fillStyle = phone ? 'rgba(255, 255, 255, .5)' : '#2B3A1C';
-  for (let i = 0; i < bars; i++) {
-    const raw = playing && freqData ? freqData[i * step] : 0;
-    // 沒在播放時留一排低低的靜止長條，不是一塊空框
-    const idle = 6 + ((i * 5) % 4) * 4;
-    const h = playing ? Math.max(4, Math.round((raw / 255) * (c.height - 6))) : idle;
-    const x = i * (barW + gap);
-    if (phone) {
-      ctx.fillRect(x, c.height - h, barW, h);
-      continue;
+// ---------- 頻譜：電腦版「夜光音響」（2026-12-24 主意大師選 B），手機維持白色長條 ----------
+const LCD_BARS = 36;
+const PHONE_BARS = 26;
+const LCD_ROW = 4;          // 一格的高度（含縫）
+const LCD_GAP = 2;
+const LCD_MIRROR = 4;       // 倒影幾格
+const LCD_NOW = ['#4FD1A5', '#F2C14E', '#FF6B4A'];  // 正在播：綠、金、紅
+const LCD_NEXT = ['#9B7BFF', '#D9B8FF', '#FF8A65']; // 混音時接進來的下一首：紫
+let spec = null;
+
+function makeSpec(canvas) {
+  spec?.sizer.disconnect();
+  const s = { canvas, w: 0, h: 0, key: '', layers: null, level: [], peak: [], hold: [], at: 0, mixed: 0, fade: 0, raf: 0 };
+  s.sizer = new ResizeObserver(([entry]) => {
+    s.w = Math.round(entry.contentRect.width);
+    s.h = Math.round(entry.contentRect.height);
+    if (!engine?.isPlaying) drawSpectrum(null, false);
+  });
+  s.sizer.observe(canvas);
+  return s;
+}
+
+// 三層先畫好（沒亮的底格、綠的、紫的），播放時每條只剪需要的高度貼上去，不用每格重畫光暈
+function buildLcdLayers(w, h, d) {
+  const barW = (w - LCD_GAP * (LCD_BARS - 1)) / LCD_BARS;
+  const floor = Math.round(h * 0.76);
+  const rows = Math.floor(floor / LCD_ROW);
+  const layer = (colors, lit) => {
+    const c = el('canvas');
+    c.width = w * d;
+    c.height = h * d;
+    const ctx = c.getContext('2d');
+    ctx.scale(d, d);
+    for (let k = 0; k < rows; k++) {
+      const high = k / rows;
+      ctx.fillStyle = ctx.shadowColor = colors[high > 0.78 ? 2 : high > 0.55 ? 1 : 0];
+      for (let i = 0; i < LCD_BARS; i++) {
+        const x = i * (barW + LCD_GAP);
+        ctx.globalAlpha = lit ? 1 : 0.07;
+        ctx.shadowBlur = lit ? 4 * d : 0;
+        ctx.fillRect(x, floor - (k + 1) * LCD_ROW + 1, barW, LCD_ROW - 1.2);
+        if (!lit || k >= LCD_MIRROR) continue;
+        ctx.globalAlpha = 0.22 - 0.05 * k;
+        ctx.shadowBlur = 0;
+        ctx.fillRect(x, floor + 2 + k * LCD_ROW, barW, LCD_ROW - 1.2);
+      }
     }
-    const blocks = Math.max(1, Math.floor(h / 5));
-    for (let b = 0; b < blocks; b++) {
-      ctx.fillRect(x, c.height - (b + 1) * 5, barW, 3);
-    }
+    return c;
+  };
+  return { rows, floor, step: barW + LCD_GAP, off: layer(LCD_NOW, false), now: layer(LCD_NOW, true), next: layer(LCD_NEXT, true) };
+}
+
+// 第 i 條現在多高（0～1）：低音到高音照耳朵的感覺分配，上下限照真的歌量出來（高音本來就比低音小聲很多）
+function bandLevel(data, rate, i, bars) {
+  const hz = rate / 2 / data.length;
+  const from = 45 * (12000 / 45) ** (i / bars) / hz;
+  const to = 45 * (12000 / 45) ** ((i + 1) / bars) / hz;
+  let raw = 0;
+  if (to - from < 1.5) {
+    const mid = (from + to) / 2;
+    const b = Math.floor(mid);
+    raw = data[b] + (data[b + 1] - data[b]) * (mid - b);
+  } else {
+    for (let b = Math.round(from); b < to; b++) raw = Math.max(raw, data[b] || 0);
   }
+  const db = SPEC_MIN_DB + raw / 255 * (SPEC_MAX_DB - SPEC_MIN_DB);
+  const x = i / (bars - 1);
+  const low = -49 - 12 * x - 16 * x ** 3;
+  const top = -20 - 30 * x;
+  return Math.min(1, Math.max(0, (db - low) / (top - low)));
+}
+
+function drawSpectrum(freqData, playing, rate = 44100) {
+  const s = spec;
+  if (!mounted || !activeTab || !s?.w || !s.h) return;
+  const ctx = s.canvas.getContext('2d');
+  if (!ctx) return;
+  const phone = mobileMq.matches;
+  const bars = phone ? PHONE_BARS : LCD_BARS;
+  const d = Math.min(3, window.devicePixelRatio || 1);
+  const key = [s.w, s.h, d, phone].join();
+  if (key !== s.key) {
+    s.key = key;
+    s.canvas.width = s.w * d;
+    s.canvas.height = s.h * d;
+    s.layers = phone ? null : buildLcdLayers(s.w, s.h, d);
+    s.level = new Array(bars).fill(0);
+    s.peak = new Array(bars).fill(0);
+    s.hold = new Array(bars).fill(0);
+  }
+  // 快快跳上去、慢慢掉下來；最高點停一下再落
+  const now = performance.now();
+  const dt = Math.min(0.05, (now - s.at) / 1000);
+  s.at = now;
+  let moving = false;
+  for (let i = 0; i < bars; i++) {
+    const want = playing && freqData ? bandLevel(freqData, rate, i, bars) : 0;
+    s.level[i] += (want - s.level[i]) * (1 - Math.exp(-dt * (want > s.level[i] ? 55 : 6)));
+    if (s.level[i] >= s.peak[i]) {
+      s.peak[i] = s.level[i];
+      s.hold[i] = 0.35;
+    } else if ((s.hold[i] -= dt) < 0) {
+      s.peak[i] = Math.max(s.level[i], s.peak[i] - dt * 0.7);
+    }
+    if (s.peak[i] > 0.02) moving = true;
+  }
+  ctx.clearRect(0, 0, s.canvas.width, s.canvas.height);
+  if (phone) {
+    const step = (s.w + 3) / bars;
+    ctx.fillStyle = 'rgba(255, 255, 255, .5)';
+    for (let i = 0; i < bars; i++) {
+      // 沒在播放時留一排低低的靜止長條，不是一塊空框
+      const h = Math.max(playing ? 2 : 3 + ((i * 5) % 4) * 2, s.level[i] * (s.h - 2));
+      ctx.fillRect(i * step * d, (s.h - h) * d, (step - 3) * d, h * d);
+    }
+  } else {
+    // 混音時下一首從左邊慢慢接過來；接完整排淡回綠色
+    const progress = engine.mixing ? engine.mixProgress : 0;
+    if (engine.mixing) s.fade = 0;
+    else if (s.mixed > 0.9) s.fade = 1;
+    else s.fade = Math.max(0, s.fade - dt / 0.8);
+    s.mixed = progress;
+    const { rows, floor, step, off, now: nowLayer, next } = s.layers;
+    ctx.drawImage(off, 0, 0);
+    const paste = (layer, i, y, h) => {
+      const x = Math.round((i * step - LCD_GAP / 2) * d);
+      const w = Math.round(((i + 1) * step - LCD_GAP / 2) * d) - x;
+      ctx.drawImage(layer, Math.max(0, x), y * d, w, h * d, Math.max(0, x), y * d, w, h * d);
+    };
+    const bar = (layer, i) => {
+      const lit = Math.max(1, Math.round(s.level[i] * rows));
+      const top = Math.round(s.peak[i] * rows);
+      paste(layer, i, floor - lit * LCD_ROW, lit * LCD_ROW + 2 + Math.min(lit, LCD_MIRROR) * LCD_ROW);
+      if (top > lit) paste(layer, i, floor - top * LCD_ROW, LCD_ROW);
+    };
+    for (let i = 0; i < bars; i++) {
+      const isNext = engine.mixing && i / (bars - 1) < progress;
+      bar(isNext ? next : nowLayer, i);
+      if (!isNext && s.fade > 0) {
+        ctx.globalAlpha = s.fade;
+        bar(next, i);
+        ctx.globalAlpha = 1;
+      }
+    }
+    if (s.fade > 0) moving = true;
+  }
+  // 暫停後讓光柱自己落下來，落完就停，不再重畫
+  cancelAnimationFrame(s.raf);
+  if (!playing && moving) s.raf = requestAnimationFrame(() => { if (spec === s && !engine.isPlaying) drawSpectrum(null, false); });
 }
 
 // 手機「正在播放」背景跟著封面顏色：取封面平均色，壓暗到白字看得清楚的亮度
@@ -4732,7 +4860,7 @@ export function initMusic(opts = {}) {
     getNextTrack: () => peekNextTrack(),
     onIosAutoPromoted: (track) => handleIosAutoPromoted(track),
     onIosModeChanged: () => syncIosModeUI(),
-    onSpectrum: (data, playing) => drawSpectrum(data, playing),
+    onSpectrum: (data, playing, rate) => drawSpectrum(data, playing, rate),
     onAuthExpired: () => {
       if (!unlocked) return;
       saveResumeProgress(true);

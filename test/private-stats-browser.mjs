@@ -8,7 +8,7 @@ import { onRequest as privateRoute } from '../functions/api/private/[[path]].js'
 import { makeStatsHandler } from '../functions/api/private/stats.js';
 import { onRequestGet as session } from '../functions/api/private/session.js';
 import { makeStatsLoader } from '../lib/private-stats.js';
-import { statsFixture, statsTestEnv } from './private-stats.mjs';
+import { statsFixture, statsFullEnv, statsTestEnv } from './private-stats.mjs';
 
 const assetDir = resolve('public');
 const screenshots = process.argv[2] && resolve(process.argv[2]);
@@ -19,10 +19,16 @@ const type = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 const fixtures = statsFixture({ unavailable: ['d1Storage'] });
 const loadStats = makeStatsLoader({ clock: () => Date.parse('2026-12-02T00:02:00Z'), fetcher: fixtures });
 const highStats = makeStatsLoader({ clock: () => Date.parse('2026-12-02T00:02:00Z'), fetcher: statsFixture({ workerRequests: 96000 }) });
-let legacy = false, urgent = false, delay = 0;
+const at = { clock: () => Date.parse('2026-12-02T00:02:00Z') };
+const scenes = {
+  三個都接好: makeStatsLoader({ ...at, fetcher: statsFixture({ workerRequests: 6240, extra: true }) }),
+  快滿了: makeStatsLoader({ ...at, fetcher: statsFixture({ workerRequests: 6240, extra: true, download: 8.6e9 }) }),
+  讀不到: makeStatsLoader({ ...at, fetcher: statsFixture({ workerRequests: 6240, extra: true, unavailable: ['firebase'] }) }),
+};
+let legacy = false, urgent = false, delay = 0, scene = '';
 const requests = { list: 0, session: 0, stats: 0 };
 const stats = makeStatsHandler(async (env) => {
-  const data = await (urgent ? highStats : loadStats)(env);
+  const data = scene ? await scenes[scene](statsFullEnv) : await (urgent ? highStats : loadStats)(env);
   const github = legacy ? { ...data.github, quota: { used: null, limit: 2000 } } : data.github;
   return { ...data, github, updatedAt: Date.now() - 120000 };
 });
@@ -112,7 +118,7 @@ try {
             const box = node.getBoundingClientRect();
             return { width: box.width, top: scrollY + box.top, height: box.height };
           });
-          assert.ok(legacy ? width > 720 : width === 720);
+          assert.equal(width, 720);
           await preview.screenshot({
             path: join(screenshots, `${name}.png`), type: 'png', fullPage: true, animations: 'disabled',
             clip: { x: 0, y: Math.floor(top) - 10, width: 1440, height: Math.ceil(height) + 16 },
@@ -121,6 +127,20 @@ try {
         await preview.context().close();
       }
     }
+  }
+  if (screenshots) {
+    for (const name of Object.keys(scenes)) for (const width of [360, 390, 1440]) {
+      scene = name;
+      const preview = await createPage(width < 1000);
+      await preview.setViewportSize({ width, height: width < 1000 ? 844 : 900 });
+      await visit(preview);
+      await login(preview);
+      await preview.locator('#stats-toggle').click();
+      await preview.locator('#stats-lamps dd').first().waitFor();
+      await shot(preview.locator('#private-stats'), `${name}-${width}`);
+      await preview.context().close();
+    }
+    scene = '';
   }
   legacy = false;
   requests.list = requests.session = requests.stats = 0;
@@ -152,6 +172,10 @@ try {
   assert.doesNotMatch(await panel.textContent(), /本月自動檢查用量|2,000 分鐘/);
   assert.equal(await page.locator('#stats-quotas progress.yellow').evaluate((node) => getComputedStyle(node).color), 'rgb(235, 166, 16)');
   assert.equal(await page.locator('#stats-quotas .stats-used').first().evaluate((node) => getComputedStyle(node, '::after').width), '8px');
+  // 還沒授權：燈寫「還沒連接」，不變黃
+  assert.deepEqual(await page.locator('#stats-lamps .stats-card').evaluateAll((cards) => cards.map((card) => [card.dataset.state, card.innerText.replace(/\s+/g, ' ')])),
+    [['ok', 'GitHub ✓ 正常 檢查都通過'], ['near', 'Cloudflare ⚠ 快滿了 最高用到 81%'], ['off', 'Firebase 還沒連接 等你授權']]);
+  assert.deepEqual(await panel.locator('.stats-section h3').allTextContents(), ['Cloudflare 免費額度', 'Firebase 免費額度', 'GitHub', '聊天大廳今天的用量', '各網站今天被開的次數']);
   assert.match(await panel.textContent(), /11 點歸零/);
   assert.equal(await page.locator('#stats-sites progress.blue').count(), 5);
   await page.locator('#stats-rooms-group > summary').click();
@@ -180,6 +204,19 @@ try {
   await redBar.waitFor();
   assert.equal(await redBar.evaluate((node) => getComputedStyle(node).color), 'rgb(223, 65, 40)');
   await toggle.click();
+  assert.equal(await page.locator('#stats-lamps > *, #stats-firebase > *, #stats-github > *').count(), 0, '收起後不留資料');
+  // 三個都接好；最窄 320 也不能超出去
+  scene = '三個都接好';
+  await toggle.click();
+  await page.locator('#stats-lamps dd').first().waitFor();
+  assert.deepEqual(await page.locator('#stats-lamps .stats-card').evaluateAll((cards) => cards.map((card) => card.innerText.replace(/\s+/g, ' '))),
+    ['GitHub ✓ 正常 最高用到 32%', 'Cloudflare ✓ 正常 最高用到 12%', 'Firebase ✓ 正常 最高用到 12%']);
+  assert.match(await page.locator('#stats-firebase').textContent(), /同時連線3 \/ 100 個這個月下載量1\.24 \/ 10 GB存放空間0\.02 \/ 1 GB/);
+  assert.match(await panel.textContent(), /最大的專案：素材備份0\.32 \/ 1 GB.*這個月自動檢查 24 次，最近一次都通過/s);
+  assert.ok(await page.locator('#stats-lamps dd').evaluateAll((all) => all.every((node) => node.scrollWidth <= node.clientWidth)));
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await toggle.click();
+  scene = '';
   delay = 200;
   await toggle.click();
   await logout(page);
@@ -194,7 +231,7 @@ try {
   assert.equal(await toggle.isVisible(), false);
   assert.deepEqual(requests, beforeReload, 'A cookie without the local marker does not trigger a private query');
   assert.deepEqual(pageErrors, []);
-  console.log('PASS 訪客零私人請求、Cookie 恢復、按下才查詢、額度分組、顏色、展開收起與 320px 版面');
+  console.log('PASS 訪客零私人請求、Cookie 恢復、按下才查詢、三個燈、額度分組、顏色、展開收起與 320px 版面');
 } finally {
   await browser?.close();
   server.close();

@@ -6,6 +6,11 @@
 
 更早的在 `歷史.md`。
 
+- **2026-12-24｜Claude｜數據頁：GitHub、Cloudflare、Firebase 都看得到**
+  - 最上面三個燈（`lib/private-stats.js` 的 `lamp`），狀態字在 `public/private-stats.js` 的 `lampWords`；80% 變黃、95% 變紅，和長條同一套。
+  - GitHub 改成一次拿整份清單（原本一個專案問一次）。鑰匙 `GITHUB_STATS_TOKEN` 要能讀全部專案，才看得到最大的兩個；只開放那五個時寫「還看不到」，不亂猜。專案的中文名字從 GitHub 上的說明現讀，**私人專案的名字不可以寫進這裡**。
+  - Firebase 用 Google 的監控服務讀，機密變數 `FIREBASE_STATS_KEY`（只有「監控檢視者」權限的服務帳戶鑰匙，由本人存）。沒有這個變數就顯示「還沒連接」。Pages 的變數改了要重新發布才生效。
+  - 一次打開大約問 25 次別的服務，Cloudflare 免費上限 50 次；再加東西要先算過。結果留 5 分鐘。
 - **2026-12-23｜Claude｜音樂區：MV 開關、拿掉音量條**
   - 音量條、喇叭鍵、M 靜音鍵都拿掉，音量固定 100%；讀設定時會丟掉以前記住的 `volume`、`muted`，不可再加回來，否則有人會卡在小聲。
   - MV 用 YouTube 官方嵌入框（`public/music-mv.js`），直接互傳訊息控制，不載入 YouTube 的程式；安全規則只放行 `frame-src https://www.youtube.com`。要用 www.youtube.com，不可換成 youtube-nocookie，否則登入過的 Premium 不算數。

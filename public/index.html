@@ -12,7 +12,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="site.webmanifest">
-<link rel="stylesheet" href="styles.css?v=79586899">
+<link rel="stylesheet" href="styles.css?v=1f81e59b">
 <link rel="stylesheet" href="level-frame.css?v=041b26df">
 <link rel="stylesheet" href="shop-button.css?v=0d86f94b">
 <link rel="stylesheet" href="nf-chat.css?v=76ae69a7">
@@ -25,7 +25,7 @@
 <link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-900.9a75a304.woff2">
 <!--/FONTS-->
 <script src="heal.js?v=c8afcd99" defer></script>
-<link rel="modulepreload" href="app.js?v=84dca69f">
+<link rel="modulepreload" href="app.js?v=dbd88819">
 <link rel="modulepreload" href="tools-core.js?v=f89b1338">
 <link rel="modulepreload" href="font-chars.js?v=f6a4f21f">
 <link rel="modulepreload" href="levels.js?v=db0fb1ab">
@@ -37,7 +37,7 @@
 <link rel="modulepreload" href="nf-chat.js?v=743bf7d8">
 <link rel="modulepreload" href="chat.js?v=b8e41efe">
 <link rel="modulepreload" href="chat-admin.js?v=7503a017">
-<link rel="modulepreload" href="private-stats.js?v=a4e1752b">
+<link rel="modulepreload" href="private-stats.js?v=13835cc4">
 <link rel="modulepreload" href="music.js?v=4c0cd4d5">
 <link rel="modulepreload" href="music-engine.js?v=7c706196">
 <link rel="modulepreload" href="music-mv.js?v=d76439be">
@@ -311,6 +311,7 @@
   <button class="zone-sw" id="zone-sw" type="button" role="switch" aria-checked="false" hidden><span><b>遊戲區</b><small id="zone-sw-t"></small></span><i aria-hidden="true"></i></button>
   <p class="stats-summary" id="stats-summary" role="status"></p>
   <div id="stats-content" hidden>
+    <dl class="stats-cards stats-lamps" id="stats-lamps"></dl>
     <dl class="stats-cards" id="stats-cards"></dl>
     <section class="stats-section" aria-labelledby="stats-quota-heading">
       <h3 id="stats-quota-heading">Cloudflare 免費額度</h3>
@@ -327,6 +328,17 @@
       <p class="stats-note" id="stats-reset"></p>
       <p class="stats-note">Cloudflare 分析數字可能延遲。</p>
     </section>
+    <section class="stats-section" aria-labelledby="stats-firebase-heading">
+      <h3 id="stats-firebase-heading">Firebase 免費額度</h3>
+      <ul class="stats-list" id="stats-firebase"></ul>
+      <p class="stats-note" id="stats-firebase-note"></p>
+    </section>
+    <section class="stats-section" aria-labelledby="stats-github-heading">
+      <h3 id="stats-github-heading">GitHub</h3>
+      <ul class="stats-list" id="stats-github"></ul>
+      <p class="stats-note" id="stats-github-note"></p>
+      <ul class="stats-list stats-projects" id="stats-projects"></ul>
+    </section>
     <section class="stats-section" aria-labelledby="stats-chat-heading">
       <h3 id="stats-chat-heading">聊天大廳今天的用量</h3>
       <ul class="stats-list" id="stats-chat"></ul>
@@ -338,14 +350,10 @@
       <ul class="stats-list" id="stats-sites"></ul>
       <p class="stats-note">以 Cloudflare 網頁瀏覽統計為準。0 次表示今天還沒有收到瀏覽紀錄。</p>
     </section>
-    <section class="stats-section" aria-labelledby="stats-github-heading">
-      <h3 id="stats-github-heading">GitHub</h3>
-      <ul class="stats-list stats-projects" id="stats-projects"></ul>
-    </section>
   </div>
 </section>
 <noscript><p class="foot">這個網站需要開啟 JavaScript 才能顯示工具。</p></noscript>
 <!--/PAGE-->
-<script type="module" src="app.js?v=84dca69f"></script>
+<script type="module" src="app.js?v=dbd88819"></script>
 </body>
 </html>

@@ -69,6 +69,17 @@ function quotaRow({ label, used, limit, unit }) {
   return barRow(label, used, limit, `${format(used, unit, false)} / ${format(limit, unit)}`, palette);
 }
 
+// 最上面三個燈：一個地方一格，先看這裡就知道要不要往下滑
+const lampWords = { ok: '✓ 正常', near: '⚠ 快滿了', full: '⚠ 滿了', error: '⚠ 有錯誤', part: '部分讀不到', missing: '讀不到', off: '還沒連接' };
+function lampCard(name, { state, highest }) {
+  const card = el('div', 'stats-card');
+  card.dataset.state = state;
+  const used = highest == null ? '' : highest > 0 && highest < 1 ? '用不到 1%' : `最高用到 ${Math.round(highest)}%`;
+  const more = state === 'off' ? '等你授權' : state === 'missing' ? '等一下再看' : used || (state === 'ok' ? '檢查都通過' : '往下看');
+  card.append(el('dt', '', name), el('dd', '', lampWords[state]), el('dd', '', more));
+  return card;
+}
+
 function showSummary(message, level = '') {
   summary.dataset.level = level;
   summary.textContent = message;
@@ -123,6 +134,15 @@ function render(data, chat) {
   const warnings = [red.length ? `需注意：${red.map(plainName).join('、')}` : '', yellow.length ? `接近上限：${yellow.map(plainName).join('、')}` : '', incomplete ? '部分數據暫時讀不到' : ''].filter(Boolean);
   showSummary(warnings.join('。') || '一切正常，免費額度都還很夠', level);
 
+  $('stats-lamps').replaceChildren(...[['GitHub', 'github'], ['Cloudflare', 'cloudflare'], ['Firebase', 'firebase']].map(([name, key]) => lampCard(name, data.lamps[key])));
+  $('stats-firebase').replaceChildren(...data.firebase.quotas.map(quotaRow));
+  $('stats-firebase-note').textContent = data.firebase.connected ? '遊戲時光管理器的資料放在這裡。數字可能延遲。' : '還沒連接：授權後就會出現同時連線、這個月下載量、存放空間。';
+  $('stats-github').replaceChildren(...data.github.quotas.map(quotaRow));
+  const { runs, failed } = data.github;
+  $('stats-github-note').textContent = data.github.connected
+    ? `這個月自動檢查 ${format(runs, '次')}，${failed.length ? `沒通過：${failed.join('、')}` : '最近一次都通過'}。1 GB 是 GitHub 建議的上限。`
+    : '最大的專案還看不到：GitHub 的鑰匙要多開放幾個專案。';
+
   const cards = [
     ['今天流量', data.traffic, '次瀏覽'], ['R2 容量', data.r2Bytes == null ? null : data.r2Bytes / 1e9, 'GB'],
     ['今天錯誤次數', data.errors, '次'],
@@ -175,7 +195,7 @@ function clear() {
   showSummary('');
   content.hidden = zoneSw.hidden = true;
   zone = null;
-  for (const id of ['stats-cards', 'stats-quotas', 'stats-d1-quotas', 'stats-rooms-quotas', 'stats-reset', 'stats-chat', 'stats-chat-note', 'stats-sites', 'stats-projects']) $(id).replaceChildren();
+  for (const id of ['stats-lamps', 'stats-firebase', 'stats-firebase-note', 'stats-github', 'stats-github-note', 'stats-cards', 'stats-quotas', 'stats-d1-quotas', 'stats-rooms-quotas', 'stats-reset', 'stats-chat', 'stats-chat-note', 'stats-sites', 'stats-projects']) $(id).replaceChildren();
 }
 
 export function setStatsUnlocked(unlocked) {

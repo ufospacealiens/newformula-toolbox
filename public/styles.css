@@ -838,22 +838,27 @@ body.is-music .bench, body.is-music .count { display: none; }
 .mz-lcd-mix.hot { padding: 1px 5px; border-radius: 3px; background: var(--lcd-ink); color: var(--lcd); }
 .mz-spectrum { display: block; width: 100%; height: 36px; image-rendering: pixelated; }
 
-.mz-rtab-row { display: contents; }
 .mz-msub { display: none; }
-.mz-rtabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 3px; border: 2px solid var(--seam); border-radius: 9px; background: #DDD7C9; }
-.mz-rtab { min-height: 34px; border: 2px solid transparent; border-radius: 6px; background: none; font-size: 13px; font-weight: 500; color: var(--dim); cursor: pointer; }
-.mz-rtab.active { background: var(--slot); border-color: var(--ink); color: var(--ink); font-weight: 700; }
-.mz-rbody { flex: 1; min-height: 0; max-height: 280px; overflow-y: auto; padding-right: 2px; }
+.mz-q-title-row { display: flex; align-items: center; justify-content: space-between; min-height: 24px; padding: 0 2px; font-size: 13.5px; font-weight: 700; }
+.mz-rbody { flex: 1; min-height: 0; max-height: 280px; overflow-y: auto; padding-right: 2px; scrollbar-width: thin; scrollbar-color: var(--seam) transparent; }
+/* 視窗矮：封面縮小，空間讓給待播清單 */
+@media (min-width: 1041px) and (max-height: 960px) {
+  .mz-cover-box { width: 104px; height: 104px; }
+  .mz-vinyl { width: 82px; height: 82px; }
+  .mz-vinyl-ring { width: 30px; height: 30px; }
+}
 
-.mz-mix-panel { display: flex; flex-direction: column; gap: 12px; }
+.mz-mix-box { display: flex; flex-direction: column; gap: 10px; }
+.mz-mix-card { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; border: 1.5px solid var(--seam); border-radius: 8px; background: var(--slot); }
+.mz-mix-card .mz-toggle-row { padding: 0; border: 0; background: none; }
+.mz-mix-sec { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--dim); white-space: nowrap; }
+.mz-mix-sec[hidden] { display: none; }
+.mz-mix-sec b { min-width: 34px; font-size: 13px; text-align: right; color: var(--music-deep); }
 .mz-ios-note { padding: 8px 10px; border: 1.5px solid var(--music); border-radius: 8px; background: var(--music-soft); font-size: 12px; line-height: 1.45; color: var(--music-deep); }
 .mz-toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1.5px solid var(--seam); border-radius: 8px; background: var(--slot); cursor: pointer; }
 .mz-toggle-title { font-size: 13.5px; font-weight: 700; }
 .mz-toggle-desc { font-size: 11.5px; color: var(--dim); line-height: 1.35; }
 .mz-switch { width: 20px; height: 20px; accent-color: var(--music); flex: none; cursor: pointer; }
-.mz-slider-row { padding: 9px 10px; border: 1.5px solid var(--seam); border-radius: 8px; background: var(--slot); display: flex; flex-direction: column; gap: 7px; }
-.mz-slider-head { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 700; }
-.mz-mono-val { font: 500 12.5px/1 var(--mono); color: var(--music-deep); font-variant-numeric: tabular-nums; }
 .mz-range { width: 100%; accent-color: var(--music); cursor: pointer; }
 
 
@@ -864,8 +869,9 @@ body.is-music .bench, body.is-music .count { display: none; }
 
 
 .mz-queue { display: flex; flex-direction: column; gap: 4px; }
-.mz-q-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; padding: 0 2px; }
-.mz-q-hint { font-size: 11.5px; color: var(--dim); }
+.mz-q-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mz-q-head:empty { display: none; }
+.mz-q-hint { font-size: 11.5px; font-weight: 400; color: var(--dim); }
 .mz-q-reshuf { padding: 2px 8px; border: 1.5px solid var(--ink); border-radius: 6px; background: var(--slot); font-size: 11.5px; font-weight: 700; cursor: pointer; }
 .mz-q-reshuf:hover { background: var(--music-soft); border-color: var(--music-deep); }
 .mz-q-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 7px 9px; border: 1.5px solid transparent; border-radius: 8px; background: var(--slot); text-align: left; cursor: pointer; }
@@ -878,10 +884,6 @@ body.is-music .bench, body.is-music .count { display: none; }
 .mz-q-tag { flex: none; padding: 2px 6px; border-radius: 4px; background: var(--ink); color: #FFFDF6; font-size: 11px; }
 .mz-q-tag.ready { background: var(--music); }
 
-.mz-lyrics { display: flex; flex-direction: column; gap: 5px; padding: 4px 2px; }
-.mz-lyric-line { display: block; width: 100%; padding: 6px 8px; border: 0; border-radius: 7px; background: none; text-align: left; font-size: 13.5px; line-height: 1.5; color: var(--dim); cursor: pointer; transition: background .15s, color .15s; }
-.mz-lyric-line:hover { background: var(--slot); color: var(--ink); }
-.mz-lyric-line.active { background: var(--music-soft); color: var(--music-deep); font-weight: 700; }
 
 /* 底部常駐主播放控制列 */
 .mz-dock {
@@ -1003,7 +1005,7 @@ body.is-music .bench, body.is-music .count { display: none; }
 .mz-more-btn:hover { border-color: var(--ink); color: var(--ink); }
 body.is-ios.ios-lockscreen .mz-lcd,
 body.is-ios.ios-lockscreen .mz-msub,
-body.is-ios.ios-lockscreen .mz-rtab-mix { display: none; }
+body.is-ios.ios-lockscreen .mz-mix-box { display: none; }
 @keyframes mpBeat { 50% { transform: scale(1.18); } }
 @media (prefers-reduced-motion: reduce) { .mp-fab svg { animation: none !important; } }
 @keyframes mzSpin { to { transform: rotate(360deg); } }
@@ -1250,7 +1252,7 @@ body.is-ios.ios-lockscreen .mz-rtab-mix { display: none; }
   /* iPhone 雙模式介面精簡：鎖屏省流模式隱藏混音專屬元件；亮屏混音模式才展開即時頻譜、混音切歌與混音設定 */
   body.is-ios.ios-lockscreen .mz-lcd,
   body.is-ios.ios-lockscreen .mz-msub,
-  body.is-ios.ios-lockscreen .mz-rtab-mix { display: none; }
+  body.is-ios.ios-lockscreen .mz-mix-box { display: none; }
   body.is-ios.ios-automix .mz-lcd { display: block; padding: 0; }
   body.is-ios.ios-automix .mz-spectrum { height: 32px; }
   .mz-ios-mode.in-sheet { margin: 6px 0 2px; }
@@ -1276,21 +1278,21 @@ body.is-ios.ios-lockscreen .mz-rtab-mix { display: none; }
   .mz-mbtns .mz-play-btn { width: 64px; height: 64px; border: 0; background: #FFFDF6; box-shadow: 0 6px 18px rgba(0, 0, 0, .35); color: #1D1C19; }
   .mz-mbtns .mz-play-btn:active { transform: scale(.95); box-shadow: 0 3px 10px rgba(0, 0, 0, .35); }
   .mz-mbtns .mz-play-btn svg { width: 27px; height: 27px; }
-  /* 分頁列：混音／待播／歌詞，右邊小膠囊「混音切歌」 */
-  .mz-rtab-row { display: flex; align-items: center; gap: 10px; margin-top: 12px; border-bottom: 1px solid rgba(255, 255, 255, .12); }
-  .mz-rtabs { flex: 1; gap: 0; padding: 0; border: 0; border-radius: 0; background: none; }
-  .mz-rtab { min-height: 38px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: rgba(255, 253, 246, .66); }
-  .mz-rtab.active { border-color: transparent; border-bottom-color: #4FD1A5; background: none; color: #FFFDF6; }
+  /* 自動混音、「待播清單」標題，標題右邊小膠囊「混音切歌」 */
+  .mz-mix-box { margin-top: 12px; }
+  .mz-q-title-row { flex-wrap: wrap; min-height: 38px; margin-top: 12px; border-bottom: 1px solid rgba(255, 255, 255, .12); color: #FFFDF6; font-size: 15px; }
+  .mz-q-head { width: 100%; padding: 8px 0; }
   .mz-msub { display: block; flex: none; }
   .mz-msub .mz-mix-chip { height: 30px; padding: 0 10px; border: 1.5px solid rgba(255, 253, 246, .4); border-radius: 999px; background: none; color: #FFFDF6; font-size: 12.5px; }
   .mz-msub .mz-mix-chip svg { color: #4FD1A5; }
   .mz-msub .mz-mix-chip:hover:not(:disabled) { border-color: #4FD1A5; background: rgba(79, 209, 165, .12); }
-  /* 解除手機抽屜內部 flex 壓縮，讓混音控制、待播清單、歌詞 100% 完整展開並隨抽屜單層順滑捲動 */
+  /* 解除手機抽屜內部 flex 壓縮，讓自動混音、待播清單 100% 完整展開並隨抽屜單層順滑捲動 */
   .mz-rbody { flex: none; min-height: auto; max-height: none; overflow: visible; padding: 12px 0 12px; }
-  /* 深色面板裡的混音設定、待播清單、歌詞 */
-  .mz-right .mz-toggle-row, .mz-right .mz-slider-row { border-color: rgba(255, 255, 255, .12); background: rgba(255, 255, 255, .07); color: #FFFDF6; }
-  .mz-right .mz-toggle-desc { color: rgba(255, 253, 246, .6); }
-  .mz-right .mz-mono-val { color: #8DE6C6; }
+  /* 深色面板裡的混音設定、待播清單 */
+  .mz-right .mz-toggle-row, .mz-right .mz-mix-card { border-color: rgba(255, 255, 255, .12); background: rgba(255, 255, 255, .07); color: #FFFDF6; }
+  .mz-right .mz-mix-card .mz-toggle-row { background: none; }
+  .mz-right .mz-toggle-desc, .mz-right .mz-mix-sec { color: rgba(255, 253, 246, .6); }
+  .mz-right .mz-mix-sec b { color: #8DE6C6; }
   .mz-right .mz-switch, .mz-right .mz-range { accent-color: #4FD1A5; }
   .mz-right .mz-ios-note { border-color: rgba(79, 209, 165, .5); background: rgba(79, 209, 165, .12); color: #C4F1DF; }
   .mz-right .mz-empty-small, .mz-right .mz-q-hint, .mz-right .mz-q-sub { color: rgba(255, 253, 246, .6); }
@@ -1302,9 +1304,6 @@ body.is-ios.ios-lockscreen .mz-rtab-mix { display: none; }
   .mz-right .mz-q-item.now .mz-q-title { color: #8DE6C6; }
   .mz-right .mz-q-tag { background: rgba(255, 255, 255, .18); }
   .mz-right .mz-q-tag.ready { background: var(--music); }
-  .mz-right .mz-lyric-line { color: rgba(255, 253, 246, .55); }
-  .mz-right .mz-lyric-line:hover { background: rgba(255, 255, 255, .08); color: #FFFDF6; }
-  .mz-right .mz-lyric-line.active { background: rgba(79, 209, 165, .15); color: #FFFDF6; }
 
   /* 切回工具箱／遊戲區時的背景迷你條 */
   .mini-player {
@@ -1358,8 +1357,7 @@ body.is-ios.ios-lockscreen .mz-rtab-mix { display: none; }
 .mz-sheet-head .mz-mv-chip.on svg, [data-mv="big"] .mz-dock .mz-mv-chip.on svg { color: #10251E; }
 
 /* 開著 MV 時不混音，和混音有關的先收起來 */
-.music-zone.mv-on :is(.mz-lcd, .mz-now-badges, .mz-dock .mz-mix-chip:not(.mz-mv-chip), .mz-msub, .mz-rtab-mix, .mz-prog-mix, .mz-ios-mode.in-sheet) { display: none !important; }
-.music-zone.mv-on .mz-rtabs { grid-template-columns: 1fr 1fr; }
+.music-zone.mv-on :is(.mz-lcd, .mz-now-badges, .mz-dock .mz-mix-chip:not(.mz-mv-chip), .mz-msub, .mz-mix-box, .mz-prog-mix, .mz-ios-mode.in-sheet) { display: none !important; }
 .music-zone[data-mv]:not([data-mv=""]) :is(.mz-mv, .mz-dock-vol .mz-mv-link) { display: block; }
 .music-zone[data-mv]:not([data-mv=""]) .mz-mv-grow { display: grid; }
 

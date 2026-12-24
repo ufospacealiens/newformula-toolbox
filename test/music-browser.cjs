@@ -32,7 +32,7 @@ function wav(duration) {
 const tracks = [
   ["a","焦點甲 龘麤驫","A 第一輯"], ["b","焦點乙","A 第一輯"], ["c","另外一首","B 另外一輯"],
   ["d","第四首","B 另外一輯"],["e","第五首","B 另外一輯"], ["f","第六首","B 另外一輯"]
-].map(([id,title,folder],i)=>({id,name:title+".wav",title,artist:"測試歌手 "+(i%3),album:folder,folder,trackNo:i+1,size:384044,duration:12,ext:"WAV",streamUrl:"/api/music/stream/"+id,lyricsUrl:id==="a"?"/api/music/lyrics/a":"",addedAt:Date.now()}));
+].map(([id,title,folder],i)=>({id,name:title+".wav",title,artist:"測試歌手 "+(i%3),album:folder,folder,trackNo:i+1,size:384044,duration:12,ext:"WAV",streamUrl:"/api/music/stream/"+id,addedAt:Date.now()}));
 
 // 假的 YouTube 嵌入框：照官方嵌入框的訊息格式回話。影片長 12 秒（long 開頭 40 秒）；bad 開頭的不給嵌入，tap 開頭的要點一下影片才播
 const fakeYoutube = `<!doctype html><body style="background:#224"><script>
@@ -81,7 +81,6 @@ async function fixture(browser, { options = {}, songs = tracks, start = [], over
       if(reply==="401") return route.fulfill({status:401,json:{error:"locked"}});
       return route.fulfill({status:200,json:{configured:true,region:"au",provider:"pcloud",tracks:Array.isArray(reply) ? reply : songs}});
     }
-    if(urlPath==="/api/music/lyrics/a") return route.fulfill({status:200,contentType:"text/plain; charset=utf-8",body:"[00:00.00]測試歌詞甲\n[00:05.00]第二行"});
     if(urlPath.startsWith("/api/music/stream/")){
       const id=urlPath.split("/").at(-1);
       const cfg=overrides[id]||{};
@@ -187,6 +186,27 @@ async function phoneMv(p) { // 手機：放第一首、打開「正在播放」�
 }
 
 const cases = [
+  ["自動混音一張卡：關掉收起秒數並整首播完，打開才重疊接歌；待播清單直接看得到", { prefs:{ crossfade:true, crossfadeSec:3 } }, async ({p}) => {
+    const card = p.locator(".mz-mix-card"), sec = card.locator(".mz-mix-sec"), sw = card.locator(".mz-switch");
+    assert.equal(await sec.isVisible(), true);
+    assert.equal(await card.locator(".mz-toggle-desc").isVisible(), false);
+    await row(p,"a").click();
+    await waitForPlaying(p,"a");
+    assert.equal(await p.locator(".mz-q-item").first().isVisible(), true);
+    await card.locator(".mz-range").evaluate(el => { el.value = "4"; el.dispatchEvent(new Event("input")); });
+    assert.equal(await sec.locator("b").textContent(), "4 秒");
+    assert.match(await p.locator(".mz-lcd-mix").textContent(), /4s/);
+    await sw.click();
+    assert.equal(await sec.isVisible(), false);
+    assert.equal(await card.locator(".mz-toggle-desc").isVisible(), true);
+    const seek = v => p.locator(".mz-dock .mz-prog-input").evaluate((el, v) => { el.value = v; el.dispatchEvent(new Event("input")); el.dispatchEvent(new Event("change")); }, v);
+    await seek("800"); // 9.6 秒：開著混音的話早就該換歌
+    await p.waitForTimeout(900);
+    assert.equal(await p.locator(".mz-dock-title").textContent(), tracks[0].title, "關掉混音要整首播完");
+    await sw.click();
+    await waitForPlaying(p,"b");
+    assert.deepEqual(await p.evaluate(() => { const s = JSON.parse(localStorage.getItem("nf-music-prefs-v1")); return [s.crossfade, s.crossfadeSec]; }), [true, 4]);
+  }],
   ["沒有音量條，以前記住的小聲和靜音也不再有作用", { prefs:{ volume:.2, muted:true } }, async ({p}) => {
     await p.evaluate(() => { window.gains = []; const set = AudioParam.prototype.setTargetAtTime; AudioParam.prototype.setTargetAtTime = function(v, ...rest) { window.gains.push(v); return set.call(this, v, ...rest); }; });
     await row(p,"a").click();
@@ -555,7 +575,6 @@ const cases = [
   }, async ({p}) => {
     await row(p,"a").click();
     await waitForPlaying(p,"a");
-    await p.locator(".mz-rtab-queue").click();
     assert.equal(await p.locator(".mz-q-item").count(),3);
     await p.locator(".mz-st-actions button").click();
     await row(p,"b").waitFor({state:"detached"});
@@ -739,7 +758,6 @@ const cases = [
     await row(p,"a").click();
     await waitForPlaying(p,"a2");
     assert.equal(await p.locator(".mz-dock-title").textContent(), tracks[0].title);
-    await p.locator(".mz-rtab-queue").click();
     assert.deepEqual(await p.locator(".mz-q-title").allTextContents(), tracks.slice(0,3).map(track => track.title), "待播順序不變");
   }],
   ["雲端已經移除的歌：說清楚，不叫人重試", {
@@ -756,13 +774,11 @@ const cases = [
     await row(p,"a").click();
     await waitForPlaying(p,"a");
     await p.getByText("下一首已預載", {exact:true}).waitFor();
-    await p.locator(".mz-rtab-lyrics").click();
-    await p.getByText("第二行", {exact:true}).click();
+    await p.locator(".mz-dock .mz-prog-input").evaluate(el => { el.value = "430"; el.dispatchEvent(new Event("input")); el.dispatchEvent(new Event("change")); });
     await pause(p);
     const beforeReload = media.length;
     await p.reload();
     await row(p,"a").waitFor();
-    await p.locator(".mz-rtab-queue").click();
     assert.equal(await p.locator(".mz-q-item").count(), 2);
     assert.match(await p.locator(".mz-dock .mz-time").first().textContent(), /^0:05$/);
     assert.equal(media.length, beforeReload);
@@ -838,7 +854,7 @@ const cases = [
     assert.equal(await p.locator(".mz-sheet-title").textContent(), "正在播放 · " + tracks[0].folder);
     await p.waitForFunction(() => /^-0:\d\d$/.test(document.querySelector(".mz-mctrl .mz-time:last-child")?.textContent || ""));
     // 面板滑出的動畫有 0.28 秒，等它出來再看
-    await p.locator(".mz-rtab-row .mz-mix-chip").waitFor({ state:"visible", timeout:3000 });
+    await p.locator(".mz-q-title-row .mz-mix-chip").waitFor({ state:"visible", timeout:3000 });
     assert.equal(await p.locator(".mz-tb-actions .mz-btn-primary").getAttribute("aria-label"), "全部播放");
   }],
   ["手機正在播放：任何地方往下拖都能收合，拖一點點會彈回，拖進度條不算", {options:phone}, async ({p,ctx}) => {

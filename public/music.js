@@ -24,9 +24,8 @@ const WAIT_HINT_MS = 500; // 等不到半秒就不顯示提示，免得每次換
 const MAX_IOS_DECODE_BYTES = 28 * 1024 * 1024; // iPhone 混音模式單首解碼上限 28MB，避免 Safari 記憶體過載
 
 const DEFAULT_PREFS = {
-  crossfade: true,
+  crossfade: true,       // 自動混音：重疊接歌，也一起跳過前後空白；關掉就整首原樣播完
   crossfadeSec: 6,
-  trimSilence: true,
   shuffle: false,
   repeat: 'all',        // 'all' | 'one' | 'off'
   iosMode: 'lockscreen', // 'lockscreen'（鎖屏省流） | 'automix'（亮屏混音）
@@ -143,25 +142,6 @@ function fmtSize(bytes) {
   return Math.max(1, Math.round(bytes / 1024)) + ' KB';
 }
 
-// 解析 .lrc 同步歌詞
-function parseLrc(text) {
-  const lines = [];
-  for (const raw of String(text || '').split(/\r?\n/)) {
-    const tags = [...raw.matchAll(/\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]/g)];
-    if (!tags.length) continue;
-    const body = raw.replace(/\[[^\]]+\]/g, '').trim();
-    if (!body) continue;
-    for (const m of tags) {
-      const min = Number(m[1]);
-      const sec = Number(m[2]);
-      const ms = m[3] ? Number(m[3].padEnd(3, '0')) : 0;
-      lines.push({ time: min * 60 + sec + ms / 1000, text: body });
-    }
-  }
-  lines.sort((a, b) => a.time - b.time);
-  return lines;
-}
-
 // ---------- 零版權立體聲「自動混音試聽示範曲目」生成器（僅在點擊試聽時於記憶體產生） ----------
 function makeDemoWavBlob({ bpm, baseHz, chordIntervals, timbre, durationSec = 22 }) {
   const sampleRate = 22050;
@@ -265,7 +245,6 @@ function buildDemoTracks() {
       baseHz: 220,
       timbre: 'synth',
       chordIntervals: [[0, 3, 7, 10], [8, 12, 15, 19], [5, 8, 12, 15], [7, 10, 14, 17]],
-      lyricsText: '[00:00.50]這是第一首自動混音試聽曲（霓虹夜行）\n[00:06.00]背景已經偷偷把下一首歌預載進 B 軌\n[00:12.00]再過幾秒就會自動淡出低音、滑順接下一首\n[00:16.50]正在與下一首「雨後咖啡館」無縫混音中…',
     },
     {
       id: 'demo-2',
@@ -278,7 +257,6 @@ function buildDemoTracks() {
       baseHz: 261.63,
       timbre: 'lofi',
       chordIntervals: [[0, 4, 7, 11], [9, 12, 16, 19], [2, 5, 9, 12], [7, 11, 14, 17]],
-      lyricsText: '[00:00.50]已無縫接上第二首：雨後咖啡館\n[00:06.50]可以在右邊微調混音交疊的秒數\n[00:12.00]兩首歌交接時會自動平滑過渡低音，鼓點不打架\n[00:16.50]準備自動混音接往「星際漫遊」…',
     },
     {
       id: 'demo-3',
@@ -291,7 +269,6 @@ function buildDemoTracks() {
       baseHz: 196,
       timbre: 'ambient',
       chordIntervals: [[0, 7, 12, 14], [5, 12, 17, 19], [9, 12, 16, 21], [7, 11, 14, 19]],
-      lyricsText: '[00:00.50]第三首：星際漫遊（空間感律動）\n[00:07.00]你也可以直接把電腦裡的 MP3 / FLAC 拖進清單試聽\n[00:14.00]接上 pCloud 後，16GB 音樂庫都會自動出現在這裡！',
     },
   ];
   return specs.map((s) => {
@@ -310,8 +287,6 @@ function buildDemoTracks() {
       mime: 'audio/wav',
       streamUrl: url,
       coverUrl: '',
-      lyricsUrl: '',
-      inlineLyrics: s.lyricsText,
       isLocal: true,
     };
   });
@@ -914,7 +889,7 @@ class CrossfadeEngine {
     });
     const durA = prev.duration;
     const fadeSec = Math.max(1.2, Math.min(plan.fadeSec, durA * 0.42));
-    const smartOut = this.prefs.trimSilence && fromInfo?.outroStart
+    const smartOut = this.prefs.crossfade && fromInfo?.outroStart
       ? Math.min(durA - fadeSec, Math.max(durA * 0.72, fromInfo.outroStart - Math.min(2, fadeSec * 0.35)))
       : durA - fadeSec;
 
@@ -927,7 +902,7 @@ class CrossfadeEngine {
       return;
     }
 
-    const toStartSec = this.prefs.trimSilence ? Math.min(Math.max(0, nextBuf.duration - 2), plan.toStartSec) : 0;
+    const toStartSec = this.prefs.crossfade ? Math.min(Math.max(0, nextBuf.duration - 2), plan.toStartSec) : 0;
     const ctx = this.iosCtx;
     const srcB = ctx.createBufferSource();
     srcB.buffer = nextBuf;
@@ -1041,7 +1016,7 @@ class CrossfadeEngine {
     this.iosPausedOffset = Math.max(0, startOffset || 0);
     this.iosPausedDur = track.duration || this.iosPausedDur || 0;
     if (!alreadyCached) this.iosLoadingTrackId = track.id;
-    // 同曲拉進度條秒切時不重複觸發 onTrackChanged，避免畫面閃爍與重抓歌詞
+    // 同曲拉進度條秒切時不重複觸發 onTrackChanged，避免畫面閃爍
     if (!isSeek) {
       this.cb.onTrackChanged(track);
       this.cb.onPlayState();
@@ -1092,7 +1067,7 @@ class CrossfadeEngine {
 
       const offset = startOffset != null
         ? Math.max(0, Math.min(buf.duration - 0.5, startOffset))
-        : (this.prefs.trimSilence && toInfo?.introOffset ? Math.min(buf.duration - 1, toInfo.introOffset) : 0);
+        : (this.prefs.crossfade && toInfo?.introOffset ? Math.min(buf.duration - 1, toInfo.introOffset) : 0);
 
       const src = ctx.createBufferSource();
       src.buffer = buf;
@@ -1136,7 +1111,7 @@ class CrossfadeEngine {
       const remNow = Math.max(0.8, prev.duration - curPos);
       const fadeSec = Math.max(1.0, Math.min(plan.fadeSec, remNow));
       const mixStartCtx = ctx.currentTime + 0.04;
-      const toStartSec = this.prefs.trimSilence ? Math.min(Math.max(0, buf.duration - 2), plan.toStartSec) : 0;
+      const toStartSec = this.prefs.crossfade ? Math.min(Math.max(0, buf.duration - 2), plan.toStartSec) : 0;
 
       prev.gain.gain.cancelScheduledValues(mixStartCtx);
       prev.gain.gain.setValueAtTime(plan.fromGainNorm, mixStartCtx);
@@ -1279,7 +1254,7 @@ class CrossfadeEngine {
     if (this.useIosWebAudio && ('keepAwake' in patch)) {
       this.syncWakeLock();
     }
-    if (this.useIosWebAudio && ('crossfade' in patch || 'crossfadeSec' in patch || 'trimSilence' in patch)) {
+    if (this.useIosWebAudio && ('crossfade' in patch || 'crossfadeSec' in patch)) {
       this.rescheduleIosNext();
     }
   }
@@ -1823,7 +1798,7 @@ class CrossfadeEngine {
       const changed = this.loadDeckSrc(a, url);
       a.playbackRate = 1;
       // 開啟跳過空白時，直接從有聲音的前奏點起播；iOS 換新 src 時不在未載完前硬設 currentTime 避免打斷播放
-      const startAt = !IS_IOS && this.prefs.trimSilence && toInfo?.introOffset ? toInfo.introOffset : 0;
+      const startAt = !IS_IOS && this.prefs.crossfade && toInfo?.introOffset ? toInfo.introOffset : 0;
       if (resumeAt > 1) {
         this.pendingSeekSec = resumeAt;
       } else if (startAt > 0) {
@@ -1876,7 +1851,7 @@ class CrossfadeEngine {
       toAudio.load();
     }
 
-    const startTargetSec = this.prefs.trimSilence ? plan.toStartSec : 0;
+    const startTargetSec = this.prefs.crossfade ? plan.toStartSec : 0;
     const beginMixNow = async () => {
       this.pendingBeatTimer = 0;
       if (seq !== this.playSeq || !this.mixing) return;
@@ -1907,7 +1882,7 @@ class CrossfadeEngine {
       this.clearWaiting();
       this.startWatch();
 
-      // 立即把主視角切到新歌，讓介面與歌詞無縫更新
+      // 立即把主視角切到新歌，讓介面無縫更新
       this.activeIdx = toIdx;
       this.cb.onTrackChanged(track);
       this.cb.onMixState(true, 0);
@@ -2101,13 +2076,13 @@ class CrossfadeEngine {
     const rem = dur - cur;
     const cf = Math.min(this.prefs.crossfadeSec, dur * 0.42);
     const info = this.getAnalysis(this.currentTrack?.id);
-    const smartOut = this.prefs.trimSilence && info?.outroStart
+    const smartOut = this.prefs.crossfade && info?.outroStart
       ? Math.min(dur - cf, Math.max(dur * 0.72, info.outroStart - Math.min(2, cf * 0.35)))
       : dur - cf;
     let shouldTrigger = cur >= smartOut && rem > 0.25;
 
     // 即時尾段靜音偵測：未分析的曲目也能提早銜接。
-    if (!shouldTrigger && this.prefs.trimSilence && cur > dur * 0.72 && rem <= cf + 14 && this.analyser && this.timeData) {
+    if (!shouldTrigger && this.prefs.crossfade && cur > dur * 0.72 && rem <= cf + 14 && this.analyser && this.timeData) {
       this.analyser.getByteTimeDomainData(this.timeData);
       let sum = 0;
       for (const sample of this.timeData) sum += ((sample - 128) / 128) ** 2;
@@ -2258,13 +2233,10 @@ let selectedFolder = '';
 let selectedGroup = '';    // 點進特定歌手或專輯時
 let searchQuery = '';
 let sortBy = 'default';    // 'default' | 'title' | 'artist' | 'recent'
-let rightTab = IS_IOS ? 'queue' : 'mix'; // iPhone 鎖屏防斷模式預設先顯示實用的待播清單
 
 let sourceList = [];
 let queue = [];
 let queuePos = -1;
-let currentLyrics = [];
-let activeLyricIdx = -1;
 let ui = {};
 let engine = null;
 const mobileMq = window.matchMedia('(max-width: 720px)');
@@ -2590,7 +2562,6 @@ function handleIosAutoPromoted(track) {
   pushRecentId(track.id);
   saveResumeProgress(true, true);
   updateMediaSession(track);
-  loadLyricsFor(track);
   syncPlayingRowHighlight();
   renderRightPanel();
   updateNowPlayingUI();
@@ -2604,7 +2575,6 @@ function syncIosModeUI() {
   document.body.classList.add('is-ios');
   document.body.classList.toggle('ios-automix', isMix);
   document.body.classList.toggle('ios-lockscreen', !isMix);
-  if (!isMix && rightTab === 'mix') rightTab = 'queue';
   if (!mounted) return;
   for (const bar of (ui.iosModeBars || [])) {
     bar.lockBtn.classList.toggle('active', !isMix);
@@ -2615,6 +2585,7 @@ function syncIosModeUI() {
         : '單軌直通・關螢幕放口袋不斷線，最省電省流量';
     }
   }
+  renderMixBox();
   renderRightPanel();
   updateNowPlayingUI();
   updateTimeUI();
@@ -2637,28 +2608,6 @@ function makeIosModeSwitch({ withHint = false } = {}) {
     wrap.append(hint);
   }
   return { wrap, lockBtn, mixBtn, hint };
-}
-
-async function loadLyricsFor(track) {
-  currentLyrics = [];
-  activeLyricIdx = -1;
-  renderLyrics();
-  if (!track) return;
-  if (track.inlineLyrics) {
-    currentLyrics = parseLrc(track.inlineLyrics);
-    renderLyrics();
-    return;
-  }
-  if (!track.lyricsUrl) return;
-  try {
-    const res = await fetch(track.lyricsUrl);
-    if (!res.ok) return;
-    const text = await res.text();
-    if (unlocked && engine.currentTrack?.id === track.id) {
-      currentLyrics = parseLrc(text);
-      renderLyrics();
-    }
-  } catch { /* 歌詞載入失敗略過 */ }
 }
 
 function updateMediaSession(track) {
@@ -2858,7 +2807,6 @@ function addLocalFiles(fileList) {
       mime: file.type || 'audio/mpeg',
       streamUrl: url,
       coverUrl: '',
-      lyricsUrl: '',
       isLocal: true,
     });
   }
@@ -3033,7 +2981,6 @@ function updateMvUI() {
   ui.mvGrow.hidden = layout === 'big' && !mvCanShrink();
   if (track?.coverUrl) { if (ui.mvCoverImg.getAttribute('src') !== track.coverUrl) ui.mvCoverImg.src = track.coverUrl; } else ui.mvCoverImg.removeAttribute('src');
   if (layout === 'big') ui.root.style.setProperty('--mv-dock', ui.dock.offsetHeight + 'px');
-  if (engine.mvOn && rightTab === 'mix') { rightTab = 'queue'; renderRightPanel(); }
 }
 
 // 換一支：列出找到的其他影片，也可以自己貼網址，或這首不要 MV
@@ -3368,7 +3315,7 @@ function mountUI() {
     if (e.dataTransfer?.files?.length) addLocalFiles(e.dataTransfer.files);
   });
 
-  // --- 右欄：正在播放 ＋ 混音控制台 / 待播清單 / 歌詞（手機版為點擊底部條滑出的大面板） ---
+  // --- 右欄：正在播放 ＋ 自動混音 / 待播清單（手機版為點擊底部條滑出的大面板） ---
   const sheetVeil = el('div', 'mz-sheet-veil');
   sheetVeil.onclick = () => setMobileSheet(false);
 
@@ -3478,27 +3425,20 @@ function mountUI() {
   mSubRow.append(mBtnMix);
   mCtrl.append(mProgRow, mBtnRow);
 
-  const rTabs = el('div', 'mz-rtabs');
-  const rTabBtns = {};
-  for (const [key, label] of [['mix', '混音控制'], ['queue', '待播清單'], ['lyrics', '同步歌詞']]) {
-    const b = el('button', 'mz-rtab mz-rtab-' + key, label);
-    b.type = 'button';
-    b.onclick = () => { rightTab = key; renderRightPanel(); };
-    rTabBtns[key] = b;
-    rTabs.append(b);
-  }
   const rBody = el('div', 'mz-rbody');
   let sheetIosBar = null;
   if (IS_IOS) {
     sheetIosBar = makeIosModeSwitch({ withHint: true });
     iosModeBars.push(sheetIosBar);
   }
-  // 分頁列：手機版「混音切歌」縮成分頁右邊的小膠囊；電腦版這一列不佔位置（混音切歌在下方播放列）
-  const rTabRow = el('div', 'mz-rtab-row');
-  rTabRow.append(rTabs, mSubRow);
+  // 「待播清單」標題列：手機版「混音切歌」縮成右邊的小膠囊；電腦版在下方播放列
+  const mixBox = el('div', 'mz-mix-box');
+  const qTitleRow = el('div', 'mz-q-title-row');
+  const qHead = el('div', 'mz-q-head');
+  qTitleRow.append(el('span', '', '待播清單'), mSubRow, qHead);
   right.append(sheetHead, nowCard, mCtrl);
   if (sheetIosBar) right.append(sheetIosBar.wrap);
-  right.append(rTabRow, rBody);
+  right.append(mixBox, qTitleRow, rBody);
 
   grid.append(side, main, right);
 
@@ -3689,7 +3629,7 @@ function mountUI() {
     listAids, aidTop, aidNow, fs, fsThumb, fsBubble,
     listTitle, listMeta, mobileSyncBtn, trackWrap, iosModeBars,
     coverBox, coverImg, vinyl, lcdDeck, lcdMix, canvas,
-    nowTitle, nowArtist, nowBadges, rTabBtns, rBody,
+    nowTitle, nowArtist, nowBadges, mixBox, qHead, rBody,
     dockThumbImg, dockThumbIcon, dockTitle, dockSub, dockMProgFill,
     btnShuffle, btnPlay, btnRepeat, mixNowBtn,
     mvStage, mvCover, mvCoverImg, mvGrow, mvChips: [btnMv, mBtnMv],
@@ -3699,6 +3639,7 @@ function mountUI() {
     isSeeking: () => seeking,
     miniTitle, miniSub, miniPlay,
   };
+  renderMixBox();
   if (IS_IOS) syncIosModeUI();
 }
 
@@ -4337,105 +4278,94 @@ function renderGroupCards(field) {
   }
 }
 
+// 自動混音：一個開關管「重疊接歌」和「跳過空白」，秒數只在打開時出現
+function renderMixBox() {
+  if (!mounted) return;
+  const p = engine.prefs;
+  const box = ui.mixBox;
+  box.replaceChildren();
+  if (IS_IOS && p.iosMode === 'automix') {
+    box.append(el('p', 'mz-ios-note', '亮屏混音中：請保持螢幕開啟使用，系統已開啟雙軌對拍交疊混音；若要鎖屏放口袋聽歌，請切回上方「🔒 鎖屏省流」。'));
+    box.append(makeToggleRow('保持螢幕恆亮', '亮屏混音時自動防止 iPhone 螢幕變暗鎖定', p.keepAwake, (on) => {
+      engine.updatePref({ keepAwake: on });
+    }));
+  }
+  const card = el('div', 'mz-mix-card');
+  const sec = el('label', 'mz-mix-sec');
+  const secVal = el('b', '', `${p.crossfadeSec} 秒`);
+  const secRange = el('input', 'mz-range');
+  secRange.type = 'range';
+  secRange.min = '1';
+  secRange.max = '12';
+  secRange.step = '1';
+  secRange.value = String(p.crossfadeSec);
+  secRange.setAttribute('aria-label', '重疊秒數');
+  secRange.oninput = () => {
+    const v = Number(secRange.value);
+    secVal.textContent = `${v} 秒`;
+    engine.updatePref({ crossfadeSec: v });
+    updateTimeUI();
+    updateMixLabel();
+  };
+  sec.append(el('span', '', '重疊'), secRange, secVal);
+  const row = makeToggleRow('自動混音', '整首播完才換下一首', p.crossfade, (on) => {
+    engine.updatePref({ crossfade: on });
+    show(on);
+    updateTimeUI();
+    updateMixLabel();
+  });
+  const show = (on) => {
+    sec.hidden = !on;
+    row.querySelector('.mz-toggle-desc').hidden = on;
+  };
+  show(p.crossfade);
+  card.append(row, sec);
+  box.append(card);
+}
+
 function renderRightPanel() {
   if (!mounted) return;
-  for (const [k, btn] of Object.entries(ui.rTabBtns)) {
-    btn.classList.toggle('active', rightTab === k);
-  }
   ui.rBody.replaceChildren();
-
-  if (rightTab === 'mix') {
-    const p = engine.prefs;
-    const box = el('div', 'mz-mix-panel');
-    if (IS_IOS && p.iosMode === 'automix') {
-      box.append(el('p', 'mz-ios-note', '亮屏混音中：請保持螢幕開啟使用，系統已開啟雙軌對拍交疊混音；若要鎖屏放口袋聽歌，請切回上方「🔒 鎖屏省流」。'));
-      box.append(makeToggleRow('保持螢幕恆亮', '亮屏混音時自動防止 iPhone 螢幕變暗鎖定', p.keepAwake, (on) => {
-        engine.updatePref({ keepAwake: on });
-      }));
-    }
-
-    // 自動混音開關
-    box.append(makeToggleRow('自動混音（AutoMix）', '上一首尾聲與下一首平滑重疊接歌', p.crossfade, (on) => {
-      engine.updatePref({ crossfade: on });
-      updateTimeUI();
-      updateMixLabel();
-    }));
-
-    // 混音秒數滑桿
-    const secRow = el('div', 'mz-slider-row');
-    const secHead = el('div', 'mz-slider-head');
-    const secVal = el('span', 'mz-mono-val', `${p.crossfadeSec} 秒`);
-    secHead.append(el('span', '', '混音交疊長度'), secVal);
-    const secRange = el('input', 'mz-range');
-    secRange.type = 'range';
-    secRange.min = '1';
-    secRange.max = '12';
-    secRange.step = '1';
-    secRange.value = String(p.crossfadeSec);
-    secRange.oninput = () => {
-      const v = Number(secRange.value);
-      secVal.textContent = `${v} 秒`;
-      engine.updatePref({ crossfadeSec: v });
-      updateTimeUI();
+  ui.qHead.replaceChildren();
+  if (!queue.length) {
+    ui.rBody.append(el('p', 'mz-empty-small', '播放任一首歌後，待播順序會顯示在這裡'));
+    return;
+  }
+  const nextTrack = peekNextTrack();
+  if (engine.prefs.shuffle && queue.length > 2) {
+    ui.qHead.append(el('span', 'mz-q-hint', `剩 ${Math.max(0, queue.length - queuePos - 1)} 首不重複`));
+    const reshuf = el('button', 'mz-q-reshuf', '重新洗牌');
+    reshuf.type = 'button';
+    reshuf.onclick = () => {
+      rebuildQueueOrder({ keepCurrent: true });
+      renderRightPanel();
     };
-    secRow.append(secHead, secRange);
-    box.append(secRow);
-
-    // 跳過結尾空白開關
-    box.append(makeToggleRow('自動跳過結尾空白', '偵測尾段無聲時自動提早進下一首', p.trimSilence, (on) => {
-      engine.updatePref({ trimSilence: on });
-    }));
-
-    ui.rBody.append(box);
-    return;
+    ui.qHead.append(reshuf);
   }
-
-  if (rightTab === 'queue') {
-    if (!queue.length) {
-      ui.rBody.append(el('p', 'mz-empty-small', '播放任一首歌後，待播順序會顯示在這裡'));
-      return;
-    }
-    const nextTrack = peekNextTrack();
-    if (engine.prefs.shuffle && queue.length > 2) {
-      const qHead = el('div', 'mz-q-head');
-      qHead.append(el('span', 'mz-q-hint', `真隨機洗牌（剩 ${Math.max(0, queue.length - queuePos - 1)} 首不重複）`));
-      const reshuf = el('button', 'mz-q-reshuf', '重新洗牌');
-      reshuf.type = 'button';
-      reshuf.onclick = () => {
-        rebuildQueueOrder({ keepCurrent: true });
-        renderRightPanel();
-      };
-      qHead.append(reshuf);
-      ui.rBody.append(qHead);
-    }
-    const list = el('div', 'mz-queue');
-    const start = Math.max(0, queuePos + (currentTrackIsQueued() ? 0 : 1));
-    const first = start >= queue.length && nextTrack ? 0 : start;
-    queue.slice(first, first + 30).forEach((t, offset) => {
-      const realIdx = first + offset;
-      const isCurrent = t.id === engine.currentTrack?.id;
-      const item = el('button', 'mz-q-item' + (isCurrent ? ' now' : ''));
-      item.type = 'button';
-      const tag = isCurrent
-        ? '播放中'
-        : nextTrack && t.id === nextTrack.id && engine.preloadedTrackId === t.id && engine.preloadStatus === 'ready'
-          ? '已預載'
-          : '';
-      const info = el('div', 'mz-q-info');
-      info.append(el('div', 'mz-q-title', t.title), el('div', 'mz-q-sub', t.artist));
-      item.append(info);
-      if (tag) item.append(el('span', 'mz-q-tag' + (tag === '已預載' ? ' ready' : ''), tag));
-      item.onclick = () => {
-        queuePos = realIdx;
-        engine.playTrack(queue[queuePos], { crossfade: engine.prefs.crossfade && engine.isPlaying, manual: true });
-      };
-      list.append(item);
-    });
-    ui.rBody.append(list);
-    return;
-  }
-
-  renderLyrics();
+  const list = el('div', 'mz-queue');
+  const start = Math.max(0, queuePos + (currentTrackIsQueued() ? 0 : 1));
+  const first = start >= queue.length && nextTrack ? 0 : start;
+  queue.slice(first, first + 30).forEach((t, offset) => {
+    const realIdx = first + offset;
+    const isCurrent = t.id === engine.currentTrack?.id;
+    const item = el('button', 'mz-q-item' + (isCurrent ? ' now' : ''));
+    item.type = 'button';
+    const tag = isCurrent
+      ? '播放中'
+      : nextTrack && t.id === nextTrack.id && engine.preloadedTrackId === t.id && engine.preloadStatus === 'ready'
+        ? '已預載'
+        : '';
+    const info = el('div', 'mz-q-info');
+    info.append(el('div', 'mz-q-title', t.title), el('div', 'mz-q-sub', t.artist));
+    item.append(info);
+    if (tag) item.append(el('span', 'mz-q-tag' + (tag === '已預載' ? ' ready' : ''), tag));
+    item.onclick = () => {
+      queuePos = realIdx;
+      engine.playTrack(queue[queuePos], { crossfade: engine.prefs.crossfade && engine.isPlaying, manual: true });
+    };
+    list.append(item);
+  });
+  ui.rBody.append(list);
 }
 
 function makeToggleRow(title, desc, checked, onChange) {
@@ -4448,42 +4378,6 @@ function makeToggleRow(title, desc, checked, onChange) {
   inp.onchange = () => onChange(inp.checked);
   row.append(txt, inp);
   return row;
-}
-
-function renderLyrics() {
-  if (!mounted || rightTab !== 'lyrics') return;
-  ui.rBody.replaceChildren();
-  if (!currentLyrics.length) {
-    ui.rBody.append(el('p', 'mz-empty-small', '這首歌沒有配對的 .lrc 歌詞檔（只要把同名的 .lrc 放在同資料夾就會自動載入）'));
-    return;
-  }
-  const box = el('div', 'mz-lyrics');
-  currentLyrics.forEach((line, i) => {
-    const p = el('button', 'mz-lyric-line' + (i === activeLyricIdx ? ' active' : ''), line.text);
-    p.type = 'button';
-    p.onclick = () => engine.seek(line.time);
-    box.append(p);
-  });
-  ui.rBody.append(box);
-}
-
-function syncActiveLyric(curTime) {
-  if (!currentLyrics.length) return;
-  let idx = -1;
-  for (let i = 0; i < currentLyrics.length; i++) {
-    if (curTime >= currentLyrics[i].time - 0.15) idx = i;
-    else break;
-  }
-  if (idx === activeLyricIdx) return;
-  activeLyricIdx = idx;
-  if (rightTab !== 'lyrics') return;
-  const lines = ui.rBody.querySelectorAll('.mz-lyric-line');
-  lines.forEach((node, i) => {
-    node.classList.toggle('active', i === idx);
-    if (i === idx && (!mobileMq.matches || mobileSheetOpen)) {
-      node.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    }
-  });
 }
 
 const LINK_TEXT = {
@@ -4613,7 +4507,7 @@ function updateTimeUI() {
   if (engine.prefs.crossfade && (!IS_IOS || engine.useIosWebAudio) && dur > 8) {
     const info = engine.getAnalysis(engine.currentTrack?.id);
     const cf = Math.min(engine.prefs.crossfadeSec, dur * 0.42);
-    const smartOut = engine.prefs.trimSilence && info?.outroStart
+    const smartOut = engine.prefs.crossfade && info?.outroStart
       ? Math.min(dur - cf, Math.max(dur * 0.72, info.outroStart - Math.min(2, cf * 0.35)))
       : dur - cf;
     const cfPct = Math.min(45, Math.max(5, ((dur - smartOut) / dur) * 100));
@@ -4625,7 +4519,6 @@ function updateTimeUI() {
     ui.progMixZone.hidden = true;
     ui.mProgMixZone.hidden = true;
   }
-  syncActiveLyric(cur);
 }
 
 function drawSpectrum(freqData, playing) {
@@ -4771,7 +4664,6 @@ export function initMusic(opts = {}) {
       pushRecentId(track.id);
       saveResumeProgress(true, true);
       updateMediaSession(track);
-      loadLyricsFor(track);
       syncPlayingRowHighlight();
       scheduleListAids();
       renderRightPanel();
@@ -4785,7 +4677,6 @@ export function initMusic(opts = {}) {
     onTrackRestored: (track, { scroll = true } = {}) => {
       if (cloudState.playError) cloudState.playError = '';
       updateMediaSession(track);
-      loadLyricsFor(track);
       renderAll();
       // 僅在電腦版獨立捲動框內把上次聽的歌捲到視線內；手機版絕不強制把整頁往下拉！
       if (scroll && !mobileMq.matches) {
@@ -4822,7 +4713,7 @@ export function initMusic(opts = {}) {
     onMixState: (isMixing, progress) => updateMixLabel(isMixing, progress),
     onPreloadChange: () => {
       updateNowPlayingUI();
-      if (rightTab === 'queue') renderRightPanel();
+      renderRightPanel();
     },
     onRequestPreload: () => {
       const next = peekNextTrack();
@@ -4971,7 +4862,6 @@ export function setMusicUnlocked(isUnlocked) {
     sourceList = [];
     queue = [];
     queuePos = -1;
-    currentLyrics = [];
     callbacks.onCount(0);
     const root = document.getElementById('music-zone');
     const mini = document.getElementById('mini-player');

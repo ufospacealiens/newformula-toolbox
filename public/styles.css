@@ -49,6 +49,10 @@ body { overflow-x: clip; }
 h1, h2, p, dl, dd, ul { margin: 0; padding: 0; }
 button { font: inherit; color: inherit; }
 button, a, summary { touch-action: manipulation; }
+/* 工具箱、遊戲區和它們的視窗：拖曳、全選不反白，也複製不走（主意大師 2026-12-24）。聊天內容、音樂區、數據照常可以選；要打字的地方一定要能選 */
+.top, .mode-row, .ch-bar, .bench, .foot, .gdlg, .unlock, .stage { -webkit-user-select: none; user-select: none; }
+:is(.top, .mode-row, .ch-bar, .bench, .foot, .gdlg, .unlock, .stage) :is(input, textarea) { -webkit-user-select: text; user-select: text; }
+:is(.top, .mode-row, .ch-bar, .bench, .foot, .gdlg, .unlock, .stage) img { -webkit-user-drag: none; -webkit-touch-callout: none; }
 .defs { position: absolute; width: 0; height: 0; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 :focus-visible { outline: 3px solid var(--red); outline-offset: 3px; border-radius: 8px; }

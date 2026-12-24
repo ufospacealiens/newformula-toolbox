@@ -1109,6 +1109,7 @@ if (runBrowserTests) {
   await import('./test/chat-browser.mjs');
   await import('./test/chat-game-browser.mjs');
   await import('./test/gift-browser.mjs');
+  await import('./test/no-copy-browser.mjs');
   await import('./test/back-browser.mjs');
   await import('./test/offline-browser.mjs');
   await import('./test/game-notice-browser.mjs');

@@ -152,6 +152,12 @@ async function run() {
       assert.ok(d.t >= i.b && d.l === 16 && d.b === 780 - 16, JSON.stringify([d, i])); assert.deepEqual([send.w, send.h], [38, 38], '遊戲的樣式不能影響聊天視窗');
       assert.deepEqual(await p.evaluate(() => ['ch-go', 'ch-send', 'ch-x'].map((id) => getComputedStyle(document.getElementById('nf-chat').shadowRoot.getElementById(id)).color)), ['rgb(255, 255, 255)', 'rgb(255, 255, 255)', 'rgb(37, 35, 31)'], '按鈕的字要看得到');
       await shot(p, '遊戲-點開');
+      // 誰在線上：遊戲裡是同一份名單，從右邊滑出來
+      await p.locator('#ch-n').click();
+      await p.locator('.ch-p', { hasText: '小魚乾正在玩吹牛骰子' }).waitFor();
+      const s = await rect(p, '#ch-side'); assert.deepEqual([s.r, s.b, s.w], [d.r - 2, d.b - 2, 158]);
+      await shot(p, '遊戲-誰在線上');
+      await p.locator('#ch-n').click(); await p.locator('#ch-side').waitFor({ state: 'hidden' });
     });
     await step('聊到一半輪到我：發光加倒數，點一下回牌桌；沒輪到就收起來', async () => {
       await p.evaluate(() => window.gc.turn(Date.now() + 12000));
@@ -270,6 +276,11 @@ async function run() {
         assert.ok(d.l >= 0 && d.t >= 0 && d.r <= width && d.b <= height && t.t >= 5 && d.h > 180, width + JSON.stringify([d, t]));
         assert.equal(await g.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         await shot(g, '遊戲-' + width);
+        await g.evaluate(() => window.gc.turn(0));
+        await g.locator('#ch-n').click(); await g.locator('.ch-p').nth(1).waitFor();
+        const w = await rect(g, '#ch-dlg'), s = await rect(g, '#ch-side'), n = await rect(g, '#ch-n'), x = await rect(g, '#ch-x');
+        assert.ok(w.l >= 0 && w.r <= width && s.r <= w.r && s.b <= w.b && n.r <= x.l && n.h === 30, width + JSON.stringify([w, s, n, x])); assert.equal(w.w, width > 720 ? 698 : d.w);
+        await shot(g, '遊戲-誰在線上-' + width);
         await g.context().close();
       }
     });

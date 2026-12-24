@@ -78,7 +78,7 @@ async function run() {
   const privateEnv = { ...statsTestEnv, GAME_DB: db, PRIVATE: { get: () => null } };
   const browser = await chromium.launch({ channel: 'chrome', ignoreDefaultArgs: ['--hide-scrollbars'] }).catch(() => chromium.launch({ channel: 'msedge' })).catch(() => chromium.launch());
   const errors = [], fontAsked = [], calls = [];
-  let net = true, peekFails = 0, sockets = [];
+  let net = true, peekFails = 0, sockets = [], whos = 0;
 
   async function open({ as = null, width = 1280, height = 800, phone = false, unlocked = false, go = '/#games' } = {}) {
     const ctx = await browser.newContext({ viewport: { width, height }, isMobile: phone, hasTouch: phone, deviceScaleFactor: phone ? 2 : 1, reducedMotion: 'reduce' });
@@ -119,7 +119,7 @@ async function run() {
       const url = page.url().replace('wss:', 'https:');
       const early = [];
       let ws = null;
-      page.onMessage((m) => { if (m === 'ping') page.send('pong'); else if (ws) h.hall.webSocketMessage(ws, m); else early.push(m); });
+      page.onMessage((m) => { if (m === '{"type":"who"}') whos++; if (m === 'ping') page.send('pong'); else if (ws) h.hall.webSocketMessage(ws, m); else early.push(m); });
       who = null;
       const res = await viaDoor(url, true);
       if (res.status !== 200) { page.close({ code: 1011 }); return; }
@@ -169,6 +169,7 @@ async function run() {
       await page.locator('#ch-enter').click();
       await page.locator('#ch-login').waitFor();
       assert.equal(await page.locator('#ch-foot').isVisible(), false);
+      assert.deepEqual([await page.locator('#ch-n').textContent(), await page.locator('#ch-n').isDisabled()], ['5 人在線', true], '沒登入只看得到人數，不能看有誰');
       assert.equal(await page.locator('#ch-login a').getAttribute('href'), '/api/game/auth/start');
       assert.ok(!calls.includes('POST /api/game/chat/enter'));
       await shot(page, '電腦-沒登入');
@@ -212,6 +213,8 @@ async function run() {
       await pc.locator('#tab-games').click();
       const [card, intro] = [await pc.locator('#ch-card').boundingBox(), await pc.locator('#intro-games').boundingBox()];
       assert.ok(intro.y >= card.y + card.height + 10, '介紹要在卡片下面');
+      const [was, now] = await pc.evaluate(() => { const c = document.getElementById('ch-card'), p = document.querySelector('#ch-card-last p'), a = c.offsetWidth, t = p.lastChild.textContent; p.lastChild.textContent = '很長的一句話'.repeat(15); const b = c.offsetWidth; p.lastChild.textContent = t; return [a, b]; });
+      assert.equal(now, was, '最新一句很長，卡片也不能被撐寬');
       await shot(pc, '電腦-平常');
     });
 
@@ -232,6 +235,66 @@ async function run() {
       assert.equal((await texts(pc)).filter((t) => t.startsWith('+1')).length, 1);
       assert.equal(await pc.locator('#ch-list b.nf-np--np_flame').count(), 1, '名牌要顯示');
       assert.equal(await pc.locator('#ch-n').textContent(), '6 人在線', '同一個人不重複算');
+    });
+
+    await step('誰在線上：電腦往右變寬、聊天不動，會記住；手機從右邊滑出來，點旁邊、再按、返回都能收；有人進出會更新；收著不問伺服器', async () => {
+      const at = (page, sel) => page.locator(sel).evaluate((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); });
+      const names = (page) => page.locator('#ch-side .ch-p b').allTextContents(), isOn = (page) => page.locator('#ch-side').isVisible();
+      assert.equal(whos, 0, '收著的時候不用問有誰');
+      assert.equal(await isOn(pc), false);
+      const [body, win] = [await at(pc, '#ch-body'), await at(pc, '#ch-dlg')];
+      await pc.locator('#ch-n').click();
+      await until(async () => (await names(pc)).length === 6, '名單');
+      assert.deepEqual([(await names(pc))[0], [...await names(pc)].sort()], ['Arco', ['Arco', 'Mia', '大胃王', '小魚乾', '老王賣瓜', '阿哲'].sort()], '自己排第一個，人數和名單一樣');
+      assert.deepEqual(await at(pc, '#ch-body'), body, '聊天的位置和寬度都不能動');
+      const wide = await at(pc, '#ch-dlg'); assert.deepEqual([wide[0], wide[2] - win[2]], [win[0], 158], '往右變寬');
+      assert.equal(await pc.locator('#ch-side').evaluate((e) => getComputedStyle(e).scrollbarWidth), 'none');
+      await shot(pc, '電腦-誰在線上');
+      const late = player('g:9', '晚到的', 10), ws = await join(prof(late, 1));
+      await until(async () => (await names(pc)).includes('晚到的') && await pc.locator('#ch-n').textContent() === '7 人在線', '有人進來');
+      ws.readyState = 3; h.hall.webSocketClose(ws, 1000); shift += 151e3; await h.hall.alarm();
+      await until(async () => !(await names(pc)).includes('晚到的') && await pc.locator('#ch-n').textContent() === '6 人在線', '有人離開');
+      await pc.locator('#ch-x').click();
+      await enter(pc);
+      await until(async () => (await names(pc)).length === 6 && await isOn(pc), '上次展開，這次打開還是展開');
+      await pc.locator('#ch-go').click(); await pc.locator('#ch-sheet').waitFor(); await shot(pc, '電腦-展開時揪團'); await pc.keyboard.press('Escape');
+      assert.equal(await isOn(pc), true, '關選單不會連名單一起關');
+      await pc.locator('#ch-n').click();
+      assert.deepEqual([await isOn(pc), await at(pc, '#ch-dlg')], [false, win], '收回來跟原本一樣');
+      await pc.locator('#ch-x').click();
+      await enter(pc);
+      assert.equal(await isOn(pc), false, '收起來也會記住');
+
+      for (const width of [320, 360, 390]) {
+        const page = width === 390 ? mobile : await open({ as: wang, width, height: 740, phone: true });
+        if (width !== 390) await enter(page, '#ch-bar');
+        const [n, x, h2] = [await at(page, '#ch-n'), await at(page, '#ch-x'), await at(page, '#ch-title')];
+        assert.ok(h2[0] + h2[2] <= n[0] && n[0] + n[2] <= x[0] && n[3] === 30, width + ' 標題列擠到了 ' + JSON.stringify([h2, n, x]));
+        const chat = await at(page, '#ch-body'), dlg = await at(page, '#ch-dlg');
+        await page.locator('#ch-n').tap();
+        await until(async () => (await names(page)).length === 6, width + ' 名單');
+        const s = await at(page, '#ch-side'), top = await at(page, '.ch-top');
+        assert.deepEqual([await at(page, '#ch-dlg'), await at(page, '#ch-body')], [dlg, chat], '手機視窗大小不變');
+        assert.ok(s[0] + s[2] === dlg[0] + dlg[2] - 2 && s[2] === 158 && Math.abs(s[1] - top[1] - top[3]) <= 1, '名單貼著右邊、從標題列下面開始 ' + JSON.stringify([s, dlg, top]));
+        assert.equal(await page.evaluate(() => [...document.querySelectorAll('#ch-side b, #ch-side small')].every((e) => e.scrollWidth <= e.clientWidth)), true, '名字沒有被切掉');
+        await shot(page, '手機-誰在線上-' + width);
+        await page.touchscreen.tap(s[0] - 40, s[1] + 120);
+        assert.deepEqual([await isOn(page), await page.locator('#ch-sheet').isVisible()], [false, false], '點旁邊只收名單，不會點到訊息');
+        await page.locator('#ch-n').tap(); assert.equal(await isOn(page), true); await page.locator('#ch-n').tap(); assert.equal(await isOn(page), false, '再按一次收回');
+        await page.locator('#ch-n').tap(); await page.keyboard.press('Escape');
+        assert.deepEqual([await isOn(page), await page.locator('#ch-dlg').evaluate((e) => e.open)], [false, true], '返回只收名單');
+        await page.locator('#ch-n').tap(); await page.locator('#ch-x').tap(); await enter(page, '#ch-bar');
+        assert.equal(await isOn(page), false, '手機每次從收起來開始');
+        if (width !== 390) await page.context().close();
+      }
+      // 人很多：名單可以滑，視窗不會變高
+      const crowd = []; for (let i = 0; i < 25; i++) crowd.push(await join(prof(player('g:c' + i, '路人' + String(i).padStart(2, '0'), 1), 1)));
+      const before = whos; await pc.locator('#ch-n').click();
+      await until(async () => (await names(pc)).length === 31, '31 個人'); assert.ok(whos - before <= 2);
+      assert.equal(await pc.locator('#ch-side').evaluate((e) => { e.scrollTop = 1e4; return e.scrollTop > 100 && e.clientHeight === e.parentElement.clientHeight; }), true, '可以滑');
+      await shot(pc, '電腦-很多人在線'); await pc.locator('#ch-n').click();
+      for (const w of crowd) { w.readyState = 3; h.hall.webSocketClose(w, 1000); } shift += 151e3; await h.hall.alarm();
+      await until(async () => await pc.locator('#ch-n').textContent() === '6 人在線', '大家走了');
     });
 
     await step('選字時按 Enter 不會送出；網址送不出去，字會還給你', async () => {
@@ -408,14 +471,19 @@ async function run() {
       await enter(pc);
     });
 
-    await step('在線人數：在遊戲裡的人也算，另外寫幾個人正在玩', async () => {
+    await step('在線人數：在遊戲裡的人也算，沒登入的不算；名單寫他在玩哪一款', async () => {
       const guest = player('g:7', '玩遊戲的', 10);
-      game.info = { ...game.info, ids: [guest.id, arco.id], guests: 0 };
+      game.info = { ...game.info, ids: [guest.id, arco.id], guests: 2 };
       shift += 61e3;
       await talk(seed['Mia'], '有人在玩嗎');
-      await pc.locator('#ch-play', { hasText: '2 人正在玩' }).waitFor();
+      await until(() => h.hall.count().g === 2, '兩個人在桌上');
+      await until(async () => await pc.locator('#ch-n').textContent() === h.hall.count().n + ' 人在線', '人數更新');
       const n = Number((await pc.locator('#ch-n').textContent()).split(' ')[0]);
       assert.equal(n, h.hall.online() + h.hall.around().near.size + 1, 'Arco 開著聊天，不能算兩次');
+      await pc.locator('#ch-n').click();
+      await until(async () => (await pc.locator('#ch-side .ch-p').count()) === n, '名單和人數一樣');
+      assert.deepEqual(await pc.locator('#ch-side .ch-p:has(small)').evaluateAll((l) => l.map((e) => [...e.querySelectorAll('b, small')].map((x) => x.textContent))), [['Arco', '正在玩德州撲克'], ['玩遊戲的', '正在玩德州撲克']]);
+      await shot(pc, '電腦-名單正在玩');
       // 名字旁邊的小圖示：正在玩的人才有（假的遊戲四款都回報同一份，所以算最後一款）
       const icons = (name) => pc.locator('.ch-m:not(.wait)', { has: pc.locator('.ch-h b', { hasText: name }) }).last().locator('.ch-g').evaluate((e) => [e.hidden, e.alt, e.complete && e.naturalWidth > 0]);
       await until(async () => (await icons('Arco'))[2], 'Arco 旁邊的遊戲圖示');
@@ -437,6 +505,7 @@ async function run() {
       await talk(seed['Mia'], '有人是狼嗎');
       await pc.locator('#ch-note', { hasText: '狼人殺打完這局才能看' }).waitFor();
       assert.equal(await pc.locator('.ch-m').count(), 0, '一句都不能看到');
+      assert.equal(await pc.locator('#ch-side').isVisible(), false, '名單也收起來');
       await shot(pc, '電腦-狼人殺鎖住');
       shift += 4e3;
       await pc.locator('#ch-note button').click();

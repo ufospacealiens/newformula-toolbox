@@ -15,7 +15,7 @@ const WHY = {
   long: '一句最多 100 個字', fast: '講太快了，慢一點', same: '同一句話不要一直貼', url: '這裡不能貼網址',
   day: '今天大家聊太多了，明天再繼續', room: '房間沒開成，請再試一次', 'room-wait': '剛剛才揪過一團，等一下再揪',
 };
-const HIDE_KEY = 'nf-chat-hide', PING_MS = 50e3, SHOW = 100;
+const HIDE_KEY = 'nf-chat-hide', SIDE_KEY = 'nf-chat-side', PING_MS = 50e3, SHOW = 100;
 
 export function el(tag, className, text) {
   const e = document.createElement(tag);
@@ -55,11 +55,13 @@ export function howLong(ms) {
 }
 
 const MARKUP = (login) => `<div class="ch-main" id="ch-main">
-    <header class="ch-top"><h2 id="ch-title">聊天大廳</h2><span class="ch-n" id="ch-n"></span><span class="ch-play" id="ch-play" hidden></span><span class="ch-top-r"><button class="ch-manage" id="ch-manage" type="button" hidden>管理<i id="ch-todo" hidden></i></button><button class="ch-x" id="ch-x" type="button" aria-label="關閉">×</button></span></header>
+    <header class="ch-top"><h2 id="ch-title">聊天大廳</h2><button class="ch-n" id="ch-n" type="button" title="看誰在線上" aria-expanded="false" aria-controls="ch-side" disabled><span></span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="m4.200 2 4 4-4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><span class="ch-top-r"><button class="ch-manage" id="ch-manage" type="button" hidden>管理<i id="ch-todo" hidden></i></button><button class="ch-x" id="ch-x" type="button" aria-label="關閉">×</button></span></header>
     <div class="ch-login" id="ch-login" hidden><p>要先登入才能聊天</p>${login}</div>
     <div class="ch-body" id="ch-body"><ul class="ch-list" id="ch-list" role="log" aria-label="聊天訊息" tabindex="-1"></ul><button class="ch-new" id="ch-new" type="button" hidden>有新訊息 ↓</button></div>
     <div class="ch-note" id="ch-note" role="status" hidden></div>
     <form class="ch-foot" id="ch-foot" novalidate><div class="ch-ats" id="ch-ats" role="listbox" aria-label="標記誰" hidden></div><button class="ch-go" id="ch-go" type="button">＋揪團</button><input class="ch-in" id="ch-in" type="text" maxlength="100" autocomplete="off" enterkeyhint="send" placeholder="說點什麼…" aria-label="說點什麼，打 @ 可以標記人" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ch-ats"><button class="ch-send" id="ch-send" type="submit" aria-label="送出"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.500 21 3l-6 18-3.500-7.500z" fill="currentColor"/></svg></button></form>
+    <div class="ch-shade" id="ch-shade" hidden></div>
+    <div class="ch-sidebox"><ul class="ch-side" id="ch-side" aria-label="誰在線上"></ul></div>
   </div>
   <div class="ch-veil" id="ch-veil" hidden></div>
   <div class="ch-sheet" id="ch-sheet" role="group" hidden></div>`;
@@ -92,16 +94,49 @@ export function createChat({ root = document, host, me: myAccount, ui, icons = '
 
   // ---------- 連線 ----------
   let ws = null, turn = 0, tries = 0, retryTimer, pingTimer, heardAt = 0, meU = '', skew = 0, until = 0, play = {};
-  function showOnline(n, g = 0) {
+  // 標題旁邊那一顆：連上了是「N 人在線」，按了看有誰；連線中、沒登入時只是字
+  function showOnline(n) { if (Number.isFinite(n)) S.online = n; showState(`${S.online} 人在線`, logged()); }
+  function showLost(text) { showState(text); $('ch-n').classList.toggle('off', true); }
+  function showState(text, on = false) {
     const e = $('ch-n');
-    $('ch-play').hidden = !g;
-    $('ch-play').textContent = `${g} 人正在玩`;
-    if (Number.isFinite(n)) S.online = n;
-    e.hidden = false;
+    e.hidden = !text;
+    e.disabled = !on;
     e.classList.remove('off');
-    e.textContent = `${S.online} 人在線`;
+    e.firstChild.textContent = text;
   }
-  function showLost(text) { const e = $('ch-n'); $('ch-play').hidden = true; e.hidden = !text; e.classList.add('off'); e.textContent = text; }
+
+  // ---------- 誰在線上：電腦是視窗往右變寬，手機是從右邊滑出來（主意大師 2026-12-24 定案） ----------
+  const side = $('ch-side'), small = window.matchMedia('(max-width: 720px)');
+  const wasOpen = () => !small.matches && !touch.matches && Boolean(saved.get(SIDE_KEY)); // 電腦記得上次有沒有展開，手機每次從收起來開始
+  let sideOn = false, sideTimer = 0, myGame = '';
+  function showSide(on) {
+    sideOn = on;
+    dlg.classList.toggle('wide', on);
+    $('ch-n').setAttribute('aria-expanded', String(on));
+    $('ch-shade').hidden = !(on && small.matches);
+    if (on) { drawSide(); freshSide(); }
+  }
+  function askWho() { if (send({ type: 'who' })) askedAt = Date.now(); }
+  // 展開時才問伺服器有誰，最多 3 秒問一次；收著就完全不問
+  function freshSide() {
+    if (sideTimer) return;
+    sideTimer = setTimeout(() => { sideTimer = 0; if (sideOn) askWho(); }, Math.max(0, askedAt + 3000 - Date.now()));
+  }
+  function drawSide() {
+    if (!sideOn) return;
+    const me = myAccount() || {}, had = new Map([...side.children].map((e) => [e.dataset.k, e])), top = side.scrollTop;
+    const others = [...(folk || [])].sort((a, b) => a.n.localeCompare(b.n, 'zh-Hant'));
+    side.replaceChildren(...[{ n: me.name || '', av: me.avatar?.slug, avv: me.avatar?.v, g: myGame }, ...others].map((p) => {
+      const k = JSON.stringify([p.u, p.n, p.av, p.avv, p.g]);
+      if (had.has(k)) return had.get(k); // 沒變的人不重畫，大頭貼才不會閃
+      const li = el('li', 'ch-p'), text = el('span');
+      li.dataset.k = k;
+      text.append(el('b', '', p.n), ...(Object.hasOwn(CHAT_GAMES, p.g || '') ? [el('small', '', '正在玩' + CHAT_GAMES[p.g].name)] : []));
+      li.append(face(p), text);
+      return li;
+    }));
+    side.scrollTop = top;
+  }
   async function connect() {
     clearTimeout(retryTimer);
     const mine = ++turn;
@@ -297,7 +332,8 @@ export function createChat({ root = document, host, me: myAccount, ui, icons = '
       play = d.play || {};
       syncHidden(d.hide);
       lamp();
-      showOnline(d.n, d.g);
+      showOnline(d.n);
+      showSide(sideOn || wasOpen());
       drawList();
       if (d.at) showCall(d.at.at(-1));
       setMute(d.until);
@@ -305,7 +341,7 @@ export function createChat({ root = document, host, me: myAccount, ui, icons = '
       if (roomId) { roomId = ''; sheetError('剛剛斷線了一下，請再按一次'); }
       if (!touch.matches && !until && sheet.hidden) input.focus();
     },
-    online(d) { showOnline(d.n, d.g); showPlay(d.play); },
+    online(d) { showOnline(d.n); showPlay(d.play); if (sideOn) freshSide(); },
     todo(d) { S.todo = d.n; lamp(); },
     boss(d) { S.boss = Boolean(d.on); S.todo = d.n; lamp(); },
     hide(d) { S.hidden = new Set(d.list); keepHidden(); drawList(); },
@@ -317,14 +353,15 @@ export function createChat({ root = document, host, me: myAccount, ui, icons = '
       waiting = [];
       roomId = '';
       closeSheet();
+      showSide(false);
       list.replaceChildren();
       rows.clear();
       showLost('');
       if (onLock) onLock(); else note('狼人殺打完這局才能看', { keep: true, label: '再試一次', act: () => { note(''); connect(); } });
     },
-    who(d) { folk = d.list; drawAts(); },
+    who(d) { folk = d.list; myGame = d.g; drawAts(); drawSide(); },
     // 有人的名字或大頭貼被管理員處理了
-    face({ type, u, ...now }) { for (const m of msgs) if (m.u === u) Object.assign(m, now); drawList(); },
+    face({ type, u, ...now }) { for (const m of msgs) if (m.u === u) Object.assign(m, now); drawList(); if (sideOn) freshSide(); },
     msg({ m }) {
       if (msgs.some((x) => x.s === m.s)) return;
       if (!msgs.length || !list.querySelector('.ch-m')) list.querySelector('.ch-blank')?.remove();
@@ -499,7 +536,7 @@ export function createChat({ root = document, host, me: myAccount, ui, icons = '
   function onAt() {
     const w = atWord();
     if (!w) { closeAts(); return; }
-    if (Date.now() - askedAt > 10e3 || !folk) { askedAt = Date.now(); send({ type: 'who' }); }
+    if (Date.now() - askedAt > 10e3 || !folk) askWho();
     drawAts();
   }
   function choose(p) {
@@ -516,10 +553,11 @@ export function createChat({ root = document, host, me: myAccount, ui, icons = '
   function showLogin(on) {
     $('ch-login').hidden = !on;
     for (const id of ['ch-body', 'ch-foot']) $(id).hidden = on;
-    if (on) { leave(); $('ch-n').hidden = true; $('ch-play').hidden = true; }
+    if (on) { leave(); $('ch-n').hidden = true; showSide(false); }
   }
   function open() {
     if (dlg.open) return;
+    showSide(Boolean(host) && logged() && wasOpen()); // 先決定寬度再打開，視窗才不會打開之後又跳一下
     dlg.showModal();
     onOpen();
     tries = 0;
@@ -544,13 +582,18 @@ export function createChat({ root = document, host, me: myAccount, ui, icons = '
     dlg.addEventListener('pointerdown', (e) => { downOut = e.target === dlg; });
     dlg.addEventListener('click', (e) => { if (downOut && e.target === dlg) dlg.close(); });
     $('ch-veil').onclick = closeSheet;
-    // 選單開著時，Esc 和手機的返回只關選單（keydown 先攔：瀏覽器連續收到 Esc 時會跳過 cancel 直接關掉整個視窗）
-    dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape' && (!sheet.hidden || !ats.hidden)) { e.preventDefault(); if (ats.hidden) closeSheet(); else closeAts(); } });
-    dlg.addEventListener('cancel', (e) => { if (e.target === dlg && (!sheet.hidden || !ats.hidden)) { e.preventDefault(); closeAts(); closeSheet(); } });
+    $('ch-n').onclick = () => { showSide(!sideOn); if (!small.matches && !touch.matches) saved.set(SIDE_KEY, sideOn && 1); };
+    $('ch-shade').onclick = () => showSide(false);
+    small.addEventListener('change', () => { if (dlg.open) showSide(Boolean(ws) && wasOpen()); });
+    // 選單、手機的名單開著時，Esc 和手機的返回只關它們（keydown 先攔：瀏覽器連續收到 Esc 時會跳過 cancel 直接關掉整個視窗）
+    const drawer = () => sideOn && small.matches;
+    dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape' && (!sheet.hidden || !ats.hidden || drawer())) { e.preventDefault(); if (drawer()) showSide(false); else if (ats.hidden) closeSheet(); else closeAts(); } });
+    dlg.addEventListener('cancel', (e) => { if (e.target === dlg && (!sheet.hidden || !ats.hidden || drawer())) { e.preventDefault(); if (drawer()) showSide(false); closeAts(); closeSheet(); } });
     dlg.addEventListener('close', () => {
       leave();
       closeSheet();
       closeAts();
+      showSide(false);
       callS = 0;
       const last = msgs.filter((m) => !m.r && Date.now() - m.t < 30 * 60e3 || m.r?.st === 'open').map((m) => ({ u: m.u, n: m.n, x: m.x || `揪人玩${CHAT_GAMES[m.r.g].name}` }));
       msgs = [];

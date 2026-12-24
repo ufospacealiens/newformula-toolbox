@@ -1,7 +1,7 @@
 /* 聊天大廳在官網的小卡片（chat.js）和管理（chat-admin.js）。聊天視窗在 nf-chat.css。大小、顏色照 2026-12-22 主意大師定案的示意圖 */
 
 /* 右欄：聊天卡片在上，介紹或說明牌在下，一起停在畫面上 */
-.side { position: sticky; top: 20px; display: grid; gap: 18px; min-width: 0; }
+.side { position: sticky; top: 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-width: 0; } /* minmax：最新一句很長時，卡片不能被撐寬 */
 /* 只給電腦：手機的說明牌要固定在螢幕下面滑上來，這條不能蓋到它（2026-12-22 蓋到過，手機點了工具像沒反應） */
 @media not all and (max-width: 720px) { .side > .panel, .side > .intro { position: relative; top: auto; } }
 .ch-card, .ch-bar, .ch-admin { font-family: var(--ch-font); color: var(--ink); }

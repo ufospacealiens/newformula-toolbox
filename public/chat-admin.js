@@ -1,5 +1,5 @@
 // 大廳管理＋聊天用量。要先用私人區密碼解鎖，通行證由伺服器檢查過才發，光改網頁打不開。
-import { CHAT_HOST, CHAT_GAMES, LIVE, btn, clock, el, face, howLong, post, setManage, zoneShut } from './chat.js?v=b8e41efe';
+import { CHAT_HOST, CHAT_GAMES, LIVE, btn, clock, el, face, howLong, post, setManage, zoneShut } from './chat.js?v=76431dda';
 
 const $ = (id) => document.getElementById(id);
 const dlg = $('ch-admin'), box = $('ch-admin-in'), fmt = new Intl.NumberFormat('zh-TW');

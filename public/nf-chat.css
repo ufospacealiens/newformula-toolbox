@@ -19,8 +19,6 @@
 .ch-dlg { font-family: var(--ch-font); color: var(--ink); }
 .ch-n { display: inline-flex; align-items: center; gap: 5px; color: var(--ch-on); font-weight: 700; font-style: normal; white-space: nowrap; }
 .ch-n::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
-.ch-play { min-width: 0; overflow: hidden; color: var(--game); font-size: 13px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
-.ch-play[hidden] { display: none; }
 
 /* ---------- 聊天視窗 ---------- */
 .ch-dlg { width: min(540px, calc(100vw - 40px)); height: min(660px, calc(100vh - 40px)); height: min(660px, calc(100svh - 40px)); max-height: none; padding: 0; border: 2px solid var(--ink); border-radius: 12px; background: var(--plate); box-shadow: 0 5px 0 rgba(37, 35, 31, .25); overflow: hidden; }
@@ -30,7 +28,14 @@
 .ch-main { display: flex; flex-direction: column; height: 100%; }
 .ch-top { display: flex; flex: none; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-bottom: 1.5px solid var(--seam); }
 .ch-top h2 { font-size: 17px; font-weight: 900; }
-.ch-top .ch-n { font-size: 13px; }
+/* 「N 人在線」：按一下看有誰，再按一次收回。連線中、沒登入時（disabled）只是字 */
+.ch-top .ch-n { position: relative; flex: none; height: 30px; margin: 0; padding: 0 9px; border: 1.5px solid currentColor; border-radius: 15px; background: var(--slot); color: var(--ch-on); font: 700 13px/1 var(--ch-font); cursor: pointer; }
+.ch-top .ch-n[hidden] { display: none; }
+.ch-top .ch-n::after { content: ''; position: absolute; inset: -9px -4px; }
+.ch-top .ch-n svg { width: 12px; height: 12px; transition: transform .22s; }
+.ch-top .ch-n[aria-expanded="true"] svg { transform: rotate(180deg); }
+.ch-top .ch-n:disabled { padding: 0; border: 0; background: none; cursor: default; }
+.ch-top .ch-n:disabled svg { display: none; }
 .ch-top .ch-n.off { color: var(--red-deep); }
 .ch-top-r { display: flex; align-items: center; gap: 4px; margin-left: auto; }
 .ch-manage { position: relative; min-height: 32px; padding: 0 10px; border: 1.5px solid var(--ink); border-radius: 7px; background: var(--slot); font-size: 13px; font-weight: 700; cursor: pointer; }
@@ -65,6 +70,31 @@
 .ch-day, .ch-hidden { align-self: center; padding: 6px 0 2px; color: var(--dim); font-size: 12px; }
 .ch-hidden button { padding: 4px 6px; border: 0; background: none; color: var(--blue); font-size: 12px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .ch-blank { margin: auto; color: var(--dim); font-size: 14px; text-align: center; }
+
+/* 誰在線上：電腦在聊天右邊多一欄，手機從右邊滑出來蓋在聊天上（主意大師 2026-12-24 定案） */
+.ch-sidebox { position: absolute; top: 0; right: 0; bottom: 0; z-index: 1; overflow: hidden; visibility: hidden; transition: visibility .22s; }
+.ch-dlg.wide .ch-sidebox { visibility: visible; }
+.ch-side { width: 158px; height: 100%; margin: 0; padding: 8px 12px; border-left: 1.5px solid var(--seam); background: var(--slot); list-style: none; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
+.ch-side::-webkit-scrollbar { display: none; }
+.ch-p { display: flex; align-items: center; gap: 8px; min-height: 42px; }
+.ch-p > span:last-child { display: grid; min-width: 0; line-height: 1.35; }
+.ch-p b { overflow: hidden; font-size: 14px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.ch-p small { color: var(--game); font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.ch-shade { position: absolute; inset: 53px 0 0; z-index: 1; }
+.ch-shade[hidden] { display: none; }
+@media (min-width: 721px) {
+  /* 聊天那一半固定 536，展開時只有右邊變寬，聊天的位置和寬度都不動 */
+  .ch-dlg { width: 540px; max-width: none; margin-right: calc(50% - 270px); transition: width .22s, margin-right .22s; }
+  .ch-dlg.wide { width: min(698px, calc(100% - 8px)); margin-right: max(4px, calc(50% - 428px)); }
+  .ch-main { width: 536px; }
+  .ch-sidebox { left: 536px; }
+}
+@media (max-width: 720px) {
+  .ch-sidebox { top: 53px; width: 158px; }
+  .ch-side { transform: translateX(100%); transition: transform .22s; }
+  .ch-dlg.wide .ch-side { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { .ch-dlg, .ch-sidebox, .ch-side, .ch-top .ch-n svg { transition: none; } }
 
 /* 揪團卡片 */
 .ch-room { display: flex; align-items: center; gap: 9px; padding: 7px 9px; border: 1.5px solid var(--game); border-radius: 9px; background: var(--slot); }

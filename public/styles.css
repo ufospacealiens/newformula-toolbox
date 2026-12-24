@@ -274,7 +274,14 @@ body:not(.is-games) #intro-games, body.is-games #intro { display: none !importan
 .stats-lamps [data-state="near"] dd:first-of-type, .stats-lamps [data-state="part"] dd:first-of-type { color: var(--stats-yellow); }
 .stats-lamps [data-state="full"], .stats-lamps [data-state="error"] { background: #fbe8e2; }
 .stats-lamps [data-state="full"] dd:first-of-type, .stats-lamps [data-state="error"] dd:first-of-type { color: var(--stats-red); }
-.stats-lamps [data-state="missing"] dd, .stats-lamps [data-state="off"] dd { color: var(--dim); }
+.stats-lamps [data-state="missing"] dd { color: var(--dim); }
+.stats-door { position: relative; border: 1.5px solid var(--ink); box-shadow: 2px 3px 0 var(--ink); }
+.stats-door:active { transform: translate(1px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+.stats-door a { color: var(--blue-deep); text-decoration: none; }
+.stats-door a::after { content: ''; position: absolute; inset: 0; }
+.stats-door a:focus-visible { outline: 0; }
+.stats-door:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }
+a.stats-more { display: inline-flex; align-items: center; margin-top: 0; color: var(--ink); text-decoration: none; }
 .stats-section { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--seam); }
 .stats-section h3 { margin: 0 0 10px; font-size: 16px; }
 .stats-list { list-style: none; display: grid; gap: 9px; margin: 0; padding: 0; }

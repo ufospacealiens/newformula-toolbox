@@ -22,15 +22,16 @@ const highStats = makeStatsLoader({ clock: () => Date.parse('2026-12-02T00:02:00
 const at = { clock: () => Date.parse('2026-12-02T00:02:00Z') };
 const scenes = {
   三個都接好: makeStatsLoader({ ...at, fetcher: statsFixture({ workerRequests: 6240, extra: true }) }),
-  快滿了: makeStatsLoader({ ...at, fetcher: statsFixture({ workerRequests: 6240, extra: true, download: 8.6e9 }) }),
-  讀不到: makeStatsLoader({ ...at, fetcher: statsFixture({ workerRequests: 6240, extra: true, unavailable: ['firebase'] }) }),
+  快滿了: makeStatsLoader({ ...at, fetcher: statsFixture({ workerRequests: 86000, extra: true }) }),
+  讀不到: makeStatsLoader({ ...at, fetcher: statsFixture({ workerRequests: 6240, extra: true, unavailable: ['github'] }) }),
 };
 let legacy = false, urgent = false, delay = 0, scene = '';
 const requests = { list: 0, session: 0, stats: 0 };
 const stats = makeStatsHandler(async (env) => {
   const data = scene ? await scenes[scene](statsFullEnv) : await (urgent ? highStats : loadStats)(env);
-  const github = legacy ? { ...data.github, quota: { used: null, limit: 2000 } } : data.github;
-  return { ...data, github, updatedAt: Date.now() - 120000 };
+  // 「現在」的截圖用舊畫面，要給它舊格式的資料
+  const old = legacy ? { firebase: { connected: false, quotas: [] }, lamps: { ...data.lamps, firebase: { state: 'off', highest: null } } } : {};
+  return { ...data, ...old, updatedAt: Date.now() - 120000 };
 });
 const env = { ...statsTestEnv, PRIVATE: { get: () => null } };
 const server = createServer(async (incoming, out) => {
@@ -172,9 +173,8 @@ try {
   assert.doesNotMatch(await panel.textContent(), /本月自動檢查用量|2,000 分鐘/);
   assert.equal(await page.locator('#stats-quotas progress.yellow').evaluate((node) => getComputedStyle(node).color), 'rgb(235, 166, 16)');
   assert.equal(await page.locator('#stats-quotas .stats-used').first().evaluate((node) => getComputedStyle(node, '::after').width), '8px');
-  // 還沒授權：燈寫「還沒連接」，不變黃
-  assert.deepEqual(await page.locator('#stats-lamps .stats-card').evaluateAll((cards) => cards.map((card) => [card.dataset.state, card.innerText.replace(/\s+/g, ' ')])),
-    [['ok', 'GitHub ✓ 正常 檢查都通過'], ['near', 'Cloudflare ⚠ 快滿了 最高用到 81%'], ['off', 'Firebase 還沒連接 等你授權']]);
+  assert.deepEqual(await page.locator('#stats-lamps .stats-card').evaluateAll((cards) => cards.map((card) => [card.dataset.state ?? '按鈕', card.innerText.replace(/\s+/g, ' ')])),
+    [['ok', 'GitHub ✓ 正常 檢查都通過'], ['near', 'Cloudflare ⚠ 快滿了 最高用到 81%'], ['按鈕', 'Firebase 看用量 › 點開看']]);
   assert.deepEqual(await panel.locator('.stats-section h3').allTextContents(), ['Cloudflare 免費額度', 'Firebase 免費額度', 'GitHub', '聊天大廳今天的用量', '各網站今天被開的次數']);
   assert.match(await panel.textContent(), /11 點歸零/);
   assert.equal(await page.locator('#stats-sites progress.blue').count(), 5);
@@ -204,14 +204,21 @@ try {
   await redBar.waitFor();
   assert.equal(await redBar.evaluate((node) => getComputedStyle(node).color), 'rgb(223, 65, 40)');
   await toggle.click();
-  assert.equal(await page.locator('#stats-lamps > *, #stats-firebase > *, #stats-github > *').count(), 0, '收起後不留資料');
+  assert.equal(await page.locator('#stats-lamps > *, #stats-github > *, #stats-firebase[href]').count(), 0, '收起後不留資料');
   // 三個都接好；最窄 320 也不能超出去
   scene = '三個都接好';
   await toggle.click();
   await page.locator('#stats-lamps dd').first().waitFor();
   assert.deepEqual(await page.locator('#stats-lamps .stats-card').evaluateAll((cards) => cards.map((card) => card.innerText.replace(/\s+/g, ' '))),
-    ['GitHub ✓ 正常 最高用到 32%', 'Cloudflare ✓ 正常 最高用到 12%', 'Firebase ✓ 正常 最高用到 12%']);
-  assert.match(await page.locator('#stats-firebase').textContent(), /同時連線3 \/ 100 個這個月下載量1\.24 \/ 10 GB存放空間0\.02 \/ 1 GB/);
+    ['GitHub ✓ 正常 最高用到 32%', 'Cloudflare ✓ 正常 最高用到 12%', 'Firebase 看用量 › 點開看']);
+  // 整格都點得到、另開分頁；下面那顆按鈕去同一個地方
+  await page.context().route('https://console.firebase.google.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '用量頁' }));
+  for (const [name, spot] of [['.stats-door', { x: 4, y: 4 }], ['#stats-firebase', undefined]]) {
+    const [opened] = await Promise.all([page.context().waitForEvent('page'), page.locator(name).click({ position: spot })]);
+    assert.equal(opened.url(), statsFullEnv.FIREBASE_USAGE_URL);
+    await opened.close();
+  }
+  assert.ok((await page.locator('#stats-firebase').boundingBox()).height >= 38);
   assert.match(await panel.textContent(), /最大的專案：素材備份0\.32 \/ 1 GB.*這個月自動檢查 24 次，最近一次都通過/s);
   assert.ok(await page.locator('#stats-lamps dd').evaluateAll((all) => all.every((node) => node.scrollWidth <= node.clientWidth)));
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

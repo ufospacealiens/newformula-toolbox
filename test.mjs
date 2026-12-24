@@ -367,6 +367,47 @@ assert.equal(sum, me.coins);
   assert.deepEqual(names, ['小明', '小明2', '一二三四五六', '一二三四五2', '玩家', '玩家2', '小明']);
   sql.prepare("DELETE FROM players WHERE id LIKE 'g:90%'").run();
 }
+// 5b-3. 第一次登入先問名字（2026-12-24）：只有剛開好帳號的 30 分鐘內可以，不用掉「第一次免費改名」
+{
+  const { onRequest } = await import('./functions/api/game/[[path]].js');
+  const { firstName } = await import('./lib/first-name.js');
+  const writes = [], spyEnv = { ...genv, GAME_DB: { ...GAME_DB, prepare: (q) => { if (/UPDATE players/.test(q)) writes.push(q); return GAME_DB.prepare(q); } } };
+  const ask = (cookie, name, { at = clock, origin, method = 'POST' } = {}) => firstName(new Request(SITE + '/api/game/first-name', {
+    method, headers: { Cookie: cookie, ...(origin && { Origin: origin }) }, body: method === 'POST' ? JSON.stringify({ name }) : undefined,
+  }), spyEnv, at);
+  const join = async (sub, given_name) => {
+    const s = await start(), r = await glogin(s, await idToken(claims(s, { sub, given_name })));
+    return { cookie: cookieOf(r, 'nf_game').split(';')[0], ...(await r.json()) };
+  };
+  const nameNow = (sub) => sql.prepare('SELECT name, name_changed_at t, coins FROM players WHERE id = ?').get('g:' + sub);
+  const a = await join('911', 'Christine'), b = await join('912', '小美');
+  assert.deepEqual([a.isNew, a.name, a.coins, b.name], [true, 'Christ', 1000, '小美'], '英文名字切成 6 個字母，所以要先問');
+  // 不行的：沒登入、別的網站送來的、空白、怪符號、管理員的字、別人用過的（大小寫和空格不算不同）
+  assert.equal((await ask('', '阿克')).status, 401);
+  assert.equal((await ask(a.cookie, '阿克', { origin: 'https://evil.test' })).status, 403);
+  assert.equal((await ask(a.cookie, '', { method: 'GET' })).status, 405);
+  for (const [name, error] of [['   ', 'empty'], ['<b>', 'invalid'], ['官方客服', 'reserved'], ['小 美', 'taken']]) assert.equal((await (await ask(a.cookie, name)).json()).error, error, name);
+  assert.equal(nameNow('911').name, 'Christ', '不行的時候名字不能動');
+  assert.equal(writes.length, 0, '別人用過的名字，一刻都不能寫進資料庫');
+  // 可以的：改好了、金幣沒動、第一次免費改名還在
+  assert.deepEqual(await (await ask(a.cookie, '克莉絲')).json(), { ok: true, name: '克莉絲' });
+  assert.deepEqual({ ...nameNow('911') }, { name: '克莉絲', t: null, coins: 1000 });
+  assert.equal((await (await g('me', { cookie: a.cookie })).json()).rename.freeAvailable, true, '第一次免費改名要留著');
+  assert.equal((await ask(b.cookie, '小美')).status, 200, '不改也可以');
+  // 用過免費改名、或帳號開超過 30 分鐘：走一般改名，不能從這裡一直免費換
+  assert.equal((await gpost('rename', { cookie: b.cookie, body: { name: '小美美' } })).status, 200);
+  assert.equal((await ask(b.cookie, '又換一個')).status, 409);
+  assert.equal((await ask(a.cookie, '太晚了', { at: clock + 31 * 60e3 })).status, 409);
+  assert.deepEqual([nameNow('911').name, nameNow('912').name], ['克莉絲', '小美美']);
+  // 兩個人同一瞬間取一樣的：最後不能有兩個人同名
+  const c = await join('913', 'Amy'), d = await join('914', 'Bob');
+  await Promise.all([ask(c.cookie, '撞名'), ask(d.cookie, '撞名')]);
+  assert.ok(sql.prepare("SELECT COUNT(*) n FROM players WHERE name = '撞名'").get().n <= 1, '不能有兩個人同名');
+  // 網址真的有接上
+  assert.equal((await onRequest({ request: new Request(SITE + '/api/game/first-name', { method: 'POST', body: '{}' }), env: genv, params: { path: ['first-name'] } })).status, 401);
+  assert.equal((await (await onRequest({ request: new Request(SITE + '/api/game/me'), env: genv, params: { path: ['me'] } })).json()).logged, false, '其他網址照舊');
+  sql.prepare("DELETE FROM players WHERE id LIKE 'g:91_'").run();
+}
 // 5c. 名字最多 6 個字（2026-12-20）：超過的切成 6 個；以前取的長名字免費改一次、不算改名次數
 {
   clock += 60e3; // 時間往前走，改名若被記次數就抓得到
@@ -1109,6 +1150,7 @@ if (runBrowserTests) {
   await import('./test/chat-browser.mjs');
   await import('./test/chat-game-browser.mjs');
   await import('./test/gift-browser.mjs');
+  await import('./test/first-login-browser.mjs');
   await import('./test/no-copy-browser.mjs');
   await import('./test/back-browser.mjs');
   await import('./test/offline-browser.mjs');

@@ -9,12 +9,18 @@
 <meta name="theme-color" content="#E8E4DA">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="login.css">
 </head>
 <body class="login-page">
 <!-- Google 登入完會回到這一頁，把身分證明交給伺服器後回到遊戲區 -->
 <main class="login-box">
-  <h1>新配方的遊戲區</h1>
+  <h1 id="title">新配方的遊戲區</h1>
   <p id="msg" role="status">登入中，請稍等…</p>
+  <div class="login-name" id="name-box" hidden>
+    <input id="name-inp" type="text" maxlength="6" autocomplete="off" aria-label="名字">
+    <p id="name-msg" role="status">最多 6 個字，朋友看到的就是這個名字</p>
+    <button type="button" id="name-ok">就用這個</button>
+  </div>
   <a class="login-back" id="back" href="/#games" hidden>回到遊戲區</a>
 </main>
 <script type="module" src="login.js"></script>

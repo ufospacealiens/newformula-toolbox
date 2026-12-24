@@ -461,11 +461,13 @@ function stampCell(i) {
 
 // ---------- 動作 ----------
 async function welcome() {
+  // 寫送他的數字，不是現在剩多少：從遊戲登入的人，回到官網時可能已經玩過幾局（2026-12-24）
+  const amount = welcomePending > 1 ? welcomePending : me.coins;
   welcomePending = false;
   await showStage({
     auto: true, kind: 'welcome', title: '歡迎來到新配方遊戲區', sub: '新玩家見面禮', openLabel: '打開見面禮', from: 0,
     doneSub: '這是你的起始金幣，之後每個遊戲都用它',
-    claim: async () => ({ amount: me.coins, to: me.coins }),
+    claim: async () => ({ amount, to: amount }),
   });
   render();
 }
@@ -903,7 +905,7 @@ export const myAccount = () => me; // 聊天大廳要知道是誰
 export async function initAccount() {
   if (!$('player')) return;
   wire();
-  try { welcomePending = sessionStorage.getItem(NEW_FLAG) === '1'; sessionStorage.removeItem(NEW_FLAG); } catch { /* 無痕模式 */ }
+  try { welcomePending = Number(sessionStorage.getItem(NEW_FLAG)) || false; sessionStorage.removeItem(NEW_FLAG); } catch { /* 無痕模式 */ }
   await refresh();
   lastCheck = Date.now();
   accountMode(inGames);

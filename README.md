@@ -137,7 +137,7 @@
 | `functions/api/live.js` | 讀軟體的線上更新清單 |
 | `functions/api/private/[[path]].js` | 私人下載：檢查密碼、給清單和檔案 |
 | `lib/game-server.js`、`functions/api/game/[[path]].js` | 遊戲區帳號：Google 登入、金幣、每日禮包、救濟金 |
-| `public/account.js`、`public/login.html`、`public/login.js` | 遊戲區帳號的畫面和動畫、Google 登入完回來的那一頁 |
+| `public/account.js`、`public/login.html`、`public/login.js`、`public/login.css` | 遊戲區帳號的畫面和動畫、Google 登入完回來的那一頁（第一次登入在這裡問名字，伺服器在 `lib/first-name.js`） |
 | `public/levels.js`、`public/shop-items.js`、`public/shop-audio.js`、`public/shop-fx.js`、`public/nf-ui.js`、`public/level-frame.css`、`public/shop-button.css`、`public/shop.css` | 等級籌碼框、升級慶祝、大頭貼顯示、共用商店與我的收藏、名牌稱號、登場動畫與互動道具共用元件 |
 | `scripts/check-shared.mjs` | 核對官網與各遊戲共用檔案是否完全一致 |
 | `schema/game.sql`、`schema/level-avatar.sql` | 遊戲帳號、金幣、等級與大頭貼資料庫表格 |

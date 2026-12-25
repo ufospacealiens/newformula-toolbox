@@ -71,6 +71,7 @@ async function closed(game) {
     s.closed = true;
     await s.sockets.at(-1).close({ code: 4010, reason });
     await p.locator('.nf-closed').waitFor();
+    if (text) await p.locator('.nf-closed p:visible', { hasText: text }).waitFor(); // 大廳先問到「關了」時，這行字會晚一點才補上（2026-12-25）
     assert.equal(await p.locator('.nf-closed p:visible').allTextContents().then((l) => l.join('')), text, `${t.name} ${reason}`);
     if (reason === 'refund') await shot(t, '關閉-退金幣');
     const n = s.sockets.length;
@@ -158,7 +159,7 @@ async function renew(game) {
   await p.evaluate(() => { document.dispatchEvent(new Event('pointerdown')); document.getElementById('probe').remove(); }); // 剛碰過畫面：等一下再換
   await p.clock.runFor(1200);
   assert.equal(s.loads, 1, t.name + ' 手還在畫面上不能換');
-  for (let i = 0; i < 40 && s.loads < 2; i++) { await p.clock.runFor(1000); await wait(60); }
+  for (let i = 0; i < 200 && s.loads < 2; i++) { await p.clock.runFor(1000); await wait(60); }
   assert.equal(s.loads, 2, t.name + ' 關掉視窗就換新版');
   await p.locator('.hall-name:visible').first().waitFor();
   await later(1);

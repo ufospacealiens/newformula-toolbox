@@ -46,6 +46,7 @@ try {
       if (SHOTS) { await p.waitForTimeout(250); await p.screenshot({ path: path.join(SHOTS, width + '-' + name + '-帳號.png') }); }
       await p.locator('#acct-gift').click(); assert.equal(await p.locator('#gift-dlg').evaluate((e) => e.open), true); assert.equal(await p.locator('#days .stamp').count(), dots.split('x').length - 1, name);
       await p.locator('#gift-x').click(); assert.equal(await p.locator('#acct-dlg').evaluate((e) => e.open), true, '關掉禮包回到帳號視窗'); await p.locator('#acct-x').click();
+      await p.waitForFunction(() => !history.state?.nfBack); // 關視窗時網頁會退一步，等它退完才換頁，不然會撞在一起（2026-12-25）
     }
     await ctx.close();
   }));

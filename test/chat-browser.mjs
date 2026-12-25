@@ -311,7 +311,7 @@ async function run() {
       shift += 61e3;
       await mobile.locator('#ch-go').click();
       await shot(mobile, '手機-揪團');
-      assert.deepEqual(await mobile.locator('.ch-games span').allTextContents(), ['吹牛骰子', '狼人殺', '決戰象棋', '德州撲克']);
+      assert.deepEqual(await mobile.locator('.ch-games span').allTextContents(), ['吹牛骰子', '狼人殺', '決戰象棋', '德州撲克・21點']);
       await mobile.locator('.ch-games label', { hasText: '德州撲克' }).click();
       assert.deepEqual(await mobile.locator('.ch-opts span').allTextContents(), Object.values(rules.GAMES['texas-holdem'].opts));
       await mobile.locator('.ch-games label', { hasText: '吹牛骰子' }).click();
@@ -482,12 +482,12 @@ async function run() {
       assert.equal(n, h.hall.online() + h.hall.around().near.size + 1, 'Arco 開著聊天，不能算兩次');
       await pc.locator('#ch-n').click();
       await until(async () => (await pc.locator('#ch-side .ch-p').count()) === n, '名單和人數一樣');
-      assert.deepEqual(await pc.locator('#ch-side .ch-p:has(small)').evaluateAll((l) => l.map((e) => [...e.querySelectorAll('b, small')].map((x) => x.textContent))), [['Arco', '正在玩德州撲克'], ['玩遊戲的', '正在玩德州撲克']]);
+      assert.deepEqual(await pc.locator('#ch-side .ch-p:has(small)').evaluateAll((l) => l.map((e) => [...e.querySelectorAll('b, small')].map((x) => x.textContent))), [['Arco', '正在玩德州・21點'], ['玩遊戲的', '正在玩德州・21點']]);
       await shot(pc, '電腦-名單正在玩');
       // 名字旁邊的小圖示：正在玩的人才有（假的遊戲四款都回報同一份，所以算最後一款）
       const icons = (name) => pc.locator('.ch-m:not(.wait)', { has: pc.locator('.ch-h b', { hasText: name }) }).last().locator('.ch-g').evaluate((e) => [e.hidden, e.alt, e.complete && e.naturalWidth > 0]);
       await until(async () => (await icons('Arco'))[2], 'Arco 旁邊的遊戲圖示');
-      assert.deepEqual(await icons('Arco'), [false, '正在玩德州撲克', true]);
+      assert.deepEqual(await icons('Arco'), [false, '正在玩德州撲克・21點', true]);
       assert.equal((await icons('Mia'))[0], true, '沒在玩的不顯示');
       await pc.locator('#ch-in').fill('');
       await pc.evaluate(() => { const real = Date.now; Date.now = () => real() + 11e3; });

@@ -8,7 +8,7 @@ export const CHAT_GAMES = {
   'liar-dice': { name: '吹牛骰子', icon: 'liar-dice-cup.webp', opts: BETS },
   werewolf: { name: '狼人殺', icon: 'werewolf.webp', opts: BETS },
   'chinese-chess': { name: '決戰象棋', icon: 'chinese-chess.webp', opts: BETS },
-  'texas-holdem': { name: '德州撲克', icon: 'texas-holdem-chip.webp', opts: { 0: '不用金幣', 50: '盲注 25 / 50', 100: '盲注 50 / 100', 200: '盲注 100 / 200' } },
+  'texas-holdem': { name: '德州撲克・21點', short: '德州・21點', icon: 'texas-holdem-chip.webp', opts: { 0: '不用金幣', 50: '盲注 25 / 50', 100: '盲注 50 / 100', 200: '盲注 100 / 200' } },
 };
 const ROOM_STATE = { full: '滿了', play: '開打了', end: '散了' };
 const WHY = {
@@ -131,7 +131,7 @@ export function createChat({ root = document, host, me: myAccount, ui, icons = '
       if (had.has(k)) return had.get(k); // 沒變的人不重畫，大頭貼才不會閃
       const li = el('li', 'ch-p'), text = el('span');
       li.dataset.k = k;
-      text.append(el('b', '', p.n), ...(Object.hasOwn(CHAT_GAMES, p.g || '') ? [el('small', '', '正在玩' + CHAT_GAMES[p.g].name)] : []));
+      text.append(el('b', '', p.n), ...(Object.hasOwn(CHAT_GAMES, p.g || '') ? [el('small', '', '正在玩' + (CHAT_GAMES[p.g].short || CHAT_GAMES[p.g].name))] : []));
       li.append(face(p), text);
       return li;
     }));

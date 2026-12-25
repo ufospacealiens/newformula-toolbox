@@ -86,10 +86,11 @@
 系統：PC（Windows 電腦）
 顏色：黃
 圖示：gofile.webp
-版本：1.2.4
-大小：72200842
-更新日期：2026-12-16
-檔案：IDM-XDM-Game-Cloud-Downloader-1.2.4.exe
+版本：1.2.5
+大小：72203286
+更新日期：2026-12-25
+檔案：IDM-XDM-Game-Cloud-Downloader-1.2.5.exe
 下載檔名：IDM-XDM 遊戲專用網盤下載器.exe
 舊檔案：GoFile-IDM-XDM.exe
 舊檔案：IDM-XDM-Game-Cloud-Downloader-1.2.3.exe
+舊檔案：IDM-XDM-Game-Cloud-Downloader-1.2.4.exe

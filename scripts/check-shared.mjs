@@ -40,6 +40,7 @@ const GAME4_SHARED_FILES = [
   'public/hall.js',
   'public/nf-chat-game.js',
   'public/nf-chat-game.css',
+  'public/nf-tap.js', // 點擊聲：四款同一個、25%（主意大師 2026-12-25）
   'test-people.mjs',
   'test-nap.mjs',
   'test-table.mjs',

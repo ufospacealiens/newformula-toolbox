@@ -24,7 +24,7 @@
 網址：https://jotrip.pages.dev/
 
 代號：game-time
-名稱：遊戲時光管理器
+名稱：遊戲時光
 說明：收藏遊戲時光，留下每段遊玩足跡
 類型：下載
 系統：PC（Windows 電腦）

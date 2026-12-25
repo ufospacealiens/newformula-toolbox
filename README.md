@@ -39,7 +39,7 @@
 
 | 工具 | 怎麼更新 |
 |---|---|
-| 遊戲時光管理器 | 照平常一鍵發布。官網會讀它的線上更新清單，約 5 分鐘內跟上 |
+| 遊戲時光 | 照平常一鍵發布。官網會讀它的線上更新清單，約 5 分鐘內跟上 |
 | 其他公開的 PC 軟體 | 在 GitHub 的 Releases 新增一版，標籤填 `代號-版本`，例如 `app-1.0.0`，把 EXE 拖進去。發布後「更新下載檔」流程會自動改好 `public/releases.json` |
 | 私人軟體 | 見下面「私人下載」 |
 
@@ -90,7 +90,7 @@
 
 1. **改文字、加工具**：打開 `public/tools.txt` → 鉛筆圖示 → 改好 → Commit changes。選 `main` 約一分鐘後正式網址就更新；想先看就開一個分支，看 `分支名.newformula.pages.dev`（預覽站只有 `v1` 能用 Google 登入）。
 2. **上傳公開 PC 軟體新版**：Releases → Draft a new release → 標籤填 `代號-版本` → 拖入 EXE → Publish release。官網會自動跟上。私人軟體見「私人下載」。
-3. **遊戲時光管理器**：要在有「一鍵發布」的那台電腦操作。
+3. **遊戲時光**：要在有「一鍵發布」的那台電腦操作。
 4. **請 AI 修改**：在 claude.ai/code 選這個儲存庫（第一次要授權 GitHub），或把這個儲存庫的網址給其他 AI，請它先讀這份說明。
 5. **改壞了要退回**：Cloudflare → Workers & Pages → newformula → Deployments → 選前一個正式版本 → Rollback。
 

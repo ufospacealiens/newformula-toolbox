@@ -14,7 +14,7 @@ const GAMES = ['liar-dice', 'chinese-chess', 'texas-holdem', 'werewolf'];
 const syncMode = process.argv.includes('--sync');
 
 // 換行符號（Windows／Linux）不算不一樣：同一份內容從不同地方抓下來會不同，只看內容
-const sha256 = (file) => createHash('sha256').update(/\.(m?js|css|html|txt|json)$/.test(file) ? fs.readFileSync(file, 'utf8').replaceAll('\r\n', '\n') : fs.readFileSync(file)).digest('hex');
+const sha256 = (file) => createHash('sha256').update(/(\.(m?js|css|html|txt|json)|_headers)$/.test(file) ? fs.readFileSync(file, 'utf8').replaceAll('\r\n', '\n') : fs.readFileSync(file)).digest('hex');
 
 const PUBLIC_SHARED_FILES = [
   'levels.js',
@@ -42,6 +42,8 @@ const GAME4_SHARED_FILES = [
   'public/nf-chat-game.css',
   'public/nf-base.js', // 在哪個網址打開都能玩（新遊戲也用這份）
   'public/nf-move.js',
+  'public/nf-smooth.js', // 手感：換頁淡過去、先畫好、等空檔（新遊戲也用這份，2026-12-26）
+  'public/_headers', // 手機記住檔案多久
   'public/nf-tap.js', // 點擊聲：四款同一個、25%（主意大師 2026-12-25）
   'test-people.mjs',
   'test-nap.mjs',

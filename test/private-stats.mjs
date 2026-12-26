@@ -133,6 +133,26 @@ export async function runPrivateStatsTests() {
   assert.deepEqual(await verdict([['site', 'scriptThrewException', 1]], [], { unavailable: ['pages'] }), ['red', 'error', null, null]);
   assert.deepEqual(await verdict([], [], { unavailable: ['pages'] }), ['yellow', 'part', null, null]);
 
+  // 每一種每小時一筆、一次最多 1000 筆：遊戲房間到 100 種都還要讀得到，而且只算每一種最新的那一筆
+  const many = (kinds) => async (url, options) => {
+    const reply = await statsFixture({ workerRequests: 100 })(url, options);
+    const query = options.body ? JSON.parse(options.body).query : '';
+    if (!query.includes('objectStorage:')) return reply;
+    const [, limit, from, to] = query.match(/objectStorage: \w+\(limit: (\d+), filter: { datetime_geq: "([^"]+)", datetime_leq: "([^"]+)"/);
+    const rows = [], hour = 3600000;
+    for (let t = Math.floor(Date.parse(to) / hour) * hour; t >= Date.parse(from); t -= hour) {
+      for (let i = 0; i < kinds; i++) rows.push({ dimensions: { namespaceId: `kind-${i}`, datetimeHour: new Date(t).toISOString() }, max: { storedBytes: Date.parse(to) - t < hour ? 1e6 : 9e9 } });
+    }
+    const body = await reply.json();
+    body.data.viewer.accounts[0].objectStorage = rows.slice(0, Number(limit));
+    return Response.json(body);
+  };
+  for (const kinds of [29, 100]) {
+    const { quotas, lamps } = await makeStatsLoader({ clock: () => start, fetcher: many(kinds) })(statsTestEnv);
+    assert.equal(quotas.find(({ label }) => label === '遊戲房間存放容量').used, kinds / 1000, `${kinds} 種房間`);
+    assert.equal(lamps.cloudflare.state, 'ok');
+  }
+
   const partial = await makeStatsLoader({ clock: () => start, fetcher: statsFixture({ unavailable: ['pages', 'r2Ops', 'views'], errors: 1, failed: true }) })(statsTestEnv);
   assert.equal(partial.traffic, null);
   assert.equal(partial.errors, null);

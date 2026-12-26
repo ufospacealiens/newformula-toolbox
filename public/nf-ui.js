@@ -1207,12 +1207,14 @@ export function showLevelUpModal({ fromLv, toLv, name = '', avatarSlug = '', ava
  * 2. 一次跳多級合併成一次，顯示最後那一級
  * 3. 不在牌局進行中打斷，等畫面空下來才跳
  */
-export function createLevelUpTracker({ isSafe, isMuted, playSound } = {}) {
+export const XP_FULL_TEXT = '今天的經驗已經拿滿　明天再繼續';
+export function createLevelUpTracker({ isSafe, isMuted, playSound, onFull } = {}) {
   let slugKey = '';
   let knownLv = 0;
   let pending = null;
   let showing = false;
   let flushTimer = 0;
+  let fullAt = 0; // 今天的經驗剛好拿滿：等畫面空下來提醒一次
 
   const storageKey = (slug) => `nf_seen_lv_${slug}`;
   const readSeen = (slug) => {
@@ -1264,6 +1266,17 @@ export function createLevelUpTracker({ isSafe, isMuted, playSound } = {}) {
     }
   }
 
+  /** 這一筆剛好把今天的經驗拿滿才會成立，所以一天只會有一次；什麼時候跳由 scheduleFlush 決定 */
+  function noteDaily({ awarded, dailyPoints, dailyCap }) {
+    if (awarded > 0 && dailyCap > 0 && dailyPoints >= dailyCap) fullAt = Date.now();
+  }
+
+  function tellFull() {
+    const fresh = fullAt && Date.now() - fullAt < 600_000; // 放太久（可能已經隔天）就不講了
+    fullAt = 0;
+    if (fresh) onFull?.(XP_FULL_TEXT);
+  }
+
   function queue(info) {
     if (pending) {
       pending = {
@@ -1278,24 +1291,25 @@ export function createLevelUpTracker({ isSafe, isMuted, playSound } = {}) {
   }
 
   function flush() {
-    if (showing || !pending) return;
+    if (showing || (!pending && !fullAt)) return;
     if (typeof isSafe === 'function' && !isSafe()) return;
     if (flushTimer) { clearTimeout(flushTimer); flushTimer = 0; }
+    if (!pending) { tellFull(); return; }
     const job = pending;
     pending = null;
     const seen = readSeen(job.avatarSlug);
-    if (job.toLv <= seen) return;
+    if (job.toLv <= seen) { flush(); return; }
     writeSeen(job.avatarSlug, job.toLv);
     showing = true;
     showLevelUpModal({ ...job, isMuted, playSound }).finally(() => {
       showing = false;
-      if (pending) flush();
+      flush(); // 還有下一個，或升級完接著提醒今天拿滿了
     });
   }
 
   function scheduleFlush(delayMs = 0) {
     if (flushTimer) { clearTimeout(flushTimer); flushTimer = 0; }
-    if (!pending) return;
+    if (!pending && !fullAt) return;
     if (delayMs <= 0) { flush(); return; }
     flushTimer = setTimeout(() => {
       flushTimer = 0;
@@ -1309,5 +1323,5 @@ export function createLevelUpTracker({ isSafe, isMuted, playSound } = {}) {
     closeLevelUpModal();
   }
 
-  return { initFromAccount, noteAward, flush, scheduleFlush, dismiss };
+  return { initFromAccount, noteAward, noteDaily, flush, scheduleFlush, dismiss };
 }

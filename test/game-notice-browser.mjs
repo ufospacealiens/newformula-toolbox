@@ -24,7 +24,7 @@ async function open(game, { width = 390, height = 780, phone = true, clock = fal
     const q = route.request(), u = new URL(q.url()), at = u.pathname.replace(`/play/${g}/`, '/'), page = q.resourceType() === 'document';
     if (page && u.origin === SITE && at === '/') s.loads += 1;
     if (!page && u.origin === homeOf(g) && at === '/') s.peeks += 1; // 看有沒有新版：直接看遊戲自己的首頁（固定檔案，不算 Cloudflare 用量）
-    if (await serveGame(route, g, dir, (html) => (s.bump === 'all' || (s.bump === 'peek' && !page) ? html.replace(/app\.js\?v=[^"]+/, 'app.js?v=next') : html))) return null;
+    if (await serveGame(route, g, dir, (html) => (s.bump === 'all' || (s.bump === 'peek' && !page) ? html.replace(/app\.js\?v=[^"]+/g, 'app.js?v=next') : html))) return null;
     if (u.href === homeOf(g) + '/api/lobby') return route.fulfill({ headers: CORS, json: { rooms: {}, closed: s.closed } }); // 大廳人數也直接問遊戲，不用官網轉手
     if (u.origin !== SITE) return route.abort();
     if (u.pathname === '/api/game/me') return route.fulfill({ json: s.me });

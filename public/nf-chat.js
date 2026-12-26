@@ -66,12 +66,15 @@ const MARKUP = (login) => `<div class="ch-main" id="ch-main">
   <div class="ch-veil" id="ch-veil" hidden></div>
   <div class="ch-sheet" id="ch-sheet" role="group" hidden></div>`;
 
+// 手機、平板、從主畫面打開的：在同一頁開，開新分頁會跑出上下條；電腦照樣開新分頁
+const tab = (a) => { if (navigator.standalone === true || matchMedia('(hover: none), (display-mode: standalone)').matches) return; a.target = '_blank'; a.rel = 'noopener'; };
+
 /**
- * root＝視窗在哪（官網是整個網頁，遊戲是獨立的一塊，樣式才不會互相影響）；host＝聊天伺服器，空的就是預覽，不連線
+ * root＝視窗在哪（官網是整個網頁，遊戲是獨立的一塊，樣式才不會互相影響）；host＝聊天伺服器，空的就是預覽，不連線；game＝從哪一款遊戲打開的
  * admin＝這裡有沒有大廳管理（只有官網有）；me()＝帳號；ui＝共用畫面小工具；icons＝遊戲圖示資料夾；login＝登入按鈕；room(r)＝加入房間的網址
  * onState()＝人數、紅點變了；onShut()＝遊戲區關了；onClose(最新兩句)；onOpen()；gap()＝鍵盤打開時上面要留多少
  */
-export function createChat({ root = document, host, me: myAccount, ui, icons = '/icons/', login, room: roomUrl, admin = false, onState = () => {}, onOpen = () => {}, onClose = () => {}, onShut = () => {}, onLock, gap = () => 8 }) {
+export function createChat({ root = document, host, game = '', me: myAccount, ui, icons = '/icons/', login, room: roomUrl, admin = false, onState = () => {}, onOpen = () => {}, onClose = () => {}, onShut = () => {}, onLock, gap = () => 8 }) {
   const { applyNameplateEl, avatarUrlOf, colorIndexOf, firstCharOf } = ui;
   const $ = (id) => root.getElementById(id);
   const dlg = $('ch-dlg');
@@ -145,7 +148,7 @@ export function createChat({ root = document, host, me: myAccount, ui, icons = '
     if (mine !== turn || !dlg.open) return;
     if (status === 401) { showLogin(true); return; }
     if (status !== 200) { retry(); return; }
-    const s = ws = new WebSocket(`wss://${host}/ws?t=${data.t}`);
+    const s = ws = new WebSocket(`wss://${host}/ws?t=${data.t}${game && '&g=' + game}`);
     const slow = setTimeout(() => { if (s === ws) lost(); }, 12e3);
     s.onmessage = (e) => {
       if (s !== ws) return;
@@ -218,7 +221,7 @@ export function createChat({ root = document, host, me: myAccount, ui, icons = '
     const mid = el('span');
     mid.append(el('b', '', g.name), el('small', '', r.st === 'end' ? r.o : `${r.n}／${r.m} 人・${r.o}`));
     const go = el(open ? 'a' : 'span', 'ch-join', open ? '加入' : ROOM_STATE[r.st]);
-    if (open) { go.href = roomUrl(r); go.target = '_blank'; go.rel = 'noopener'; go.setAttribute('aria-label', `加入${g.name}`); }
+    if (open) { go.href = roomUrl(r); tab(go); go.setAttribute('aria-label', `加入${g.name}`); }
     box.append(img, mid, go);
     return box;
   }
@@ -413,7 +416,7 @@ export function createChat({ root = document, host, me: myAccount, ui, icons = '
     if (!text) return;
     e.classList.toggle('good', good);
     e.replaceChildren(el('span', '', text));
-    if (label && href) { const a = el('a', 'ch-join', label); a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.onclick = () => note(''); e.append(a); }
+    if (label && href) { const a = el('a', 'ch-join', label); a.href = href; tab(a); a.onclick = () => note(''); e.append(a); }
     else if (label) e.append(btn('ch-join', label, act));
     if (!keep) noteTimer = setTimeout(() => note(''), 5000);
   }

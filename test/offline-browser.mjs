@@ -5,13 +5,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { playOf, serveGame } from './play-kit.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), SHOTS = process.env.OFF_SHOTS || '';
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.txt': 'text/plain', '.json': 'application/json', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 // [名稱, 檔案在哪, 開哪一頁, 名字在哪, 金幣在哪]
 const PAGES = [
   ['官網', path.join(ROOT, 'public'), 'https://newformula.pages.dev/#games', '#p-av-frame .nf-ph', '#wallet-num'],
-  ...[['吹牛骰子', 'liar-dice'], ['象棋', 'chinese-chess'], ['德州', 'texas-holdem'], ['狼人殺', 'werewolf']].map(([n, g]) => [n, path.resolve(ROOT, '..', g, 'public'), `https://${g}.gametime-library-f5948618.workers.dev/`, '.hall-name', '.hall-coin']),
+  ...[['吹牛骰子', 'liar-dice'], ['象棋', 'chinese-chess'], ['德州', 'texas-holdem'], ['狼人殺', 'werewolf']].map(([n, g]) => [n, path.resolve(ROOT, '..', g, 'public'), `${playOf(g)}/`, '.hall-name', '.hall-coin', g]),
 ].filter(([, dir]) => fs.existsSync(dir) || (console.log('提醒：隔壁沒有 ' + dir + '，這次沒測'), false));
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 const ME = { ready: true, logged: true, name: '小魚乾', coins: 1234567, gift: { claimed: true, pos: 3, count: 3, amounts: [100, 100, 150, 150, 200, 200, 500] }, level: { lv: 3, name: '手感來了', points: 200, at: 100, next: 300 }, avatar: { slug: '', v: 0 }, shop: { equipped: {} }, rename: {}, relief: { available: false } };
@@ -19,14 +20,15 @@ const browser = await chromium.launch({ channel: 'chrome' }).catch(() => chromiu
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), errors = [];
 try {
   const done = await Promise.allSettled(PAGES.flatMap((one) => [390, 1280].map(async (width) => {
-    const [name, dir, url, NAME, COIN] = one, at = `${name} ${width}`, SITE = new URL(url).origin;
+    const [name, dir, url, NAME, COIN, key] = one, at = `${name} ${width}`, SITE = new URL(url).origin;
     let answer = ME, asked = 0;
     const ctx = await browser.newContext({ viewport: { width, height: 780 }, isMobile: width < 700, hasTouch: width < 700, deviceScaleFactor: 2 });
-    await ctx.route('**/*', (route) => {
+    await ctx.route('**/*', async (route) => {
       const u = new URL(route.request().url());
+      if (key && await serveGame(route, key, dir)) return null;
       if (u.origin !== SITE) return route.abort();
       if (u.pathname === '/api/game/me') { asked += 1; return answer === 'net' ? route.abort() : answer ? route.fulfill({ json: answer }) : route.fulfill({ status: 500, body: 'error' }); }
-      if (u.pathname.startsWith('/api/')) return route.fulfill({ status: 500, json: {} });
+      if (/^(\/play\/[a-z-]+)?\/api\//.test(u.pathname)) return route.fulfill({ status: 500, json: {} });
       const f = path.join(dir, u.pathname === '/' ? 'index.html' : decodeURIComponent(u.pathname));
       return fs.existsSync(f) ? route.fulfill({ body: fs.readFileSync(f), contentType: MIME[path.extname(f)] || 'application/octet-stream' }) : route.fulfill({ status: 404 });
     });

@@ -1,9 +1,9 @@
 import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=f89b1338';
 import { ALL, HEAVY } from './font-chars.js?v=f6a4f21f';
-import { setStatsUnlocked } from './private-stats.js?v=3dbb789d';
-import { initAccount, accountMode, passUrl } from './account.js?v=02c688d7';
+import { setStatsUnlocked } from './private-stats.js?v=d661f58b';
+import { initAccount, accountMode, myAccount, playUrl } from './account.js?v=cf124afe';
 import { guardBack } from './nf-ui.js?v=5a8b048f';
-import { initChat, chatMode } from './chat.js?v=530f47c7';
+import { initChat, chatMode } from './chat.js?v=645fac8a';
 import { initMusic, setMusicUnlocked, setMusicActive } from './music.js?v=51726a07';
 
 const $ = (id) => document.getElementById(id);
@@ -50,6 +50,7 @@ function ballSvg(symbol, color, className) {
   return s;
 }
 const touchOnly = window.matchMedia('(hover: none)'), calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+const fromHome = () => navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches; // 從主畫面的圖示打開的
 // PC 下載（橘紅）、網頁版（藍）與遊戲（紫）的差別：圖示、文字、顏色都不同
 const KIND = {
   '下載': { key: 'download', tag: 'PC 下載', long: 'PC 版', go: '下載 PC 版' },
@@ -201,9 +202,12 @@ function fillPanel(t) {
   });
   const go = $('go');
   if (t.url) {
-    go.href = passUrl(t) || t.url; // 遊戲：登入的人帶著登入進去
+    const play = playUrl(t);
+    go.href = play || t.url;
     go.replaceChildren(ballSvg('k-' + kind.key), el('span', '', t.goLabel || kind.go));
-    if (t.type === '網頁' || t.type === '遊戲') { go.target = '_blank'; go.rel = 'noopener'; } else { go.removeAttribute('target'); go.rel = 'noopener'; }
+    // 遊戲在手機、平板、從主畫面打開的：同一頁開，開新分頁會跑出上下條；電腦照樣開新分頁
+    if ((t.type === '網頁' || t.type === '遊戲') && !(play && (touchOnly.matches || fromHome()))) go.target = '_blank'; else go.removeAttribute('target');
+    go.rel = 'noopener';
   } else {
     go.removeAttribute('href');
     go.removeAttribute('target');
@@ -262,7 +266,7 @@ const frame = () => new Promise((r) => requestAnimationFrame(r));
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 let sheetTurn = 0; // 每次開關加一，中途反悔時舊的動作就失效
 function lockPage(on) {
-  [$('top'), $('mode-bar'), $('player'), $('ch-bar'), $('rack'), $('intro'), $('intro-games')].forEach((e) => { if (e) e.inert = on; });
+  [$('top'), $('mode-bar'), $('player'), $('hg-bar'), $('ch-bar'), $('rack'), $('intro'), $('intro-games')].forEach((e) => { if (e) e.inert = on; });
   sheetPanel.inert = phone.matches && !on; // 手機關著時先放在畫面外備好，但不能操作
   if (on) { sheetPanel.setAttribute('role', 'dialog'); sheetPanel.setAttribute('aria-modal', 'true'); } else { sheetPanel.removeAttribute('role'); sheetPanel.removeAttribute('aria-modal'); }
 }
@@ -327,6 +331,20 @@ veil.addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault()
 // 登入或登出後，換掉正在看的遊戲的「開始遊玩」連結
 document.addEventListener('nf-account', () => { if (mode === 'games' && selected >= 0) fillPanel(tools[selected]); });
 
+// 登入了、又是用手機或平板的瀏覽器打開的：教他加到主畫面，遊戲才會全螢幕（home-guide.js，只有這種人才下載）
+const onPhone = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (touchOnly.matches && navigator.maxTouchPoints > 1);
+const install = { ask: null }; // Android 的 Chrome 給的「一鍵安裝」，留給導覽用
+let homeGuide = null;
+if (onPhone && !fromHome()) {
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); install.ask = e; });
+  document.addEventListener('nf-account', async () => {
+    const logged = () => Boolean(myAccount()?.logged);
+    if (!homeGuide && !logged()) return;
+    homeGuide ||= (await import('./home-guide.js?v=2499262f')).homeGuide;
+    homeGuide(logged(), install, askFonts);
+  });
+}
+
 // 小人只在看得到的時候動
 if ('IntersectionObserver' in window) for (const art of [$('art'), $('art-games')]) if (art) new IntersectionObserver(([e]) => art.classList.toggle('still', e.intersectionRatio < 0.5), { threshold: [0, 0.5] }).observe(art);
 
@@ -353,12 +371,14 @@ document.addEventListener('pointerup', (e) => {
 // 字型檔只帶用到的字；出現新字（改文字、新版更新內容）時再向 Google Fonts 補齊
 const asked = new Set();
 function loadMissingFonts() {
-  const want = (text, have) => [...new Set(text)].filter((c) => c > '\u007f' && /\S/.test(c) && !have.includes(c));
   const allItems = [...pub, ...games];
   const publicText = document.body.cloneNode(true);
   publicText.querySelectorAll('#music-zone, #mini-player, #private-bar, [data-private-content]').forEach((node) => node.remove());
   const text = publicText.textContent + JSON.stringify(allItems);
-  const heads = allItems.map((t) => t.name).join('') + $('intro-title').textContent + ($('intro-games-title')?.textContent || '');
+  askFonts(text, allItems.map((t) => t.name).join('') + $('intro-title').textContent + ($('intro-games-title')?.textContent || ''));
+}
+function askFonts(text, heads) {
+  const want = (t, have) => [...new Set(t)].filter((c) => c > '\u007f' && /\S/.test(c) && !have.includes(c));
   for (const [weights, chars] of [['400;500', want(text, ALL)], ['900', want(heads, HEAVY)]]) {
     const fresh = chars.filter((c) => !asked.has(weights + c)).slice(0, 400);
     if (!fresh.length) continue;

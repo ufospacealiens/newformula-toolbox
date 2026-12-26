@@ -59,7 +59,7 @@ async function run() {
   const arco = player('g:1', 'Arco', 4000, 'np_flame'), cher = player('g:2', '阿哲', 400), mia = player('g:3', 'Mia', 9000, 'np_gold'), fish = player('g:4', '小魚乾', 3000, 'np_sakura'), king = player('g:5', '大胃王', 1800, 'np_neon'), wang = player('g:6', '老王賣瓜', 150);
 
   // ---------- 真的大廳 ----------
-  const game = { reply: { code: '4321' }, status: 200, info: { exists: true, playerCount: 2, maxPlayers: 8, phase: 'waiting' }, asked: [] };
+  const game = { reply: { code: '4321' }, status: 200, info: { exists: true, playerCount: 2, maxPlayers: 6, phase: 'waiting' }, asked: [] };
   const gameBind = { fetch: async (url, init) => { game.asked.push([url, init]); if (String(url).endsWith('/api/zone')) return Response.json({ ok: true }); return Response.json(String(url).endsWith('/api/new') ? game.reply : game.info, { status: String(url).endsWith('/api/new') ? game.status : 200 }); } };
   const hallEnv = { GAME_DB: db, ...Object.fromEntries(Object.values(rules.GAMES).map((g) => [g.bind, gameBind])) };
   const h = makeHall(makeStore(), hallEnv);
@@ -324,11 +324,11 @@ async function run() {
       await mobile.locator('#ch-note', { hasText: '房間開好了' }).waitFor();
       assert.deepEqual(JSON.parse(game.asked.filter(([u]) => u.endsWith('/api/new')).at(-1)[1].body), { bet: 100 });
       const join = pc.locator('.ch-room a.ch-join');
-      assert.equal(await join.getAttribute('href'), '/api/game/pass?to=liar-dice&r=4321');
+      assert.equal(await join.getAttribute('href'), '/play/liar-dice/?r=4321');
       assert.equal(await join.getAttribute('target'), '_blank');
       await h.hall.pollRooms();
-      await pc.locator('.ch-room small', { hasText: '2／8 人・底注 100' }).waitFor();
-      game.info.playerCount = 8;
+      await pc.locator('.ch-room small', { hasText: '2／6 人・底注 100' }).waitFor();
+      game.info.playerCount = 6;
       await h.hall.pollRooms();
       await pc.locator('.ch-room.off', { hasText: '滿了' }).waitFor();
       assert.equal(await pc.locator('.ch-room a').count(), 0);
@@ -495,7 +495,7 @@ async function run() {
       await pc.locator('.ch-who', { hasText: '正在玩' }).waitFor();
       await shot(pc, '電腦-正在玩');
       await pc.locator('#ch-in').fill('');
-      game.info = { exists: true, playerCount: 2, maxPlayers: 8, phase: 'waiting' };
+      game.info = { exists: true, playerCount: 2, maxPlayers: 6, phase: 'waiting' };
     });
 
     await step('狼人殺打到一半：官網的聊天也關上，看不到內容；打完再按一次就好', async () => {
@@ -511,7 +511,7 @@ async function run() {
       await pc.locator('#ch-note button').click();
       await pc.locator('#ch-note', { hasText: '狼人殺打完這局才能看' }).waitFor();
       assert.equal(await pc.locator('.ch-m').count(), 0);
-      game.info = { exists: true, playerCount: 2, maxPlayers: 8, phase: 'waiting' };
+      game.info = { exists: true, playerCount: 2, maxPlayers: 6, phase: 'waiting' };
       shift += 4e3;
       await pc.locator('#ch-note button').click();
       await pc.locator('.ch-m', { hasText: '有人是狼嗎' }).waitFor();
@@ -744,7 +744,7 @@ async function run() {
       await room('老王賣瓜', 'texas-holdem', 50, { exists: true, playerCount: 6, maxPlayers: 6, phase: 'playing' });
       h2.hall.live.at(-1).r.st = 'full';
       const keep = h2.hall.pollRooms; h2.hall.live.at(-1).r.g = 'texas-holdem';
-      await room('阿哲', 'liar-dice', 100, { exists: true, playerCount: 2, maxPlayers: 8, phase: 'waiting' });
+      await room('阿哲', 'liar-dice', 100, { exists: true, playerCount: 2, maxPlayers: 6, phase: 'waiting' });
       Object.assign(h2.hall.live.find((m) => m.r?.g === 'texas-holdem').r, { n: 6, m: 6, st: 'full' }); h2.hall.pollRooms = async () => {}; void keep;
       await say('Mia', '等一下有人想開狼人殺嗎？人夠就開'); await say('大胃王', '狼人殺算我一個'); await say('Arco', '+1，再 3 個就開');
       env.HALL.get = () => ({ fetch: async (r) => { const u = typeof r === 'string' ? r : r.url; if (!u.endsWith('/ws')) return h2.hall.fetch(new Request(u)); who = JSON.parse(decodeURIComponent(r.headers.get('X-Chat-Who'))); return new Response(null); } });

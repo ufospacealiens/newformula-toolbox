@@ -8,10 +8,11 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 import { handleGame } from '../lib/game-server.js';
+import { SITE, playOf, serveGame } from './play-kit.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), DICE = path.resolve(ROOT, '../liar-dice/public');
 const KIT = path.resolve(ROOT, '../newformula-chat/test-kit.mjs'), SHOTS = process.env.CHAT_SHOTS || '';
-const TAIL = '.gametime-library-f5948618.workers.dev', SITE = 'https://liar-dice' + TAIL, HOST = 'newformula-chat' + TAIL;
+const HOST = 'newformula-chat.gametime-library-f5948618.workers.dev'; // 遊戲在官網網址底下玩：來源是官網，是哪一款看網頁帶的 g
 
 if (!fs.existsSync(KIT) || !fs.existsSync(path.join(DICE, 'nf-chat-game.js'))) console.log('提醒：隔壁沒有 newformula-chat 或 liar-dice，這次沒測遊戲裡的聊天。');
 else await run();
@@ -56,23 +57,21 @@ async function run() {
   const hallHtml = html.match(/<header class="hall-head">[\s\S]*?<\/header>/)[0], roomTop = html.match(/<header class="top"[\s\S]*?<\/header>/)[0];
   const page1 = html.slice(0, html.indexOf('<body')) + '<body>' + roomTop + '<div class="view-home hall" id="hall-box">' + hallHtml + '</div><script type="module" src="/t.js"></script></body></html>';
   const boot1 = boot.replace('window.gc.show(true);', `const { HALL_ICON } = await import('./hall.js'); $('btn-home-bgm').innerHTML = HALL_ICON.bgm; $('btn-home-rules').innerHTML = HALL_ICON.rules; window.hallRow = document.querySelector('.hall-right'); window.gc.show(true, window.hallRow);`);
-  const MIME = { '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
   const browser = await chromium.launch({ channel: 'chrome' }).catch(() => chromium.launch({ channel: 'msedge' })).catch(() => chromium.launch());
   const errors = [], calls = [], sockets = [];
   async function open({ as = null, width = 390, height = 780, hall = false } = {}) {
     const ctx = await browser.newContext({ viewport: { width, height }, isMobile: width < 700, hasTouch: width < 700, deviceScaleFactor: 2 });
     await ctx.route('**/*', async (route) => {
       const q = route.request(), url = new URL(q.url());
+      if (url.origin !== SITE && url.pathname === '/t.js') return route.fulfill({ contentType: 'text/javascript; charset=utf-8', headers: { 'Access-Control-Allow-Origin': '*' }, body: hall ? boot1 : boot });
+      if (await serveGame(route, 'liar-dice', DICE, () => (hall ? page1 : page0))) return null;
       if (url.origin !== SITE) return route.abort();
       if (url.pathname.startsWith('/api/game/')) {
         calls.push(url.pathname);
         const res = await handleGame(new Request(url, { method: q.method(), headers: { Origin: SITE, Cookie: as ? 'nf_game=' + as.token : '' } }), { GAME_DB: db, GOOGLE_CLIENT_ID: 'test' }, url.pathname.slice(10), Date.now());
         return route.fulfill({ status: res.status, contentType: 'application/json', body: await res.text() });
       }
-      if (url.pathname === '/') return route.fulfill({ contentType: 'text/html; charset=utf-8', body: hall ? page1 : page0 });
-      if (url.pathname === '/t.js') return route.fulfill({ contentType: 'text/javascript; charset=utf-8', body: hall ? boot1 : boot });
-      const file = path.join(DICE, url.pathname);
-      return fs.existsSync(file) ? route.fulfill({ body: fs.readFileSync(file), contentType: MIME[path.extname(file)] || 'application/octet-stream' }) : route.fulfill({ status: 404 });
+      return route.fulfill({ status: 404 });
     });
     await ctx.routeWebSocket((u) => u.hostname === HOST, async (page) => {
       const early = [];
@@ -93,7 +92,7 @@ async function run() {
     const page = await ctx.newPage();
     page.setDefaultTimeout(8000);
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto(SITE + '/');
+    await page.goto(playOf('liar-dice') + '/');
     await page.locator('#btn-chat').waitFor();
     return page;
   }

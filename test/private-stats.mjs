@@ -26,7 +26,10 @@ export function statsFixture({ unavailable = [], errors = 0, failed = false, wor
         views: [['newformula.pages.dev', 645], ['werewolf', 329], ['texas-holdem', 257], ['liar-dice', 186], ['chinese-chess', 104],
           ['private-stats-preview.newformula.pages.dev', 2], ['werewolf-preview', 1], ['texas-holdem-preview', 3],
           ['liar-dice-preview', 4], ['chinese-chess-preview', 5], ['unrelated.example', 999]]
-          .map(([host, count]) => ({ dimensions: { requestHost: host.includes('.') ? host : `${host}.gametime-library-f5948618.workers.dev` }, count })),
+          .map(([host, count]) => ({ dimensions: { requestHost: host.includes('.') ? host : `${host}.gametime-library-f5948618.workers.dev`, requestPath: '/' }, count }))
+          // 在官網底下玩的算那款遊戲的（這裡從上面各扣掉一些，加起來還是一樣多）
+          .concat([['/play/liar-dice/', 20], ['/play/werewolf/', 7], ['/play/not-a-game/', 3]].map(([requestPath, count]) => ({ dimensions: { requestHost: 'newformula.pages.dev', requestPath }, count })))
+          .map((row) => ({ ...row, count: row.count - ({ 'newformula.pages.dev/': 3, 'liar-dice.gametime-library-f5948618.workers.dev/': 20, 'werewolf.gametime-library-f5948618.workers.dev/': 7 }[row.dimensions.requestHost + row.dimensions.requestPath] ?? 0) })),
         r2Now: [bucket('Standard', { datetimeHour: '2026-12-02T00:00:00Z' }, 4.2e9), bucket('Standard', { datetimeHour: '2026-12-01T23:00:00Z' }, 9e9)],
         r2Daily: [bucket('Standard', { date: '2026-12-01' }, 3.8e9), bucket('Standard', { date: '2026-12-02' }, 4.2e9)],
         r2Ops: [['PutObject', 'Standard', 1582], ['GetObject', 'Standard', 167400], ['DeleteObject', 'Standard', 10], ['PutObject', 'InfrequentAccess', 12]]
@@ -83,6 +86,7 @@ export async function runPrivateStatsTests() {
   assert.doesNotMatch(body, /fixture-(?:cf|gh|account|bucket|db|namespace|raw|repo|run)/);
   const info = JSON.parse(body);
   assert.equal(info.traffic, 1521);
+  assert.deepEqual(info.sites.map((site) => site.views), [645, 329, 257, 186, 104], '在官網底下玩的算那款遊戲，不算官網');
   assert.equal(info.r2Bytes, 4.2e9);
   assert.equal(info.errors, 0);
   assert.equal(info.quotas[0].used, 81357);
@@ -158,8 +162,8 @@ export async function runPrivateStatsTests() {
     if (account?.views) account.views = account.views.slice(0, 1);
     return Response.json(data);
   } })(statsTestEnv);
-  assert.deepEqual(quiet.sites.map((site) => site.views), [645, 0, 0, 0, 0]);
-  assert.equal(quiet.traffic, 645);
+  assert.deepEqual(quiet.sites.map((site) => site.views), [642, 0, 0, 0, 0]);
+  assert.equal(quiet.traffic, 642);
   const githubUnavailable = await makeStatsLoader({ clock: () => start, fetcher: statsFixture({ workerRequests: 100, unavailable: ['github'] }) })(statsTestEnv);
   assert.equal(githubUnavailable.summary.level, 'yellow');
   assert.equal(githubUnavailable.summary.incomplete, true);

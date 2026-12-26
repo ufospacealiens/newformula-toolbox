@@ -59,6 +59,7 @@ music = stamp(music, 'music-mv.js', ver(load('music-mv.js')));
 html = stamp(html, 'music-mv.js', ver(load('music-mv.js')));
 html = stamp(html, 'music-engine.js', engineVer);
 for (const f of ['tools-core.js', 'font-chars.js']) { const v = ver(load(f)); app = stamp(app, f, v); html = stamp(html, f, v); }
+app = stamp(app, 'home-guide.js', ver(load('home-guide.js')));
 const musicVer = ver(music);
 app = stamp(app, 'music.js', musicVer);
 html = stamp(html, 'music.js', musicVer);

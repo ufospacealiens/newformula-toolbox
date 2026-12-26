@@ -5,9 +5,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { CORS, SITE, homeOf, playOf, serveGame } from './play-kit.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), SHOTS = process.env.NOTICE_SHOTS || '';
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.txt': 'text/plain', '.json': 'application/json', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 const GAMES = [['吹牛骰子', 'liar-dice'], ['象棋', 'chinese-chess'], ['德州', 'texas-holdem'], ['狼人殺', 'werewolf']]
   .filter(([, g]) => fs.existsSync(path.resolve(ROOT, '..', g)) || (console.log('提醒：隔壁沒有 ' + g + '，這次沒測'), false));
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
@@ -17,33 +17,29 @@ const browser = await chromium.launch({ channel: 'chrome' }).catch(() => chromiu
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), errors = [];
 
 async function open(game, { width = 390, height = 780, phone = true, clock = false, go = '/' } = {}) {
-  const [name, g] = game, dir = path.resolve(ROOT, '..', g, 'public'), SITE = `https://${g}.gametime-library-f5948618.workers.dev`;
+  const [name, g] = game, dir = path.resolve(ROOT, '..', g, 'public'), PLAY = playOf(g);
   const s = { me: me(), closed: false, bump: false, loads: 0, peeks: 0, sockets: [] };
   const ctx = await browser.newContext({ viewport: { width, height }, screen: { width, height }, isMobile: phone, hasTouch: phone, deviceScaleFactor: phone ? 2 : 1 });
-  await ctx.route('**/*', (route) => {
-    const q = route.request(), u = new URL(q.url());
+  await ctx.route('**/*', async (route) => {
+    const q = route.request(), u = new URL(q.url()), at = u.pathname.replace(`/play/${g}/`, '/'), page = q.resourceType() === 'document';
+    if (page && u.origin === SITE && at === '/') s.loads += 1;
+    if (!page && u.origin === homeOf(g) && at === '/') s.peeks += 1; // 看有沒有新版：直接看遊戲自己的首頁（固定檔案，不算 Cloudflare 用量）
+    if (await serveGame(route, g, dir, (html) => (s.bump === 'all' || (s.bump === 'peek' && !page) ? html.replace(/app\.js\?v=[^"]+/, 'app.js?v=next') : html))) return null;
+    if (u.href === homeOf(g) + '/api/lobby') return route.fulfill({ headers: CORS, json: { rooms: {}, closed: s.closed } }); // 大廳人數也直接問遊戲，不用官網轉手
     if (u.origin !== SITE) return route.abort();
     if (u.pathname === '/api/game/me') return route.fulfill({ json: s.me });
-    if (u.pathname === '/api/lobby') return route.fulfill({ json: { rooms: {}, closed: s.closed } });
-    if (u.pathname === '/api/new' && s.me.coins < 500) return route.fulfill({ status: 402, json: { error: '金幣不夠', coins: s.me.coins } });
-    if (u.pathname.startsWith('/api/')) return route.fulfill({ status: 200, json: { ok: true, coinRooms: true, exists: true, playerCount: 1, maxPlayers: 8, phase: 'waiting' } });
-    const f = path.join(dir, u.pathname === '/' ? 'index.html' : decodeURIComponent(u.pathname));
-    if (!fs.existsSync(f)) return route.fulfill({ status: 404 });
-    let body = fs.readFileSync(f);
-    if (u.pathname === '/') {
-      if (q.resourceType() === 'document') s.loads += 1; else s.peeks += 1;
-      if (s.bump === 'all' || (s.bump === 'peek' && q.resourceType() !== 'document')) body = String(body).replace(/app\.js\?v=[^"]+/, 'app.js?v=next');
-    }
-    return route.fulfill({ body, contentType: MIME[path.extname(f)] || 'application/octet-stream' });
+    if (at === '/api/new' && s.me.coins < 500) return route.fulfill({ status: 402, json: { error: '金幣不夠', coins: s.me.coins } });
+    if (at.startsWith('/api/')) return route.fulfill({ status: 200, json: { ok: true, coinRooms: true, exists: true, playerCount: 1, maxPlayers: 6, phase: 'waiting' } });
+    return route.fulfill({ status: 404 });
   });
   await ctx.routeWebSocket(/./, (ws) => { s.sockets.push(ws); });
   const p = await ctx.newPage();
   p.setDefaultTimeout(9000);
   p.on('pageerror', (e) => errors.push(`${name} ${e.message}`));
   if (clock) await p.clock.install();
-  await p.goto(SITE + go);
+  await p.goto(PLAY + go);
   if (go === '/') await p.locator('.hall-name:visible').first().waitFor();
-  return { p, s, name, g, SITE, close: () => ctx.close() };
+  return { p, s, name, g, close: () => ctx.close() };
 }
 const shot = async (t, n) => { if (SHOTS) { await wait(300); await t.p.screenshot({ path: path.join(SHOTS, `${t.name}-${n}.png`) }); } };
 
@@ -55,7 +51,7 @@ async function closed(game) {
     s.closed = true;
     await box.waitFor();
     assert.equal((await box.innerText()).replace(/\s+/g, ' ').trim(), '目前關閉中 回遊戲區', at + ' 沒押金幣就不提金幣');
-    assert.equal(await box.locator('a').getAttribute('href'), 'https://newformula.pages.dev/#games');
+    assert.equal(await box.locator('a').getAttribute('href'), '/#games');
     await shot(t, `關閉-${o.width || 390}`);
     // 整頁都蓋住，底下什麼都按不到
     const holes = await p.evaluate(() => { const bad = []; for (let x = 4; x < innerWidth; x += 40) for (let y = 4; y < innerHeight; y += 40) { const e = document.elementFromPoint(x, y); if (!e?.closest('.nf-closed')) bad.push([x, y, e?.className]); } return bad; });
@@ -139,7 +135,7 @@ async function poor(game) {
       await sheet.waitFor({ state: 'detached' }).catch(() => sheet.waitFor({ state: 'hidden' }));
     } else {
       assert.ok(!said.includes('明天'), at + '：' + said);
-      assert.equal(await sheet.locator('a').getAttribute('href'), 'https://newformula.pages.dev/#games', at);
+      assert.equal(await sheet.locator('a').getAttribute('href'), '/#games', at);
     }
     await t.close();
   }

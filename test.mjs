@@ -5,6 +5,7 @@ import { parseTools, readManifest, readReleases, mergeTool, compareVersions, for
 import { onRequestGet } from './functions/api/live.js';
 import { onRequest as privateApi } from './functions/api/private/[[path]].js';
 import { sha } from './lib/private-auth.js';
+import { handlePlay } from './lib/play.js';
 import { handleMusic, parseFilenameMeta, diffMusicLibrary, clearMusicCaches } from './lib/music-server.js';
 import { streamDirect } from './lib/music-direct.js';
 import { videoIdInTags, videoIdOf } from './public/music-mv.js';
@@ -159,7 +160,7 @@ assert.deepEqual(liveFile.b, { url: '/api/private/file/b.exe', size: 1 });
 for (const f of ['index.html', 'app.js']) assert.doesNotMatch(fs.readFileSync(new URL('./public/' + f, import.meta.url), 'utf8'), /這一版更新了什麼|notes-list/, f);
 // ---------- 遊戲區帳號：用電腦內建的 SQLite 假裝 Cloudflare D1，用自己產生的鑰匙假裝 Google ----------
 const { DatabaseSync } = await import('node:sqlite');
-const { handleGame, GIFTS, twDay, cleanName } = await import('./lib/game-server.js');
+const { handleGame, GIFTS, twDay, cleanName, PLAY } = await import('./lib/game-server.js');
 const sql = new DatabaseSync(':memory:');
 sql.exec(fs.readFileSync(new URL('./schema/game.sql', import.meta.url), 'utf8'));
 const stmt = (q, args = []) => ({
@@ -423,7 +424,7 @@ assert.equal(sum, me.coins);
   assert.equal(sql.prepare("SELECT name_changed_at t FROM players WHERE id = 'g:1234567890'").get().t, changedBefore);
   assert.equal((await gpost('rename', { cookie: who, body: { name: '再改一次' } })).status, 402);
 }
-// 6. 帳號只登一次：官網發通行證帶進遊戲；通行證 1 分鐘、只能用一次；登入狀態有回來就延長
+// 6. 帳號只登一次：四款遊戲就在官網底下，直接過去；在別的網址的（揪旅、預覽站、以前加到主畫面的遊戲）才發通行證，1 分鐘、只能用一次；登入狀態有回來就延長
 {
   const LIAR = 'https://liar-dice.gametime-library-f5948618.workers.dev';
   const atGame = (path) => handleGame(new Request(LIAR + '/api/game/' + path), genv, path.split('?')[0], clock);
@@ -431,8 +432,14 @@ assert.equal(sum, me.coins);
   // 沒登入：先去登入，記住要回哪個遊戲、哪個房號
   assert.equal(loc(await g('pass?to=liar-dice&r=1234')), '/api/game/auth/start?next=liar-dice&r=1234');
   assert.equal(loc(await g('pass?to=evil&r=1234', { cookie: who })), '/#games'); // 不在名單上的網址不發
-  // 已登入：發通行證跳到遊戲
-  const passRes = await g('pass?to=liar-dice&r=1234', { cookie: who });
+  // 已登入：直接到官網底下的遊戲，不用通行證
+  assert.equal(loc(await g('pass?to=liar-dice&r=1234', { cookie: who })), '/play/liar-dice/?r=1234');
+  assert.equal(loc(await g('pass?to=liar-dice', { cookie: who })), '/play/liar-dice/');
+  assert.match(loc(await g('pass?to=trip-planner', { cookie: who })), /^https:\/\/jotrip\.pages\.dev\/api\/game\/ticket\?t=/); // 不在官網底下的照樣發
+  assert.match(loc(await g('pass?to=werewolf-preview', { cookie: who })), /^https:\/\/werewolf-preview\./);
+  // 從遊戲自己的網址來的（以前加到主畫面的圖示，own=1）：發通行證跳回去
+  assert.equal(loc(await g('pass?to=liar-dice&r=1234&own=1')), '/api/game/auth/start?next=liar-dice&r=1234&own=1');
+  const passRes = await g('pass?to=liar-dice&r=1234&own=1', { cookie: who });
   const to = new URL(loc(passRes));
   assert.equal(to.origin + to.pathname, LIAR + '/api/game/ticket');
   assert.equal(to.searchParams.get('r'), '1234');
@@ -446,7 +453,7 @@ assert.equal(sum, me.coins);
   assert.deepEqual([there.logged, there.name, there.coins], [true, here.name, here.coins]);
   // 同一張通行證不能再用；過期的也不行
   assert.equal(cookieOf(await atGame('ticket?t=' + t), 'nf_game'), undefined);
-  const t2 = new URL(loc(await g('pass?to=liar-dice', { cookie: who }))).searchParams.get('t');
+  const t2 = new URL(loc(await g('pass?to=liar-dice&own=1', { cookie: who }))).searchParams.get('t');
   clock += 61e3;
   assert.equal(cookieOf(await atGame('ticket?t=' + t2), 'nf_game'), undefined);
   assert.equal(cookieOf(await atGame('ticket?t=bad'), 'nf_game'), undefined);
@@ -456,6 +463,8 @@ assert.equal(sum, me.coins);
   assert.equal(nextCookie, 'nf_next=liar-dice~5678');
   const back = await (await gpost('login', { cookie: s2.cookie + '; ' + nextCookie, body: { id_token: await idToken(claims(s2)), state: s2.state } })).json();
   assert.equal(back.next, '/api/game/pass?to=liar-dice&r=5678');
+  const s4 = await start(), ownCookie = cookieOf(await g('auth/start?next=liar-dice&r=5678&own=1'), 'nf_next').split(';')[0];
+  assert.equal((await (await gpost('login', { cookie: s4.cookie + '; ' + ownCookie, body: { id_token: await idToken(claims(s4)), state: s4.state } })).json()).next, '/api/game/pass?to=liar-dice&r=5678&own=1');
   const s3 = await start();
   assert.equal((await (await glogin(s3, await idToken(claims(s3)))).json()).next, ''); // 一般登入不跳
   // 有回來就延長：剩不到 30 天時重新算 60 天；60 天都沒回來才要重新登入
@@ -470,6 +479,57 @@ assert.equal(sum, me.coins);
   assert.equal((await (await g('me', { cookie: keep })).json()).logged, true);
   clock += 61 * 864e5;
   assert.equal((await (await g('me', { cookie: keep })).json()).logged, false);
+}
+
+// 6b. 四款遊戲在官網網址底下玩（/play/代號/）：這裡只轉接。別的網站不能冒用、私人區的登入不會帶過去、混進來的程式不會執行
+{
+  const SITE = 'https://newformula.pages.dev', LIAR = 'https://liar-dice.gametime-library-f5948618.workers.dev', key = 'a'.repeat(64), sent = [];
+  const PAGE = `<!doctype html><html><head><meta name="apple-mobile-web-app-title" content="吹牛骰子"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon.png"><script src="/nf-move.js?v=1"></script><title>吹牛骰子</title><link rel="stylesheet" href="styles.css?v=1"></head>
+    <body><a href="https://newformula.pages.dev/#games" target="_blank" rel="noopener">遊戲區</a><a href="https://www.youtube.com/@x" target="_blank">頻道</a><img src="/assets/a.webp"><img src="data:image/png;base64,AA"><script type="module" src="app.js?v=2"></script><script type="module">1</script></body></html>`;
+  const send = async (url, init) => { const r = init instanceof Request ? init : new Request(url, init); sent.push({ url, method: r.method, get: (n) => r.headers.get(n) }); return new URL(url).pathname === '/' ? new Response(PAGE) : Response.json({ ok: 1 }, { headers: { 'Set-Cookie': 'x=1' } }); };
+  const play = (path, { origin, cookie, ...init } = {}, env = {}, at = SITE) => { sent.length = 0; const h = new Headers(init.headers); if (origin) h.set('Origin', origin); if (cookie) h.set('Cookie', cookie); return handlePlay(new Request(at + path, { ...init, headers: h }), env, send); };
+  const loc = (r) => [r.status, r.headers.get('Location')];
+  // 網址：少一條斜線補上、房號留著；沒有的遊戲回遊戲區；圖片指回遊戲自己的網址
+  assert.deepEqual(loc(await play('/play/liar-dice?r=0101')), [302, '/play/liar-dice/?r=0101']);
+  for (const bad of ['/play/', '/play/evil/', '/play/liar-dice-preview/', '/play/constructor/', '/play/trip-planner/']) assert.deepEqual(loc(await play(bad)), [302, '/#games'], bad);
+  assert.deepEqual(loc(await play('/play/liar-dice/assets/a.webp?v=3')), [302, LIAR + '/assets/a.webp?v=3']);
+  assert.equal(sent.length, 0);
+  // 首頁：圖片、程式從遊戲的網址拿；加到主畫面是官網的圖示和名字；回官網的連結不開新分頁
+  const page = await play('/play/liar-dice/?r=0101', { cookie: 'nf_game=' + key + '; __Host-nf-private=secret' }), html = await page.text(), csp = page.headers.get('Content-Security-Policy');
+  assert.equal(sent[0].url, LIAR + '/');
+  assert.equal(sent[0].get('Cookie'), null); // 拿首頁不用帶登入
+  const nonce = csp.match(/'nonce-([0-9a-f]{32})'/)[1];
+  assert.equal(html.match(/<script\b/g).length, html.match(new RegExp(`<script nonce="${nonce}"`, 'g')).length);
+  for (const want of [`src="${LIAR}/app.js?v=2"`, `href="${LIAR}/styles.css?v=1"`, `src="${LIAR}/assets/a.webp"`, 'src="data:image/png;base64,AA"', 'href="/site.webmanifest"', 'href="/apple-touch-icon.png"', 'content="新配方的工具箱"', '<a href="/#games" rel="noopener">', 'href="https://www.youtube.com/@x" target="_blank"', 'cloudflareinsights.com/beacon']) assert.ok(html.includes(want), want);
+  for (const no of ['/manifest.webmanifest"', '/icon.png', 'nf-move', 'content="吹牛骰子"']) assert.ok(!html.includes(no), no);
+  assert.doesNotMatch(csp.match(/script-src[^;]*/)[0], /'unsafe-inline'|'unsafe-eval'|'self'/);
+  assert.match(csp, /frame-ancestors 'none'/);
+  assert.notEqual((await play('/play/liar-dice/')).headers.get('Content-Security-Policy').match(/'nonce-([0-9a-f]+)'/)[1], nonce); // 每次都換
+  assert.ok(!(await (await play('/play/liar-dice/', {}, {}, 'https://test.newformula.pages.dev')).text()).includes('beacon')); // 預覽不算流量
+  // 接口：只帶遊戲區的登入；遊戲回的 Cookie 不會寫到官網；帳號用官網自己的
+  const api = await play('/play/liar-dice/api/room/1234/info?x=1', { cookie: `__Host-nf-private=secret; nf_game=${key}; nf_music=secret`, headers: { Authorization: 'Bearer x', Referer: SITE + '/play/liar-dice/?r=1' } });
+  assert.deepEqual([api.status, api.headers.get('Set-Cookie'), api.headers.get('Cache-Control')], [200, null, 'no-store']);
+  assert.deepEqual([sent[0].url, sent[0].get('Cookie'), sent[0].get('Origin'), sent[0].get('Authorization'), sent[0].get('Referer')], [LIAR + '/api/room/1234/info?x=1', 'nf_game=' + key, LIAR, null, null]);
+  await play('/play/liar-dice/api/room/1234/info', { cookie: 'nf_game=bad; xnf_game=' + key });
+  assert.equal(sent[0].get('Cookie'), null);
+  assert.deepEqual([(await play('/play/liar-dice/api/game/me', { cookie: 'nf_game=' + key })).status, sent.length], [404, 0]);
+  // 別的網站、沒寫來源的寫入和連線：一律擋下，不會送到遊戲那邊
+  const body = '{}', ws = { headers: { Upgrade: 'websocket' } };
+  for (const [name, init] of [['別的網站開桌', { method: 'POST', body, origin: 'https://evil.example' }], ['沒寫來源的開桌', { method: 'POST', body }], ['別的網站查房', { origin: 'https://evil.example' }], ['別的網站連線', { ...ws, origin: 'https://evil.example' }], ['沒寫來源的連線', ws], ['預覽站冒充', { method: 'POST', body, origin: 'https://test.newformula.pages.dev' }]]) assert.deepEqual([(await play('/play/liar-dice/api/new', init)).status, sent.length], [403, 0], name);
+  assert.deepEqual([(await play('/play/liar-dice/api/new', { method: 'POST', body, origin: SITE })).status, sent[0].method], [200, 'POST']);
+  assert.deepEqual([(await play('/play/liar-dice/api/room/1234/ws', { ...ws, origin: SITE })).status, sent[0].get('Origin')], [200, LIAR]);
+  // 遊戲那邊連不上：有中文說明，不是空白頁
+  const down = await handlePlay(new Request(SITE + '/play/werewolf/'), {}, async () => { throw new Error('down'); });
+  assert.equal(down.status, 502);
+  assert.match(await down.text(), /遊戲暫時連不上/);
+  assert.equal((await handlePlay(new Request(SITE + '/play/werewolf/api/lobby'), {}, async () => { throw new Error('down'); })).status, 502);
+  // 三個地方的名單要一樣：伺服器、網頁、遊戲清單
+  assert.deepEqual([...PLAY].sort(), games.map((x) => x.id).sort());
+  assert.deepEqual(JSON.parse(`[${fs.readFileSync(new URL('./public/account.js', import.meta.url), 'utf8').match(/PLAY_GAMES = new Set\(\[([^\]]+)\]/)[1].replaceAll("'", '"')}]`).sort(), [...PLAY].sort());
+  for (const x of games) assert.equal(x.url, `${SITE}/play/${x.id}/`);
+  // 真的網址有接上
+  const { onRequest } = await import('./functions/play/[[path]].js');
+  assert.deepEqual(loc(await onRequest({ request: new Request(SITE + '/play/nope/'), env: {} })), [302, '/#games']);
 }
 
 // 5. 登出：這個瀏覽器的登入失效
@@ -1156,5 +1216,6 @@ if (runBrowserTests) {
   await import('./test/offline-browser.mjs');
   await import('./test/game-notice-browser.mjs');
   await import('./test/heal-browser.mjs');
+  await import('./test/home-guide-browser.mjs');
 }
 console.log('PASS 私人下載、清單解析、手動編輯錯誤、線上更新清單、GitHub 發布、版本比較、來源故障、遊戲帳號、第三格私人音樂區');

@@ -399,7 +399,8 @@ export async function runShopTests() {
     });
 
     // 跨遊戲通行證交換（pass -> ticket -> 遊戲網域 me）+ WebSocket 升級標頭傳遞：換到任一款遊戲都帶著同一組裝備
-    const passRes = await callGame(db, 'pass?to=werewolf', { cookie, now: now + 3000 });
+    // （從遊戲自己的網址登入才要換通行證，網址多帶 own=1；官網網址底下直接就是登入的）
+    const passRes = await callGame(db, 'pass?to=werewolf&own=1', { cookie, now: now + 3000 });
     assert.equal(passRes.status, 302);
     const loc = new URL(passRes.headers.get('Location'));
     const ticket = loc.searchParams.get('t') || '';

@@ -1,9 +1,9 @@
 // 聊天大廳在官網的部分：遊戲區的小卡片（手機是一條細的）、一分鐘看一次有沒有人找。聊天視窗本身在 nf-chat.js（和四款遊戲共用）
-import { myAccount } from './account.js?v=02c688d7';
+import { myAccount } from './account.js?v=cf124afe';
 import { applyNameplateEl, avatarUrlOf, colorIndexOf, firstCharOf } from './nf-ui.js?v=5a8b048f';
-import { createChat, post, saved } from './nf-chat.js?v=0f5d48cc';
+import { createChat, post, saved } from './nf-chat.js?v=dea63404';
 
-export { CHAT_GAMES, btn, clock, el, howLong, post } from './nf-chat.js?v=0f5d48cc';
+export { CHAT_GAMES, btn, clock, el, howLong, post } from './nf-chat.js?v=dea63404';
 export const CHAT_HOST = 'newformula-chat.gametime-library-f5948618.workers.dev';
 export const LIVE = location.hostname === 'newformula.pages.dev'; // 大廳只接受正式站；預覽站看得到樣子，不連線
 const PEEK_KEY = 'nf-chat-peek', PEEK_MS = 60e3;
@@ -14,7 +14,7 @@ let inGames = false;
 const chat = createChat({
   host: LIVE ? CHAT_HOST : '', admin: true, me: myAccount, ui: { applyNameplateEl, avatarUrlOf, colorIndexOf, firstCharOf },
   login: '<a class="p-login" href="/api/game/auth/start"><svg class="coin" aria-hidden="true"><use href="#coin"/></svg><span class="p-login-txt">用 Google 登入<small>首次登入領 1,000 金幣</small></span></a>',
-  room: (r) => '/api/game/pass?' + new URLSearchParams({ to: r.g, r: r.c }),
+  room: (r) => `/play/${r.g}/?r=${r.c}`,
   onState: () => drawDots(),
   onShut: () => zoneShut(true),
   onClose(last) { if (last) drawCard(S.online, last); peekedAt = Date.now() - PEEK_MS + 5000; peek(); },

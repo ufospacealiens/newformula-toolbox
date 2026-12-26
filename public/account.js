@@ -24,8 +24,8 @@ const NEW_FLAG = 'nf-game-new';
 const AVATAR_UPLOAD_LIMIT = 60 * 1024;
 let shortenAsked = false;
 let me = null, inGames = false, busy = false, reliefTried = false, welcomePending = false, lastCheck = 0, flowRunning = false, lastLogged = null;
-// 官網登入後，點這些遊戲會帶著登入進去（伺服器 lib/game-server.js 的 GAMES 也要有）
-const PASS_GAMES = new Set(['liar-dice', 'werewolf', 'chinese-chess', 'texas-holdem']);
+// 放在官網網址底下玩的遊戲（和伺服器 lib/game-server.js 的 PLAY 一樣），登入直接共用
+const PLAY_GAMES = new Set(['liar-dice', 'werewolf', 'chinese-chess', 'texas-holdem']);
 
 // ---------- 音效：全部用程式即時合成，沒有音檔 ----------
 const snd = { ctx: null, out: null, noise: null, on: true };
@@ -507,10 +507,8 @@ async function enterFlow() {
   }
 }
 
-// 「開始遊玩」的連結：登入的人經過官網發通行證，進遊戲就是登入狀態
-export function passUrl(game) {
-  return me?.logged && PASS_GAMES.has(game.id) ? '/api/game/pass?to=' + encodeURIComponent(game.id) : '';
-}
+// 「開始遊玩」的連結：遊戲就在官網底下，手機從主畫面打開才會一直全螢幕（2026-12-25 主意大師）
+export const playUrl = (game) => (PLAY_GAMES.has(game.id) ? `/play/${game.id}/` : '');
 
 function maybeRelief() {
   if (!inGames || busy || reliefTried || !me?.logged || !me.relief.available) return;

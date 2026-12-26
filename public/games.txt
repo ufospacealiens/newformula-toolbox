@@ -13,12 +13,12 @@
 說明：跟朋友開房連線，輪流喊骰子，覺得對方吹牛就抓
 類型：遊戲
 系統：手機、電腦都能玩
-人數：2～8 人連線
+人數：2～6 人連線
 顏色：紫
 圖示：liar-dice-cup.webp
-版本：0.14.3
-更新日期：2026-12-25
-網址：https://liar-dice.gametime-library-f5948618.workers.dev/
+版本：0.15.0
+更新日期：2026-12-26
+網址：https://newformula.pages.dev/play/liar-dice/
 
 代號：werewolf
 名稱：狼人殺
@@ -28,9 +28,9 @@
 人數：6～12 人連線
 顏色：紫
 圖示：werewolf.webp
-版本：0.9.4
-更新日期：2026-12-25
-網址：https://werewolf.gametime-library-f5948618.workers.dev/
+版本：0.10.0
+更新日期：2026-12-26
+網址：https://newformula.pages.dev/play/werewolf/
 
 代號：chinese-chess
 名稱：決戰象棋
@@ -40,9 +40,9 @@
 人數：2 人連線
 顏色：紫
 圖示：chinese-chess.webp
-版本：0.8.3
-更新日期：2026-12-25
-網址：https://chinese-chess.gametime-library-f5948618.workers.dev/
+版本：0.9.0
+更新日期：2026-12-26
+網址：https://newformula.pages.dev/play/chinese-chess/
 
 代號：texas-holdem
 名稱：德州撲克・21點
@@ -52,6 +52,6 @@
 人數：德州 2～6 人、21 點 1～7 人
 顏色：紫
 圖示：texas-holdem-chip.webp
-版本：0.9.4
-更新日期：2026-12-25
-網址：https://texas-holdem.gametime-library-f5948618.workers.dev/
+版本：0.10.0
+更新日期：2026-12-26
+網址：https://newformula.pages.dev/play/texas-holdem/

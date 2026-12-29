@@ -42,7 +42,10 @@ for (const t of tools) assert.ok(fs.existsSync(new URL('./public/icons/' + t.ico
 // 遊戲區清單檢查
 const gamesText = fs.readFileSync(new URL('./public/games.txt', import.meta.url), 'utf8');
 const games = parseTools(gamesText);
-assert.deepEqual(games.map((g) => g.id), ['liar-dice', 'werewolf', 'chinese-chess', 'texas-holdem']);
+assert.deepEqual(games.map((g) => g.id).sort(), ['chinese-chess', 'liar-dice', 'texas-holdem', 'werewolf']);
+const born = [...gamesText.matchAll(/^上線日期：(\d{4}-\d{2}-\d{2})\s*$/gm)].map((m) => m[1]); // 新的遊戲排最前面（主意大師 2026-12-29）
+assert.equal(born.length, games.length, '每款遊戲都要寫上線日期');
+assert.deepEqual(born, [...born].sort().reverse(), '新的遊戲要排在最前面');
 for (const g of games) assert.ok(fs.existsSync(new URL('./public/icons/' + g.icon, import.meta.url)), g.icon);
 assert.equal(games[0].type, '遊戲');
 assert.equal(games[0].url.startsWith('https://'), true);

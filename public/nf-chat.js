@@ -5,10 +5,10 @@
 // 揪團可以選的遊戲和金幣，要和 newformula-chat/src/rules.js 的 GAMES 一樣（test/chat.mjs 會對照）
 const BETS = { 0: '不用金幣', 100: '底注 100', 500: '底注 500', 1000: '底注 1,000' };
 export const CHAT_GAMES = {
-  'liar-dice': { name: '吹牛骰子', icon: 'liar-dice-cup.webp', opts: BETS },
-  werewolf: { name: '狼人殺', icon: 'werewolf.webp', opts: BETS },
-  'chinese-chess': { name: '決戰象棋', icon: 'chinese-chess.webp', opts: BETS },
   'texas-holdem': { name: '德州撲克・21點', short: '德州・21點', icon: 'texas-holdem-chip.webp', opts: { 0: '不用金幣', 50: '盲注 25 / 50', 100: '盲注 50 / 100', 200: '盲注 100 / 200' } },
+  'chinese-chess': { name: '決戰象棋', icon: 'chinese-chess.webp', opts: BETS },
+  werewolf: { name: '狼人殺', icon: 'werewolf.webp', opts: BETS },
+  'liar-dice': { name: '吹牛骰子', icon: 'liar-dice-cup.webp', opts: BETS },
 };
 const ROOM_STATE = { full: '滿了', play: '開打了', end: '散了' };
 const WHY = {
@@ -486,7 +486,7 @@ export function createChat({ root = document, host, game = '', me: myAccount, ui
     return label;
   }
   function openRoomSheet() {
-    let g = 'liar-dice', o = 0;
+    let g = Object.keys(CHAT_GAMES)[0], o = 0;
     const games = el('fieldset', 'ch-games'), opts = el('fieldset', 'ch-opts'), err = el('p', 'ch-err');
     games.setAttribute('aria-label', '選遊戲');
     opts.setAttribute('aria-label', '要不要用金幣');

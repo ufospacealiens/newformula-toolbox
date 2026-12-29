@@ -858,8 +858,24 @@ function makeBombBlastSvg(kind) {
   return svg;
 }
 
-// ---------- 5. 六種互動道具飛行＋打中特效（出手到完全消失 <= 2.25s，嚴格 < 2.5s，零殘影） ----------
-export async function playPropThrowFx({ propId, getFromRect, getToRect, targetEl } = {}) {
+// ---------- 5. 六種互動道具：手往後拉 → 甩出去 → 拋物線飛過去 → 打中、頭往後彈（2026-12-29 重做手感） ----------
+const WINDUP_MS = 170, SFX_HIT_MS = 450; // 音效檔裡「咻」到「啪」剛好 0.45 秒
+/** 頭像跟著動：加在原本的位置上，不影響排版 */
+const nudge = (el, frames, options) => (el?.isConnected && typeof el.animate === 'function' ? el.animate(frames, { composite: 'add', ...options }) : null);
+/** 動到一半座位重畫了（例如金幣變了），就在新的頭像上接著做完 */
+function sway(get, frames, options) {
+  const t0 = performance.now();
+  let el = get()?.el;
+  nudge(el, frames, options);
+  const watch = () => {
+    const t = performance.now() - t0;
+    if (t >= options.duration) return;
+    if (el && !el.isConnected) { el = get()?.el; const a = nudge(el, frames, options); if (a) a.currentTime = t; }
+    requestAnimationFrame(watch);
+  };
+  requestAnimationFrame(watch);
+}
+export async function playPropThrowFx({ propId, getFromRect, getToRect, hitMe = false } = {}) {
   const prop = PROP_BY_ID[propId];
   const layer = ensureFxLayer();
   if (!prop || !layer) return;
@@ -874,11 +890,18 @@ export async function playPropThrowFx({ propId, getFromRect, getToRect, targetEl
   let ty = toR0 ? toR0.top + toR0.height / 2 : (window.innerHeight / 3);
 
   preloadShopImage(prop.img);
-  playShopSfx(prop.sfx);
+  const dist = Math.hypot(tx - fx, ty - fy), ux = dist ? (tx - fx) / dist : 0, uy = dist ? (ty - fy) / dist : -1, still = calmQuery.matches; // ux、uy：往對方的方向
+  const soft = propId === 'beer', flightMs = Math.round(Math.max(420, Math.min(700, 300 + dist * .8)));
+  setTimeout(() => playShopSfx(prop.sfx), Math.max(0, WINDUP_MS + flightMs - SFX_HIT_MS));
 
   const root = makeEl('div', 'nf-fx-anchor');
   layer.append(root);
-  const hardCleanup = setTimeout(() => root.remove(), 2350);
+  const hardCleanup = setTimeout(() => root.remove(), 2350 + WINDUP_MS + flightMs - 450);
+  // 丟的人：身體往後拉，再往對方那邊甩一下
+  if (!still) {
+    const at = (d, r, s = 1) => `translate(${(ux * d).toFixed(1)}px, ${(uy * d).toFixed(1)}px) rotate(${(ux >= 0 ? r : -r).toFixed(1)}deg) scale(${s})`;
+    if (fromR) sway(getFromRect, [{ transform: at(0, 0), easing: 'cubic-bezier(.3,0,.4,1)' }, { transform: at(-9, -13, .97), offset: .36, easing: 'cubic-bezier(.5,0,.2,1)' }, { transform: at(15, 15, 1.07), offset: .56, easing: 'cubic-bezier(.3,0,.3,1)' }, { transform: at(-2, -3), offset: .8 }, { transform: at(0, 0) }], { duration: 470 });
+  }
 
   try {
     // 階段一：飛行（0.46s）
@@ -887,34 +910,29 @@ export async function playPropThrowFx({ propId, getFromRect, getToRect, targetEl
     fly.alt = '';
     root.append(fly);
 
-    const midX = (fx + tx) / 2;
-    const arcLift = propId === 'beer' ? -6 : Math.max(46, Math.min(115, Math.hypot(tx - fx, ty - fy) * 0.34));
-    const midY = Math.min(fy, ty) - arcLift;
-    const rotEnd = propId === 'slipper' ? 760 : propId === 'tomato' ? 520 : propId === 'egg' ? 42 : propId === 'beer' ? 0 : 18;
-    const flightMs = propId === 'bomb' ? 520 : 450;
-
-    const flightJobs = [
-      wa(fly, propId === 'bomb'
-        ? [
-            { transform: `translate3d(${fx.toFixed(1)}px, ${fy.toFixed(1)}px, 0) scale(.66) rotate(-18deg)`, opacity: 0.92 },
-            { transform: `translate3d(${midX.toFixed(1)}px, ${midY.toFixed(1)}px, 0) scale(1.12) rotate(24deg)`, opacity: 1, offset: 0.48 },
-            { transform: `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(1.06) rotate(68deg)`, opacity: 1, offset: 0.9 },
-            { transform: `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(1.28) rotate(82deg)`, opacity: 1 },
-          ]
-        : [
-            { transform: `translate3d(${fx.toFixed(1)}px, ${fy.toFixed(1)}px, 0) scale(.68) rotate(0deg)`, opacity: 0.9 },
-            { transform: `translate3d(${midX.toFixed(1)}px, ${midY.toFixed(1)}px, 0) scale(1.06) rotate(${(rotEnd * 0.5).toFixed(0)}deg)`, opacity: 1, offset: 0.5 },
-            { transform: `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(.98) rotate(${rotEnd}deg)`, opacity: 1 },
-          ],
-      { duration: flightMs, easing: 'cubic-bezier(.25,.55,.45,.95)' }),
-    ];
+    // 手上先出現、跟著手往後拉，放手才飛。飛是真的拋物線：越到中間越高、越靠近你（變大），影子留在桌上
+    const lift = soft ? 14 : Math.max(60, Math.min(150, dist * .42)), turn = { slipper: 900, tomato: 560, egg: 400, cake: -34, bomb: 300 }[propId] ?? 0, spin = ux < 0 ? -turn : turn, all = WINDUP_MS + flightMs;
+    const hx = fx - ux * 16, hy = fy - uy * 16 - 8, path = (t) => [hx + (tx - hx) * t, hy + (ty - hy) * t - lift * 4 * t * (1 - t)];
+    const spot = (x, y, s, r) => `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${s.toFixed(3)}) rotate(${r.toFixed(0)}deg)`, fit = (t) => (WINDUP_MS + flightMs * t) / all;
+    const way = Array.from({ length: 13 }, (_, i) => { const t = i / 12, [x, y] = path(t); return { transform: spot(x, y, .95 + 1.7 * t * (1 - t) + .15 * t, spin * t), opacity: 1, offset: fit(t) }; });
+    const [px, py] = [fx + ux * 6, fy + uy * 6];
+    const flightJobs = [wa(fly, [{ transform: spot(px, py, .3, 0), opacity: 0, offset: 0, easing: 'cubic-bezier(.2,.8,.3,1)' }, { transform: spot(px, py, .95, 0), opacity: 1, offset: .35 * WINDUP_MS / all }, ...way], { duration: all })];
+    if (!still) {
+      const shade = makeEl('div', 'nf-prop-shade'), line = (t) => `translate3d(${(hx + (tx - hx) * t).toFixed(1)}px, ${(hy + (ty - hy) * t + 24).toFixed(1)}px, 0) scale(${(1 - 1.8 * t * (1 - t)).toFixed(2)})`;
+      root.prepend(shade);
+      flightJobs.push(wa(shade, [0, .25, .5, .75, 1].map((t) => ({ transform: line(t), opacity: .5 - 1.2 * t * (1 - t) })), { duration: flightMs, delay: WINDUP_MS }));
+      if (!soft) for (const [late, dim] of [[38, .34], [76, .16]]) { // 甩出去的殘影
+        const ghost = fly.cloneNode();
+        root.prepend(ghost);
+        flightJobs.push(wa(ghost, way.map((k, i) => ({ transform: k.transform, opacity: i && i < 12 ? dim : 0, offset: i / 12 })), { duration: flightMs, delay: WINDUP_MS + late }));
+      }
+    }
 
     if (propId === 'bomb' && !calmQuery.matches) {
       // 炸彈飛行時引信高速迸射亮橘白火花
       for (let i = 0; i < 10; i++) {
         const u = (i + 0.8) / 11;
-        const sx = (1 - u) * (1 - u) * fx + 2 * (1 - u) * u * midX + u * u * tx + 10;
-        const sy = (1 - u) * (1 - u) * fy + 2 * (1 - u) * u * midY + u * u * ty - 14;
+        const [bx, by] = path(u), sx = bx + 10, sy = by - 14;
         const sp = makeEl('div', 'nf-prop-spark');
         root.append(sp);
         const dx = (i % 2 ? 1 : -1) * (10 + (i % 3) * 6);
@@ -923,11 +941,11 @@ export async function playPropThrowFx({ propId, getFromRect, getToRect, targetEl
           { transform: `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) scale(.4)`, opacity: 0 },
           { transform: `translate3d(${(sx + dx * 0.35).toFixed(1)}px, ${(sy + dy * 0.35).toFixed(1)}px, 0) scale(1.45)`, opacity: 1, offset: 0.25 },
           { transform: `translate3d(${(sx + dx).toFixed(1)}px, ${(sy + dy).toFixed(1)}px, 0) scale(.15)`, opacity: 0 },
-        ], { duration: 220, delay: Math.round(i * 42) }));
+        ], { duration: 220, delay: WINDUP_MS + Math.round(u * flightMs) - 40 }));
       }
     }
 
-    await Promise.all(flightJobs);
+    await flightJobs[0];
     fly.remove();
 
     // 重新確認目標最新位置；若對方已離開座位或斷線，如該座標已消失就直接收掉或於原位俐落播完不留殘影
@@ -935,6 +953,20 @@ export async function playPropThrowFx({ propId, getFromRect, getToRect, targetEl
     if (liveTo && (liveTo.width > 0 || liveTo.height > 0)) {
       tx = liveTo.left + liveTo.width / 2;
       ty = liveTo.top + liveTo.height / 2;
+    }
+
+    // 被打中的人：頭往後彈、壓扁一下再彈回來；打到的是我，桌子也震一下（只震桌子：震整頁的話，釘在底下的按鈕會跳掉）
+    if (!still) {
+      const hard = { slipper: 20, bomb: 24, cake: 17, tomato: 15, egg: 14 }[propId] || 4, tilt = (ux >= 0 ? 1 : -1) * (soft ? 5 : 16);
+      const back = (d, r, sx = 1, sy = 1) => `translate(${(ux * hard * d).toFixed(1)}px, ${(uy * hard * d).toFixed(1)}px) rotate(${(tilt * r).toFixed(1)}deg) scale(${sx}, ${sy})`;
+      if (toR0) sway(getToRect, [{ transform: back(0, 0), easing: 'cubic-bezier(.1,.9,.3,1)' }, { transform: back(1, 1, 1.13, .85), offset: .13 }, { transform: back(-.42, -.55, .95, 1.07), offset: .38 }, { transform: back(.2, .28, 1.03, .98), offset: .62 }, { transform: back(-.07, -.1), offset: .82 }, { transform: back(0, 0) }], { duration: propId === 'bomb' ? 760 : 560, easing: 'ease-out' });
+      if (hitMe && !soft) nudge((liveTo?.el || toR0?.el)?.closest('.bj-scene, #dice-table, .table-wrap') || document.querySelector('.board-wrap'), [0, 1, -.7, .45, -.2, 0].map((k) => ({ transform: `translate(${(ux * 9 * k).toFixed(1)}px, ${(uy * 9 * k).toFixed(1)}px)` })), { duration: 300 });
+      if (!soft) {
+        const pow = makeEl('div', 'nf-prop-pow');
+        root.append(pow);
+        const o = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) `;
+        void wa(pow, [{ transform: `${o}scale(.4)`, opacity: 1 }, { transform: `${o}scale(1.5)`, opacity: 0 }], { duration: 240, easing: 'ease-out' });
+      }
     }
 
     const hit = makeEl('div', 'nf-fx-anchor');
@@ -1099,19 +1131,6 @@ export async function playPropThrowFx({ propId, getFromRect, getToRect, targetEl
           { transform: 'scale(1)', opacity: 0 },
         ], { duration: 1580, delay: 90 }),
       ];
-
-      // 6. 被炸對象頭貼微震動（只抖目標本身 0.28s，不影響整張牌桌與按鈕）
-      if (targetEl && !calmQuery.matches) {
-        jobs.push(wa(targetEl, [
-          { transform: 'translate3d(0, 0, 0) rotate(0deg) scale(1)' },
-          { transform: 'translate3d(-7px, 4px, 0) rotate(-6deg) scale(0.94)', offset: 0.16 },
-          { transform: 'translate3d(7px, -5px, 0) rotate(6deg) scale(1.05)', offset: 0.34 },
-          { transform: 'translate3d(-5px, -3px, 0) rotate(-4deg) scale(0.97)', offset: 0.54 },
-          { transform: 'translate3d(4px, 3px, 0) rotate(3deg) scale(1.02)', offset: 0.74 },
-          { transform: 'translate3d(-2px, 1px, 0) rotate(-1deg) scale(1)', offset: 0.9 },
-          { transform: 'translate3d(0, 0, 0) rotate(0deg) scale(1)' },
-        ], { duration: 290, easing: 'ease-out' }));
-      }
 
       if (!calmQuery.matches) {
         // 7. 6 團翻滾爆炸濃煙（由火光映紅轉深灰擴散上升）

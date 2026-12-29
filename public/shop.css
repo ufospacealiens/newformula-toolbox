@@ -254,6 +254,27 @@ dialog:not([open]) .nf-np--dynamic::after,
   white-space: nowrap;
 }
 
+/* 點自己的大頭貼跳出來的小卡片 */
+.nf-me { position: fixed; inset: 0; box-sizing: border-box; width: min(330px, calc(100vw - 40px)); margin: auto; padding: 20px 18px 16px; border: 2px solid #C9922B; border-radius: 18px; background: linear-gradient(180deg, #33241A, #1A120C); color: #FFF3D6; box-shadow: 0 18px 50px rgba(0, 0, 0, .7); font-family: 'Noto Sans TC', 'Microsoft JhengHei UI', sans-serif; -webkit-user-select: none; user-select: none; }
+.nf-me[open] { display: grid; gap: 10px; animation: nf-me-in .22s cubic-bezier(.2, 1.2, .4, 1); }
+.nf-me::backdrop { background: rgba(10, 7, 4, .6); }
+@keyframes nf-me-in { from { opacity: 0; transform: translateY(12px) scale(.94); } }
+.nf-me-x { position: absolute; top: 4px; right: 4px; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: #D9C39A; font: 400 26px/1 sans-serif; cursor: pointer; }
+.nf-me-top { display: flex; align-items: center; gap: 16px; margin-bottom: 4px; }
+.nf-me-top > div { display: grid; justify-items: start; gap: 7px; min-width: 0; }
+.nf-me-name { font-size: 19px; font-weight: 900; line-height: 1.3; }
+.nf-me-coin { display: inline-flex; align-items: center; gap: 6px; color: #FFD96B; font-size: 17px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.nf-me-coin img { width: 34px; height: 34px; margin: -7px -6px -7px -7px; }
+.nf-me-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 15px; font-variant-numeric: tabular-nums; }
+.nf-me-row b { font-size: 17px; font-weight: 900; }
+.nf-me progress { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 14px; border: 1.5px solid #7A5A2A; border-radius: 99px; background: #0F0A06; overflow: hidden; }
+.nf-me progress::-webkit-progress-bar { background: #0F0A06; }
+.nf-me progress::-webkit-progress-value { background: linear-gradient(90deg, #D9930C, #F6CF48); border-radius: 99px; }
+.nf-me progress::-moz-progress-bar { background: linear-gradient(90deg, #D9930C, #F6CF48); }
+.nf-me-day { color: #D9C39A; font-size: 14px; }
+.nf-me-day .is-full { color: #8FD9A8; }
+[data-nf-me] { cursor: pointer; }
+
 /* ==================== 3. 商店與我的收藏主視窗（參考 8_商城店內.png，招牌一律寫「商店」） ==================== */
 .nf-shop-dlg, .nf-shop-dlg *, .nf-shop-dlg *::before, .nf-shop-dlg *::after {
   box-sizing: border-box;
@@ -1335,6 +1356,8 @@ dialog:not([open]) .nf-np--dynamic::after,
   object-fit: contain;
   filter: drop-shadow(0 5px 6px rgba(0, 0, 0, .45));
 }
+.nf-prop-shade { position: absolute; left: -17px; top: -6px; width: 34px; height: 12px; border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, .7), transparent); }
+.nf-prop-pow { position: absolute; left: -44px; top: -44px; width: 88px; height: 88px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 255, 255, .95) 0 22%, rgba(255, 226, 140, .7) 46%, transparent 100%); }
 .nf-prop-spark {
   position: absolute;
   left: -4px;

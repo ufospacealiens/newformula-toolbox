@@ -1,6 +1,6 @@
 // 官網與四款遊戲共用的等級籌碼框、共用商店與我的收藏視窗、名牌與稱號樣式、升級慶祝畫面
 // 全程不用任何行內樣式（style="…"），符合官網嚴格 CSP 安全設定。
-import { LEVELS } from './levels.js?v=db0fb1ab';
+import { LEVELS, DAILY_CAP } from './levels.js?v=db0fb1ab';
 import {
   RENAME_CARD_ID,
   SHOP_TABS,
@@ -14,7 +14,7 @@ import {
   SHOP_PAGE_SIZE,
 } from './shop-items.js?v=79e2ffb8';
 import { playShopSfx, unlockShopAudio, startShopBgm, stopShopBgm, stopShopSfx } from './shop-audio.js?v=51148b20';
-import { playStageEntrancePreview, warmShopAssets } from './shop-fx.js?v=35f64493';
+import { playStageEntrancePreview, warmShopAssets } from './shop-fx.js?v=50fdbf5f';
 
 export * from './shop-items.js?v=79e2ffb8';
 export { playShopSfx, unlockShopAudio, setShopAudioDuck, getShopAudioDebugState } from './shop-audio.js?v=51148b20';
@@ -33,7 +33,7 @@ export {
   stopPropPick,
   isPropPicking,
   propFabHtml,
-} from './shop-fx.js?v=35f64493';
+} from './shop-fx.js?v=50fdbf5f';
 
 // ---------- 名字、稱號放不下時自動縮小字（主意大師 2026-12-21：不要「…」）----------
 // 名字最多 6 個字；座位放不下就把字縮小（最小 8px），稱號同樣只縮不切。以 Web Animations 設字級，不用行內樣式。
@@ -356,6 +356,36 @@ const shopCfg = {
   loginHref: '',
   onAccountChange: null,
 };
+
+// ---------- 點自己的大頭貼：看等級和經驗（2026-12-29 主意大師：任何地方點都要有反應，不用出大廳才看得到） ----------
+let meDlg = null, meOf = null;
+/** get() 回傳自己的帳號；畫面上加 data-nf-me 的地方都點得開 */
+export function enableMeCard(get) {
+  if (!meOf && typeof document !== 'undefined') {
+    const mine = (ev) => ev.target instanceof Element && ev.target.closest('[data-nf-me], [data-nf-prop-fab]')?.matches('[data-nf-me]'); // 自己旁邊的 🎯 是丟道具，不算
+    document.addEventListener('click', (ev) => { if (mine(ev)) openMeCard(); });
+    document.addEventListener('keydown', (ev) => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches?.('[data-nf-me]')) { ev.preventDefault(); openMeCard(); } });
+  }
+  meOf = get;
+}
+function openMeCard() {
+  const me = meOf?.(), lv = me?.level || {}, no = clampLv(lv.lv || 1), row = LEVELS[no - 1], next = LEVELS[no]?.at ?? null, eq = me?.shop?.equipped || {};
+  if (!me?.logged || !me.name) return;
+  if (!meDlg?.isConnected) {
+    meDlg = document.createElement('dialog');
+    meDlg.className = 'nf-me';
+    meDlg.addEventListener('click', () => meDlg.close());
+    document.body.append(meDlg);
+  }
+  const n = (v) => Math.max(0, Number(v) || 0), num = (v) => n(v).toLocaleString('en-US'), safe = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`), pts = n(lv.points), cap = n(lv.dailyCap) || DAILY_CAP, day = Math.min(cap, n(lv.dailyPoints)), np = nameplateClassOf(eq.nameplate, { pill: true });
+  meDlg.setAttribute('aria-label', `${me.name}，LV.${no} ${row.name}`);
+  meDlg.innerHTML = `<button type="button" class="nf-me-x" aria-label="關閉">×</button>
+    <div class="nf-me-top">${chipFrameHtml({ lv: no, name: me.name, avatarSlug: me.avatar?.slug || '', avatarV: me.avatar?.v || 0, sizeClass: 'nf-s96', small: false })}<div><b class="nf-me-name${np ? ` ${np}` : ''}">${safe(me.name)}</b>${titleBadgeHtml({ title: eq.title, lv: no, size: 'seat', showFallback: false })}<span class="nf-me-coin"><img src="${COIN_IMG}" alt="金幣">${num(me.coins)}</span></div></div>
+    <div class="nf-me-row"><b>LV.${no} ${row.name}</b><span>${next === null ? num(pts) : `${num(pts)} / ${num(next)}`}</span></div>
+    <progress max="100" value="${next === null ? 100 : Math.min(100, (pts - row.at) / (next - row.at) * 100)}" aria-label="升級進度"></progress>
+    <div class="nf-me-row nf-me-day"><span>${next === null ? '已經最高級' : `再 ${num(next - pts)} 升級`}</span><span class="${day >= cap ? 'is-full' : ''}">${day >= cap ? '今天拿滿了' : `今天 +${day} / ${cap}`}</span></div>`;
+  meDlg.showModal();
+}
 
 export function configureShop(opts = {}) {
   if (typeof opts.loginHref === 'string') shopCfg.loginHref = opts.loginHref;

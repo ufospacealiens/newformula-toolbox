@@ -1,5 +1,5 @@
 // 四款遊戲共用的提示（2026-12-23 主意大師定案）：遊戲區關閉中、手機橫拿請轉直（平板不提示）、金幣不夠寫明天可領多少、有新版自己換。
-// 隔壁四款遊戲用真的網頁跑，伺服器的回答用假的。只跑這一份：node test/game-notice-browser.mjs；要截圖：NOTICE_SHOTS=資料夾
+// 隔壁四款遊戲用真的網頁跑，伺服器的回答用假的。只跑這一份：node test/game-notice-browser.mjs；要截圖：NOTICE_SHOTS=資料夾；只測一款：ONLY=狼人殺
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,7 +9,9 @@ import { CORS, SITE, homeOf, playOf, serveGame } from './play-kit.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), SHOTS = process.env.NOTICE_SHOTS || '';
 const GAMES = [['吹牛骰子', 'liar-dice'], ['象棋', 'chinese-chess'], ['德州', 'texas-holdem'], ['狼人殺', 'werewolf'], ['阿瓦隆', 'avalon']]
-  .filter(([, g]) => fs.existsSync(path.resolve(ROOT, '..', g)) || (console.log('提醒：隔壁沒有 ' + g + '，這次沒測'), false));
+  .filter(([n]) => !process.env.ONLY || process.env.ONLY.split(',').includes(n)).filter(([, g]) => fs.existsSync(path.resolve(ROOT, '..', g)) || (console.log('提醒：隔壁沒有 ' + g + '，這次沒測'), false));
+const HOME = (g) => (g === 'werewolf' ? 'body:not(.in-room) #purse:visible' : '.hall-name:visible'); // 挑桌子那頁、帳號讀好了
+const TABLES = new Set(['avalon', 'werewolf']); // 固定桌的：沒有開房，1 號桌是 0101、底注桌在第二格
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 const today = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
 const me = (x = {}) => ({ ready: true, logged: true, name: '小魚乾', coins: 50, today: today(), gift: { claimed: true, pos: 3, count: 3, amounts: [100, 100, 150, 150, 200, 200, 500] }, level: { lv: 3, name: '手感來了', points: 200, at: 100, next: 300 }, avatar: { slug: '', v: 0 }, shop: { equipped: {} }, rename: {}, relief: { available: false }, ...x });
@@ -33,13 +35,13 @@ async function open(game, { width = 390, height = 780, phone = true, clock = fal
     return route.fulfill({ status: 404 });
   });
   await ctx.routeWebSocket(/./, (ws) => { s.sockets.push(ws); });
-  if (g === 'avalon') await ctx.addInitScript(() => { for (const k of ['av_lesson', 'av_mic']) localStorage.setItem(k, '1'); }); // 看過教學、同意過麥克風的人
+  if (TABLES.has(g)) await ctx.addInitScript(() => { for (const k of ['av_lesson', 'av_mic', 'ww_lesson', 'ww_mic']) localStorage.setItem(k, '1'); }); // 看過教學、同意過麥克風的人
   const p = await ctx.newPage();
   p.setDefaultTimeout(9000);
   p.on('pageerror', (e) => errors.push(`${name} ${e.message}`));
   if (clock) await p.clock.install();
   await p.goto(PLAY + go);
-  if (go === '/') await p.locator('.hall-name:visible').first().waitFor();
+  if (go === '/') await p.locator(HOME(g)).first().waitFor();
   return { p, s, name, g, close: () => ctx.close() };
 }
 const shot = async (t, n) => { if (SHOTS) { await wait(300); await t.p.screenshot({ path: path.join(SHOTS, `${t.name}-${n}.png`) }); } };
@@ -62,7 +64,7 @@ async function closed(game) {
     await t.close();
   }
   for (const [reason, text] of [['refund', '押著的金幣已經退回'], ['later', '金幣等一下會自動退回'], ['closed', '']]) {
-    const t = await open(game, { go: game[1] === 'avalon' ? '/?r=0101&watch=1' : '/?room=1234&r=1234&watch=1' }), { p, s } = t;
+    const t = await open(game, { go: TABLES.has(game[1]) ? '/?r=0101&watch=1' : '/?room=1234&r=1234&watch=1' }), { p, s } = t;
     for (let i = 0; i < 100 && !s.sockets.length; i++) await wait(50);
     assert.ok(s.sockets.length, t.name + ' 沒連進房間');
     s.closed = true;
@@ -76,7 +78,7 @@ async function closed(game) {
     assert.equal(s.sockets.length, n, t.name + ' 關閉後不能一直重連');
     s.closed = false;
     await p.locator('.nf-closed').waitFor({ state: 'detached' });
-    assert.ok(await p.locator('.hall-name:visible').count(), t.name + ' 重新開放後要在挑桌子那頁');
+    assert.ok(await p.locator(HOME(t.g)).count(), t.name + ' 重新開放後要在挑桌子那頁');
     await t.close();
   }
 }
@@ -112,14 +114,8 @@ async function turn(game) {
 // ---------- 金幣不夠：都領完了寫明天可領多少；還有得領就帶去領 ----------
 async function poor(game) {
   const ask = async (t) => {
-    if (t.g === 'werewolf') {
-      await t.p.locator('#btn-go-create').click();
-      await t.p.locator('[data-mode="coin"]').click();
-      await t.p.locator('#btn-do-create, button:has-text("建立"):visible').last().click();
-    } else {
-      if (t.g === 'avalon') await t.p.locator('#tabs button').nth(1).click(); // 底注桌在第二格
-      await t.p.locator('button:has-text("坐下"):visible').last().click();
-    }
+    if (TABLES.has(t.g)) await t.p.locator('#tabs button').nth(1).click();
+    await t.p.locator('button:has-text("坐下"):visible').last().click();
     const sheet = t.p.locator('.ht-sheet:visible, .pop.short:visible', { hasText: '金幣不夠' });
     await sheet.waitFor();
     return sheet;
@@ -128,7 +124,7 @@ async function poor(game) {
     const t = await open(game);
     t.s.me = me(x);
     await t.p.reload();
-    await t.p.locator('.hall-name:visible').first().waitFor();
+    await t.p.locator(HOME(t.g)).first().waitFor();
     await wait(250);
     const sheet = await ask(t), said = (await sheet.innerText()).replace(/\s+/g, ' '), at = `${t.name} ${JSON.stringify(x)}`;
     if (want) {
@@ -161,7 +157,7 @@ async function renew(game) {
   assert.equal(s.loads, 1, t.name + ' 手還在畫面上不能換');
   for (let i = 0; i < 200 && s.loads < 2; i++) { await p.clock.runFor(1000); await wait(60); }
   assert.equal(s.loads, 2, t.name + ' 關掉視窗就換新版');
-  await p.locator('.hall-name:visible').first().waitFor();
+  await p.locator(HOME(t.g)).first().waitFor();
   await later(1);
   assert.equal(s.loads, 2, t.name + ' 已經是新版');
   await t.close();
@@ -170,7 +166,7 @@ async function renew(game) {
   u.s.bump = 'peek';
   for (let i = 0; i < 60 && u.s.loads < 2; i++) { await u.p.clock.runFor(60_000); await wait(60); }
   assert.equal(u.s.loads, 2, u.name + ' 看到新版要換');
-  await u.p.locator('.hall-name:visible').first().waitFor();
+  await u.p.locator(HOME(u.g)).first().waitFor();
   const asked = u.s.peeks;
   for (let i = 0; i < 60 && u.s.peeks < asked + 2; i++) { await u.p.clock.runFor(60_000); await wait(60); }
   assert.ok(u.s.peeks >= asked + 2, u.name + ' 之後還是會繼續看有沒有新版');

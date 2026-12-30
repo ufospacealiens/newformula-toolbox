@@ -52,6 +52,9 @@ const GAME4_SHARED_FILES = [
   // hall.css 各款有自己的版面微調（12/18 以後），不列入逐位元組比對
 ];
 
+// 狼人殺是三張固定桌、沒有房主，這三支測試有自己的版本，不跟另外幾款比（同步時也不蓋掉，2026-12-30）
+const OWN = { werewolf: new Set(['test-people.mjs', 'test-table.mjs', 'test-zone.mjs']) };
+
 const errors = [];
 let checkedPairs = 0;
 
@@ -139,7 +142,7 @@ if (presentGames.includes('liar-dice')) {
   const baseGame = path.join(WORK_ROOT, 'liar-dice');
   for (const g of presentGames.filter((x) => x !== 'liar-dice')) {
     const gameRoot = path.join(WORK_ROOT, g);
-    for (const rel of GAME4_SHARED_FILES) {
+    for (const rel of GAME4_SHARED_FILES.filter((f) => !OWN[g]?.has(f))) {
       syncOrCheck(
         path.join(baseGame, rel),
         path.join(gameRoot, rel),

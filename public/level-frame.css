@@ -46,6 +46,10 @@
 .nf-ph.nf-c6{background:#5A3E85}
 .nf-ph.nf-c7{background:#3B4D5E}
 
+/* 鎖屏、切走、接電話、斷線的人（2026-12-30，每一款遊戲都一樣）：變黑＋斷網圖示，確定斷線換成倒數。由 hall.js 的 markLost 放進 .nf-ph 裡，框和等級不會被蓋住 */
+.nf-lost{position:absolute;inset:0;z-index:2;display:grid;place-items:center;border-radius:50%;background:rgba(9,13,24,.84);color:#ffd76a;font-style:normal;font-weight:900;font-size:1.08em;line-height:1;text-shadow:0 2px 4px #000;pointer-events:none}
+.nf-lost svg{width:58%;height:58%;fill:none;stroke:#ff9c8c;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+
 /* 常用尺寸 class（避免行內 style） */
 .nf-s34{--s:34px}
 .nf-s38{--s:38px}

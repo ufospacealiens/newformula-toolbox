@@ -15,7 +15,7 @@ import {
   unlockShopAudio,
   SHOP_ITEM_BY_ID,
   RENAME_CARD_ID,
-} from './nf-ui.js?v=9995f55f';
+} from './nf-ui.js?v=52956166';
 
 const $ = (id) => document.getElementById(id);
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -40,7 +40,7 @@ function ac() {
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     snd.noise = b;
   }
-  if (snd.ctx.state === 'suspended') snd.ctx.resume().catch(() => {});
+  if (snd.ctx.state !== 'running') snd.ctx.resume().catch(() => {});
   return snd.ctx;
 }
 function env(g, t, vol, a, dur) {

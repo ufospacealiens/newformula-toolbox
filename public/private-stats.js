@@ -1,4 +1,4 @@
-import { chatUsage, flipZone, openChatAdmin, setChatAdmin } from './chat-admin.js?v=4676e00d';
+import { chatUsage, flipZone, openChatAdmin, setChatAdmin } from './chat-admin.js?v=4944d3ab';
 
 const $ = (id) => document.getElementById(id);
 const button = $('stats-toggle');

@@ -50,7 +50,7 @@ function ensureCtx() {
       return null;
     }
   }
-  if (ctx.state === 'suspended') {
+  if (ctx.state !== 'running') { // iPhone 鎖過屏、被電話打斷是「interrupted」，不是「suspended」，一樣要叫醒（2026-12-30 商店沒聲音）
     ctx.resume().catch(() => {});
   }
   return ctx;
@@ -102,7 +102,7 @@ export async function playShopSfx(name) {
   const buf = await loadSfxBuffer(name);
   if (!buf) return false;
   try {
-    if (ac.state === 'suspended') await ac.resume().catch(() => {});
+    if (ac.state !== 'running') void ac.resume().catch(() => {}); // 不等它：iPhone 可能一直不回答
     const src = ac.createBufferSource();
     src.buffer = buf;
     src.connect(masterGain);
@@ -165,7 +165,7 @@ let bgmGen = 0;
 let bgmYieldTimer = 0;
 
 function tellPage(open) {
-  const detail = { open, muted: false };
+  const detail = { open, muted: false, mic: false }; // mic：桌上正開著麥克風（阿瓦隆、狼人殺會填）
   document.dispatchEvent(new CustomEvent('nf-shop-open', { detail }));
   return detail;
 }
@@ -213,16 +213,29 @@ function yieldBgmFor(seconds) {
   bgmYieldTimer = setTimeout(() => set(BGM_GAIN, 0.4), Math.min(4000, seconds * 1000));
 }
 
+// iPhone 側邊切靜音時，遊戲音樂聽得到、商店這種網頁音效會被關掉：開店時當成「播音樂」，關店就還回去。
+// 開著麥克風時不能動，不然麥克風會斷
+let lent = false;
+function speaker(on) {
+  try {
+    const session = navigator.audioSession;
+    if (on && session?.type === 'auto') { session.type = 'playback'; lent = true; }
+    else if (!on && lent) { lent = false; session.type = 'auto'; }
+  } catch { /* 舊系統沒有 */ }
+}
+
 /** 商店打開：先請遊戲停自己的音樂；玩家把音樂關掉、或官網音樂區正在播歌，就不放 */
 export function startShopBgm() {
-  const { muted } = tellPage(true);
+  const { muted, mic } = tellPage(true);
   void loadSfxBuffer('shop-click');
   bgmWant = !muted && navigator.mediaSession?.playbackState !== 'playing';
+  if (bgmWant && !mic) speaker(true);
   void syncShopBgm();
 }
 
 export function stopShopBgm() {
   bgmWant = false;
+  speaker(false);
   bgmGen += 1;
   clearTimeout(bgmYieldTimer);
   void syncShopBgm();
@@ -231,7 +244,7 @@ export function stopShopBgm() {
 }
 
 if (typeof document !== 'undefined') {
-  document.addEventListener?.('visibilitychange', () => { void syncShopBgm(); });
+  document.addEventListener?.('visibilitychange', () => { if (!document.hidden && ctx) ensureCtx(); void syncShopBgm(); });
 }
 
 function applyDuckGain(target) {

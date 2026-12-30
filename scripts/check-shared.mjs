@@ -97,6 +97,16 @@ for (const root of [TOOLBOX, ...presentGames.map((g) => path.join(WORK_ROOT, g))
   });
 }
 
+// 每一款都一定要有的（主意大師 2026-12-30：「假設以後有新增新遊戲，像這種東西就規定一定要有」；規定全文在 新遊戲怎麼接.md 第 0 節）
+for (const g of presentGames) {
+  const dir = path.join(WORK_ROOT, g, 'public'), own = fs.readdirSync(dir).filter((f) => f !== 'shop-audio.js'), read = (ext) => own.filter((f) => f.endsWith(ext)).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n'), js = read('.js');
+  if (!js.includes('gesturestart') || !read('.css').includes('touch-action: pan-x pan-y')) errors.push(`${g} 會被兩指或連點放大：樣式和程式都要擋（第 1 節「兩指、連點不放大」）`);
+  if (!/\bonAway\(/.test(js)) errors.push(`${g} 鎖屏音樂不會停：會出聲的地方要用 shop-audio.js 的 onAway（第 6 節）`);
+  // 有開麥克風講話的遊戲才有 game-voice.js，沒有的不檢查
+  const talk = path.join(dir, 'game-voice.js');
+  if (fs.existsSync(talk) && !/\bonAway\([\s\S]*applyMic\(\)/.test(fs.readFileSync(talk, 'utf8'))) errors.push(`${g} 鎖屏麥克風不會關：game-voice.js 要用 onAway 關掉自己的麥克風和別人的聲音（第 6 節「語音」）`);
+}
+
 for (const g of presentGames) {
   const gameRoot = path.join(WORK_ROOT, g);
   // 1. 帳號與商店伺服器正本 lib/game-server.js === src/account.js

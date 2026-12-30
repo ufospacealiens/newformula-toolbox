@@ -9,7 +9,34 @@
 //   電腦：換分頁、切到別的視窗、縮到最小 → 照放。
 // 平板的瀏覽器常常假裝成電腦，所以能多指觸控、又不是 Windows 和 Chromebook 的也算
 const PHONE = typeof navigator !== 'undefined' && (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && !/Windows|CrOS/.test(navigator.userAgent)));
-export const away = () => PHONE && document.hidden;
+export const away = () => PHONE && (document.hidden || dark);
+/** 切走、鎖屏、回來，都會叫 fn 一次；fn 裡面問 away() 就知道現在是哪一種。會出聲的地方都用這個，不要自己聽 visibilitychange */
+export const onAway = (fn) => { watchers.add(fn); };
+const watchers = new Set();
+const tell = () => { for (const fn of watchers) try { fn(); } catch (e) { console.error(e); } };
+
+// 有的手機鎖屏不會通知網頁（主意大師 2026-12-30：「它鎖屏了，螢幕關掉了，聲音還在」；蘋果自己的回報單 WebKit 207256、252684），
+// 所以自己看：每 0.3 秒看一次畫面有沒有在動，連三次沒動＝螢幕關了（約 1 秒）。畫面一動、或手指一碰到＝回來了，當下就接回去
+let dark = false, moved = true, asked = false, still = 0, looking = 0;
+function setDark(on) { if (dark !== on) { dark = on; tell(); } }
+function look() {
+  looking = 0;
+  if (document.hidden) return; // 手機有通知，用它的；回來再繼續看
+  still = moved ? 0 : still + 1;
+  if (still >= 3) setDark(true);
+  moved = false;
+  if (!asked) { asked = true; requestAnimationFrame(() => { asked = false; moved = true; setDark(false); }); }
+  looking = setTimeout(look, 300); // 看完才排下一次：網頁自己卡住一下，不會被當成螢幕關了
+}
+if (typeof document !== 'undefined') document.addEventListener?.('visibilitychange', () => {
+  dark = false; moved = true;
+  if (PHONE && !document.hidden && !looking) look();
+  tell();
+});
+if (PHONE && typeof window !== 'undefined') {
+  for (const ev of ['pointerdown', 'touchstart']) window.addEventListener(ev, () => { moved = true; still = 0; setDark(false); }, { capture: true, passive: true });
+  look();
+}
 
 const BASE_GAIN = 0.72;
 const DUCK_RATIO = 0.5;
@@ -84,7 +111,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     else ensureCtx();
   };
   const spoil = () => { if (PHONE) stale = true; };
-  document.addEventListener?.('visibilitychange', () => { if (document.hidden) spoil(); });
+  onAway(() => { if (away()) spoil(); });
   document.addEventListener?.('nf-mic', spoil); // 遊戲的麥克風打開或關掉時會說一聲
   for (const ev of ['pointerdown', 'touchstart', 'touchend', 'click', 'keydown']) {
     window.addEventListener(ev, onFirstGesture, { capture: true, passive: true });
@@ -190,7 +217,7 @@ function tellPage(open) {
   return detail;
 }
 
-async function syncShopBgm() {
+async function syncShopBgm(back = false) {
   const on = bgmWant && !away();
   if (on === Boolean(bgmNow)) return;
   const gen = ++bgmGen;
@@ -200,8 +227,8 @@ async function syncShopBgm() {
     try {
       const t = ctx.currentTime;
       gain.gain.cancelScheduledValues(t);
-      gain.gain.setTargetAtTime(0, t, 0.18);
-      src.stop(t + 0.9);
+      gain.gain.setTargetAtTime(0, t, away() ? 0.02 : 0.18); // 鎖屏馬上停：慢慢淡的話，手機常常還沒淡完就把網頁凍住
+      src.stop(t + (away() ? 0.15 : 0.9));
     } catch { /* 已經停了 */ }
     return;
   }
@@ -218,7 +245,7 @@ async function syncShopBgm() {
   src.loop = true;
   [src.loopStart, src.loopEnd] = BGM_LOOP;
   gain.gain.setValueAtTime(0, ctx.currentTime);
-  gain.gain.setTargetAtTime(BGM_GAIN, ctx.currentTime, 0.5);
+  gain.gain.setTargetAtTime(BGM_GAIN, ctx.currentTime, back ? 0.05 : 0.5); // 解鎖回來要瞬間接上（主意大師 2026-12-30）
   src.connect(gain);
   gain.connect(duckGain);
   src.start(0, BGM_LOOP[0]);
@@ -264,7 +291,7 @@ export function stopShopBgm() {
 }
 
 if (typeof document !== 'undefined') {
-  document.addEventListener?.('visibilitychange', () => { if (!document.hidden && ctx) ensureCtx(); void syncShopBgm(); });
+  onAway(() => { if (away()) stopShopSfx(); else if (!document.hidden && ctx) ensureCtx(); void syncShopBgm(true); });
 }
 
 function applyDuckGain(target) {

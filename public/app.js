@@ -1,9 +1,9 @@
 import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=f89b1338';
 import { ALL, HEAVY } from './font-chars.js?v=f6a4f21f';
-import { setStatsUnlocked } from './private-stats.js?v=71392a12';
-import { initAccount, accountMode, myAccount, playUrl } from './account.js?v=2c91a88e';
-import { guardBack } from './nf-ui.js?v=52956166';
-import { initChat, chatMode } from './chat.js?v=8fec1d0c';
+import { setStatsUnlocked } from './private-stats.js?v=c84896ad';
+import { initAccount, accountMode, myAccount, playUrl } from './account.js?v=dd2b6cae';
+import { guardBack } from './nf-ui.js?v=5556a293';
+import { initChat, chatMode } from './chat.js?v=27238006';
 import { initMusic, setMusicUnlocked, setMusicActive } from './music.js?v=51726a07';
 
 const $ = (id) => document.getElementById(id);
@@ -402,7 +402,19 @@ async function privateApi(path, body) {
     return { status: r.status, data: await r.json().catch(() => ({})) };
   } catch { return { status: 0, data: {} }; }
 }
+// 遊戲區那一頁兩指、連點不放大（主意大師 2026-12-30）；工具箱、音樂區照舊可以放大看小字。在別頁放大了才切過來的，先讓他縮得回去再鎖
+const noPinch = (e) => { if (e.cancelable && (e.type !== 'touchmove' || e.touches.length > 1)) e.preventDefault(); };
+let zoomLocked = false;
+function lockZoom() {
+  const on = mode === 'games' && (window.visualViewport?.scale ?? 1) < 1.02;
+  if (on === zoomLocked) return;
+  zoomLocked = on;
+  document.body.classList.toggle('no-zoom', on);
+  for (const type of ['gesturestart', 'gesturechange', 'touchmove']) document[on ? 'addEventListener' : 'removeEventListener'](type, noPinch, { passive: false });
+}
+window.visualViewport?.addEventListener('resize', lockZoom);
 function updateModeUI() {
+  lockZoom();
   document.body.classList.toggle('is-games', mode === 'games');
   document.body.classList.toggle('is-music', mode === 'music');
   document.body.classList.toggle('has-music-tab', musicUnlocked);

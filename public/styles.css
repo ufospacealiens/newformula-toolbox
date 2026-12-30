@@ -49,6 +49,7 @@ body { overflow-x: clip; }
 h1, h2, p, dl, dd, ul { margin: 0; padding: 0; }
 button { font: inherit; color: inherit; }
 button, a, summary { touch-action: manipulation; }
+body.no-zoom { touch-action: pan-x pan-y; } /* 遊戲區：兩指、連點不放大（app.js 的 lockZoom） */
 /* 工具箱、遊戲區和它們的視窗：拖曳、全選不反白，也複製不走（主意大師 2026-12-24）。聊天內容、音樂區、數據照常可以選；要打字的地方一定要能選 */
 .top, .mode-row, .hg-bar, .ch-bar, .bench, .foot, .gdlg, .unlock, .stage { -webkit-user-select: none; user-select: none; }
 :is(.top, .mode-row, .hg-bar, .ch-bar, .bench, .foot, .gdlg, .unlock, .stage) :is(input, textarea) { -webkit-user-select: text; user-select: text; }

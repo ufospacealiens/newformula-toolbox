@@ -1,6 +1,6 @@
 // 聊天大廳在官網的部分：遊戲區的小卡片（手機是一條細的）、一分鐘看一次有沒有人找。聊天視窗本身在 nf-chat.js（和四款遊戲共用）
-import { myAccount } from './account.js?v=2c91a88e';
-import { applyNameplateEl, avatarUrlOf, colorIndexOf, firstCharOf } from './nf-ui.js?v=52956166';
+import { myAccount } from './account.js?v=dd2b6cae';
+import { applyNameplateEl, avatarUrlOf, colorIndexOf, firstCharOf } from './nf-ui.js?v=5556a293';
 import { createChat, post, saved } from './nf-chat.js?v=f1958537';
 
 export { CHAT_GAMES, btn, clock, el, howLong, post } from './nf-chat.js?v=f1958537';

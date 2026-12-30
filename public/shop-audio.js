@@ -56,16 +56,36 @@ function ensureCtx() {
   return ctx;
 }
 
+// iPhone 滑掉再回來、或麥克風開關過之後，聲音出口會說自己是 running，其實完全沒聲音，叫醒也沒用
+// （WebKit 263627；主意大師 2026-12-30：「點商店，商店又沒聲音」）。所以不問它好不好：發生過就記下來，下一次點畫面換一個全新的
+let stale = false;
+function renew() {
+  stale = false;
+  const old = ctx;
+  ctx = null;
+  bgmNow = null;
+  bgmGen += 1;
+  liveSources.clear();
+  bufferCache.clear(); // 舊出口解到一半的可能永遠不會好，重新拿（檔案手機裡有，不用重新下載）
+  try { old?.close().catch(() => {}); } catch { /* 已經關了 */ }
+  ensureCtx();
+  void syncShopBgm();
+}
+
 export function unlockShopAudio() {
   gestureUnlocked = true;
   ensureCtx();
 }
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-  const onFirstGesture = () => {
+  const onFirstGesture = (e) => {
     gestureUnlocked = true;
-    ensureCtx();
+    if (stale && ctx && /touchend|click|keydown/.test(e.type)) renew(); // 這幾種 iPhone 才准新的出口出聲
+    else ensureCtx();
   };
+  const spoil = () => { if (PHONE) stale = true; };
+  document.addEventListener?.('visibilitychange', () => { if (document.hidden) spoil(); });
+  document.addEventListener?.('nf-mic', spoil); // 遊戲的麥克風打開或關掉時會說一聲
   for (const ev of ['pointerdown', 'touchstart', 'touchend', 'click', 'keydown']) {
     window.addEventListener(ev, onFirstGesture, { capture: true, passive: true });
   }

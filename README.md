@@ -117,6 +117,7 @@
 - 第一次執行測試前先跑 `npm ci`。瀏覽器回歸使用本機 Chrome 或 Edge，也可用 `npx playwright-core install chromium` 安裝測試用 Chromium。
 - 推送前執行 `node scripts/stamp.mjs`、`node scripts/stamp.mjs --check`，再跑有改到的那部分測試（`test/` 裡的 `…-browser.mjs` 都能單獨跑）；動到登入、金幣、資料庫或共用檔才跑整套 `node test.mjs`。
 - 速度：字型只帶用到的字（`public/fonts/`，文字大改時執行 `node scripts/build-fonts.mjs` 再 `stamp.mjs`）；新出現的字網頁會自動補。所有檔案一起下載，不要改回一個等一個，也不要在 `index.html` 加外部字型或外部程式。
+- 分享縮圖（IG、LINE 訊息裡的那張）是 `public/share.png`，用 `node scripts/build-share.mjs` 重畫；換圖時把 `index.html` 的 `share.png?v=` 加一。首頁的 `og:image` 不可拿掉，不然 IG 會自己抓頁面裡的第一張圖（下載警告的教學圖）。
 - 這個儲存庫是公開的：不可放金鑰、個人資料、交易紀錄、任何軟體的原始碼，也不可放私人軟體的名稱或檔案（測試會檢查）。
 - 外觀已定案：裝備欄、復古掌機配色、掌機工具箱標誌、思源黑體加像素編號、右上角螺帽球。要改外觀先問使用者。
 - 下載工具一律標「PC 下載」（橘紅、電腦圖示，說明牌標「PC 版」），網頁工具標「網頁版」（藍、地球圖示）。手機看 PC 軟體時要提醒不能安裝。

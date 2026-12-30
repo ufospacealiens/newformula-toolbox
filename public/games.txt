@@ -18,7 +18,7 @@
 顏色：紫
 圖示：avalon.webp
 上線日期：2026-12-30
-版本：1.0.8
+版本：1.0.9
 更新日期：2026-12-30
 網址：https://newformula.pages.dev/play/avalon/
 

@@ -503,8 +503,8 @@ assert.equal(sum, me.coins);
   assert.equal(sent[0].get('Cookie'), null); // 拿首頁不用帶登入
   const nonce = csp.match(/'nonce-([0-9a-f]{32})'/)[1];
   assert.equal(html.match(/<script\b/g).length, html.match(new RegExp(`<script nonce="${nonce}"`, 'g')).length);
-  for (const want of [`src="${LIAR}/app.js?v=2"`, `href="${LIAR}/styles.css?v=1"`, `src="${LIAR}/assets/a.webp"`, 'src="data:image/png;base64,AA"', 'href="/site.webmanifest"', 'href="/apple-touch-icon.png"', 'content="新配方的工具箱"', '<a href="/#games" rel="noopener">', 'href="https://www.youtube.com/@x" target="_blank"', 'cloudflareinsights.com/beacon']) assert.ok(html.includes(want), want);
-  for (const no of ['/manifest.webmanifest"', '/icon.png', 'nf-move', 'content="吹牛骰子"']) assert.ok(!html.includes(no), no);
+  for (const want of [`src="${LIAR}/app.js?v=2"`, `<script nonce="${nonce}" src="${LIAR}/nf-move.js?v=1">`, `href="${LIAR}/styles.css?v=1"`, `src="${LIAR}/assets/a.webp"`, 'src="data:image/png;base64,AA"', 'href="/site.webmanifest"', 'href="/apple-touch-icon.png"', 'content="新配方的工具箱"', '<a href="/#games" rel="noopener">', 'href="https://www.youtube.com/@x" target="_blank"', 'cloudflareinsights.com/beacon']) assert.ok(html.includes(want), want);
+  for (const no of ['/manifest.webmanifest"', '/icon.png', 'content="吹牛骰子"']) assert.ok(!html.includes(no), no);
   assert.doesNotMatch(csp.match(/script-src[^;]*/)[0], /'unsafe-inline'|'unsafe-eval'|'self'/);
   assert.match(csp, /frame-ancestors 'none'/);
   assert.notEqual((await play('/play/liar-dice/')).headers.get('Content-Security-Policy').match(/'nonce-([0-9a-f]+)'/)[1], nonce); // 每次都換

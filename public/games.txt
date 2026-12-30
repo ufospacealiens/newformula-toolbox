@@ -18,7 +18,7 @@
 顏色：紫
 圖示：avalon.webp
 上線日期：2026-12-30
-版本：1.0.2
+版本：1.0.3
 更新日期：2026-12-30
 網址：https://newformula.pages.dev/play/avalon/
 
@@ -31,7 +31,7 @@
 顏色：紫
 圖示：texas-holdem-chip.webp
 上線日期：2026-12-09
-版本：0.17.2
+版本：0.17.3
 更新日期：2026-12-30
 網址：https://newformula.pages.dev/play/texas-holdem/
 
@@ -44,7 +44,7 @@
 顏色：紫
 圖示：chinese-chess.webp
 上線日期：2026-12-05
-版本：0.10.2
+版本：0.10.3
 更新日期：2026-12-30
 網址：https://newformula.pages.dev/play/chinese-chess/
 
@@ -57,7 +57,7 @@
 顏色：紫
 圖示：werewolf.webp
 上線日期：2026-12-04
-版本：0.12.1
+版本：0.12.2
 更新日期：2026-12-30
 網址：https://newformula.pages.dev/play/werewolf/
 
@@ -70,6 +70,6 @@
 顏色：紫
 圖示：liar-dice-cup.webp
 上線日期：2026-11-26
-版本：0.16.2
+版本：0.16.3
 更新日期：2026-12-30
 網址：https://newformula.pages.dev/play/liar-dice/

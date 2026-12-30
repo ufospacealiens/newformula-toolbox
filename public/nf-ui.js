@@ -13,11 +13,11 @@ import {
   sortShopItems,
   SHOP_PAGE_SIZE,
 } from './shop-items.js?v=79e2ffb8';
-import { playShopSfx, unlockShopAudio, startShopBgm, stopShopBgm, stopShopSfx } from './shop-audio.js?v=51148b20';
-import { playStageEntrancePreview, warmShopAssets } from './shop-fx.js?v=50fdbf5f';
+import { playShopSfx, unlockShopAudio, startShopBgm, stopShopBgm, stopShopSfx } from './shop-audio.js?v=0dab521d';
+import { playStageEntrancePreview, warmShopAssets } from './shop-fx.js?v=4f8ca0a7';
 
 export * from './shop-items.js?v=79e2ffb8';
-export { playShopSfx, unlockShopAudio, setShopAudioDuck, getShopAudioDebugState } from './shop-audio.js?v=51148b20';
+export { playShopSfx, unlockShopAudio, setShopAudioDuck, getShopAudioDebugState } from './shop-audio.js?v=0dab521d';
 export {
   preloadShopImage,
   warmShopAssets,
@@ -33,7 +33,7 @@ export {
   stopPropPick,
   isPropPicking,
   propFabHtml,
-} from './shop-fx.js?v=50fdbf5f';
+} from './shop-fx.js?v=4f8ca0a7';
 
 // ---------- 名字、稱號放不下時自動縮小字（主意大師 2026-12-21：不要「…」）----------
 // 名字最多 6 個字；座位放不下就把字縮小（最小 8px），稱號同樣只縮不切。以 Web Animations 設字級，不用行內樣式。

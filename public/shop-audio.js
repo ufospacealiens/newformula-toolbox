@@ -4,6 +4,13 @@
 // 2. 瀏覽器規定玩家先在畫面上互動過一次才能出聲；在那之前的音效直接略過、不報錯。
 // 3. 狼人殺有人在講話時，呼叫 setShopAudioDuck(true) 自動降為一半音量（0.5），講完恢復（1.0）。
 
+// 切走了，聲音要不要停（主意大師 2026-12-30，每一款遊戲、商店都一樣，全部問這裡，不要自己寫）：
+//   手機、平板：切到別的 App、滑掉、鎖屏 → 停，回來再接上。
+//   電腦：換分頁、切到別的視窗、縮到最小 → 照放。
+// 平板的瀏覽器常常假裝成電腦，所以能多指觸控、又不是 Windows 和 Chromebook 的也算
+const PHONE = typeof navigator !== 'undefined' && (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && !/Windows|CrOS/.test(navigator.userAgent)));
+export const away = () => PHONE && document.hidden;
+
 const BASE_GAIN = 0.72;
 const DUCK_RATIO = 0.5;
 const DUCK_RELEASE_MS = 350;
@@ -89,7 +96,7 @@ async function loadSfxBuffer(name) {
  */
 export async function playShopSfx(name) {
   if (!name || !gestureUnlocked) return false;
-  if (typeof document !== 'undefined' && document.hidden) return false;
+  if (away()) return false;
   const ac = ensureCtx();
   if (!ac || !masterGain) return false;
   const buf = await loadSfxBuffer(name);
@@ -164,7 +171,7 @@ function tellPage(open) {
 }
 
 async function syncShopBgm() {
-  const on = bgmWant && !document.hidden;
+  const on = bgmWant && !away();
   if (on === Boolean(bgmNow)) return;
   const gen = ++bgmGen;
   if (!on) {
@@ -184,7 +191,7 @@ async function syncShopBgm() {
     setTimeout(() => { if (gen === bgmGen) void syncShopBgm(); }, 1500);
     return;
   }
-  if (!buf || gen !== bgmGen || bgmNow || !bgmWant || document.hidden || !ctx) return;
+  if (!buf || gen !== bgmGen || bgmNow || !bgmWant || away() || !ctx) return;
   const src = ctx.createBufferSource();
   const gain = ctx.createGain();
   src.buffer = buf;

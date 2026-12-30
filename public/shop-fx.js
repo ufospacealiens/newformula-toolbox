@@ -875,7 +875,19 @@ function sway(get, frames, options) {
   };
   requestAnimationFrame(watch);
 }
-export async function playPropThrowFx({ propId, getFromRect, getToRect, hitMe = false } = {}) {
+/** 我丟的：自己頭像上面飄出花了多少（主意大師 2026-12-30：「自己身上這邊應該要寫 -50」）。只有丟的人自己看得到 */
+function paidFx(rect, price) {
+  const e = makeEl('div', 'nf-prop-paid'), coin = makeEl('img'), x = Math.max(48, Math.min(window.innerWidth - 48, rect.left + rect.width / 2)), y = Math.max(44, rect.top - 4);
+  coin.src = COIN_IMG;
+  coin.alt = '';
+  e.append(coin, `-${price}`); // 用一般的「-」：有幾款的粗字型沒有「−」，會變細
+  ensureFxLayer().append(e);
+  const at = (up, k = 1) => `translate3d(${x.toFixed(1)}px, ${(y - (calmQuery.matches ? 0 : up)).toFixed(1)}px, 0) translate(-50%, -100%) scale(${calmQuery.matches ? 1 : k})`;
+  e.animate([{ transform: at(-10, .5), opacity: 0, easing: 'cubic-bezier(.2,.9,.3,1.3)' }, { transform: at(2, 1.12), opacity: 1, offset: .1 }, { transform: at(4), opacity: 1, offset: .18 }, { transform: at(12), opacity: 1, offset: .74, easing: 'ease-in' }, { transform: at(30), opacity: 0 }], { duration: 1800, delay: WINDUP_MS, fill: 'both' }).onfinish = () => e.remove();
+}
+
+/** mine＝這次是我丟的 */
+export async function playPropThrowFx({ propId, getFromRect, getToRect, hitMe = false, mine = false } = {}) {
   const prop = PROP_BY_ID[propId];
   const layer = ensureFxLayer();
   if (!prop || !layer) return;
@@ -883,6 +895,7 @@ export async function playPropThrowFx({ propId, getFromRect, getToRect, hitMe = 
   const fromR = typeof getFromRect === 'function' ? getFromRect() : null;
   const toR0 = typeof getToRect === 'function' ? getToRect() : null;
   if (!toR0 && !fromR) return;
+  if (mine && fromR) paidFx(fromR, prop.price);
 
   const fx = fromR ? fromR.left + fromR.width / 2 : (window.innerWidth / 2);
   const fy = fromR ? fromR.top + fromR.height / 2 : (window.innerHeight - 60);

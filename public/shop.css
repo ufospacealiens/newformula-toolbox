@@ -1358,6 +1358,9 @@ dialog:not([open]) .nf-np--dynamic::after,
   object-fit: contain;
   filter: drop-shadow(0 5px 6px rgba(0, 0, 0, .45));
 }
+/* 丟道具：自己頭像上面寫花了多少 */
+.nf-prop-paid { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 4px; padding: 3px 12px 3px 6px; border-radius: 99px; background: rgba(24, 9, 9, .93); box-shadow: 0 0 0 1.5px #FF8A70, 0 4px 12px rgba(0, 0, 0, .5); color: #FFC2B2; font: 900 18px/1.25 'NF Sans', 'Noto Sans TC', 'Microsoft JhengHei UI', 'PingFang TC', sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nf-prop-paid img { width: 22px; height: 22px; }
 .nf-prop-shade { position: absolute; left: -17px; top: -6px; width: 34px; height: 12px; border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, .7), transparent); }
 .nf-prop-pow { position: absolute; left: -44px; top: -44px; width: 88px; height: 88px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 255, 255, .95) 0 22%, rgba(255, 226, 140, .7) 46%, transparent 100%); }
 .nf-prop-spark {

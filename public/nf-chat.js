@@ -517,7 +517,14 @@ export function createChat({ root = document, host, game = '', me: myAccount, ui
     return i >= 0 && [...before.slice(i + 1)].length <= 6 ? { i, q: before.slice(i + 1).toLowerCase() } : null;
   }
   function closeAts() { ats.hidden = true; picks = []; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); }
+  // iPhone 手指一碰名單，輸入框會先失去焦點、鍵盤跟著收：手指還在名單上的時候，名單不關、不重畫，視窗也不變大小，不然放開時人已經不在手指下面，點不到（主意大師 2026-12-30）
+  let picking = false, letGo = 0;
+  function picked() { clearTimeout(letGo); picking = false; if (root.activeElement !== input) closeAts(); fit(); }
+  ats.addEventListener('pointerdown', () => { clearTimeout(letGo); picking = true; });
+  for (const type of ['pointerup', 'pointercancel']) dlg.addEventListener(type, () => { if (picking) { clearTimeout(letGo); letGo = setTimeout(picked, 450); } });
+  ats.addEventListener('click', () => picked()); // 選好人（下面 choose）之後才輪到這裡
   function drawAts() {
+    if (picking) return;
     const w = root.activeElement === input && !until ? atWord() : null;
     if (!w || !folk) { closeAts(); return; }
     const all = folk.filter((p) => !S.hidden.has(p.u));
@@ -574,6 +581,7 @@ export function createChat({ root = document, host, game = '', me: myAccount, ui
   }
   // 手機鍵盤打開時，把視窗縮進剩下看得到的範圍
   function fit() {
+    if (picking) return;
     const v = window.visualViewport;
     const kb = dlg.open && touch.matches && root.activeElement === input && v.scale < 1.1 && window.innerHeight - v.height > 120;
     dlg.classList.toggle('kb', kb);
@@ -627,8 +635,7 @@ export function createChat({ root = document, host, game = '', me: myAccount, ui
     });
     input.addEventListener('input', () => { pickAt = 0; onAt(); });
     input.addEventListener('click', onAt);
-    ats.addEventListener('pointerdown', (e) => e.preventDefault()); // 選人時手機鍵盤不要收起來
-    $('ch-send').addEventListener('pointerdown', (e) => e.preventDefault()); // 按送出時手機鍵盤不要收起來
+    for (const e of [ats, $('ch-send')]) e.addEventListener('mousedown', (x) => x.preventDefault()); // 選人、按送出時手機鍵盤不要收起來（iPhone 只認 mousedown，擋 pointerdown 沒有用）
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       const x = input.value.replace(/\s+/g, ' ').trim();
@@ -647,7 +654,7 @@ export function createChat({ root = document, host, game = '', me: myAccount, ui
     });
     window.visualViewport?.addEventListener('resize', fit);
     window.visualViewport?.addEventListener('scroll', fit);
-    input.addEventListener('blur', () => { closeAts(); setTimeout(fit, 100); });
+    input.addEventListener('blur', () => setTimeout(() => { if (!picking && root.activeElement !== input) closeAts(); fit(); }, 100)); // 等一下再關：焦點可能比手指碰到名單更早掉
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) return;
       if (dlg.open && logged() && !ws && host) { tries = 0; connect(); } else ping();

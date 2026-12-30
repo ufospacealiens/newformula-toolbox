@@ -1,6 +1,6 @@
 // 官網與四款遊戲共用的等級籌碼框、共用商店與我的收藏視窗、名牌與稱號樣式、升級慶祝畫面
 // 全程不用任何行內樣式（style="…"），符合官網嚴格 CSP 安全設定。
-import { LEVELS, DAILY_CAP } from './levels.js?v=db0fb1ab';
+import { LEVELS, DAILY_CAP } from './levels.js?v=b82a6155';
 import {
   RENAME_CARD_ID,
   SHOP_TABS,

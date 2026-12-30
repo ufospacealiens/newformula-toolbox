@@ -1,10 +1,11 @@
-// 聊天視窗：官網和四款遊戲同一份（正本在官網 public/nf-chat.js，改了要執行 node scripts/check-shared.mjs --sync）。一定要登入才能聊。
+// 聊天視窗：官網和每一款遊戲同一份（正本在官網 public/nf-chat.js，改了要執行 node scripts/check-shared.mjs --sync）。一定要登入才能聊。
 // 別人打的字一律用純文字放上去，不會變成連結或程式。幾秒幾句、禁言多久這些規則在伺服器那邊（私人儲存庫 newformula-chat）。
 // 官網的小卡片在 chat.js；遊戲裡的圖示、「有人找你」、「輪到你」、狼人殺鎖定在各遊戲的 nf-chat-game.js。
 
 // 揪團可以選的遊戲和金幣，要和 newformula-chat/src/rules.js 的 GAMES 一樣（test/chat.mjs 會對照）
 const BETS = { 0: '不用金幣', 100: '底注 100', 500: '底注 500', 1000: '底注 1,000' };
 export const CHAT_GAMES = {
+  avalon: { name: '阿瓦隆', icon: 'avalon.webp', opts: { 0: '不用金幣', 100: '底注 100' } }, // 固定兩張桌
   'texas-holdem': { name: '德州撲克・21點', short: '德州・21點', icon: 'texas-holdem-chip.webp', opts: { 0: '不用金幣', 50: '盲注 25 / 50', 100: '盲注 50 / 100', 200: '盲注 100 / 200' } },
   'chinese-chess': { name: '決戰象棋', icon: 'chinese-chess.webp', opts: BETS },
   werewolf: { name: '狼人殺', icon: 'werewolf.webp', opts: BETS },
@@ -360,7 +361,7 @@ export function createChat({ root = document, host, game = '', me: myAccount, ui
       list.replaceChildren();
       rows.clear();
       showLost('');
-      if (onLock) onLock(); else note('狼人殺打完這局才能看', { keep: true, label: '再試一次', act: () => { note(''); connect(); } });
+      if (onLock) onLock(); else note('打完這局才能看', { keep: true, label: '再試一次', act: () => { note(''); connect(); } });
     },
     who(d) { folk = d.list; myGame = d.g; drawAts(); drawSide(); },
     // 有人的名字或大頭貼被管理員處理了

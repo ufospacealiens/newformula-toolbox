@@ -1,5 +1,5 @@
 // 連不上的時候（2026-12-23 主意大師選 B）：名字留著變淡、寫「連線中」，連上自己恢復；不能叫已經登入的人再登入。
-// 官網和隔壁四款遊戲用真的網頁跑，伺服器的回答用假的。只跑這一份：node test/offline-browser.mjs；要截圖：OFF_SHOTS=資料夾
+// 官網和隔壁五款遊戲用真的網頁跑，伺服器的回答用假的。只跑這一份：node test/offline-browser.mjs；要截圖：OFF_SHOTS=資料夾
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,7 +12,7 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
 // [名稱, 檔案在哪, 開哪一頁, 名字在哪, 金幣在哪]
 const PAGES = [
   ['官網', path.join(ROOT, 'public'), 'https://newformula.pages.dev/#games', '#p-av-frame .nf-ph', '#wallet-num'],
-  ...[['吹牛骰子', 'liar-dice'], ['象棋', 'chinese-chess'], ['德州', 'texas-holdem'], ['狼人殺', 'werewolf']].map(([n, g]) => [n, path.resolve(ROOT, '..', g, 'public'), `${playOf(g)}/`, '.hall-name', '.hall-coin', g]),
+  ...[['吹牛骰子', 'liar-dice'], ['象棋', 'chinese-chess'], ['德州', 'texas-holdem'], ['狼人殺', 'werewolf'], ['阿瓦隆', 'avalon']].map(([n, g]) => [n, path.resolve(ROOT, '..', g, 'public'), `${playOf(g)}/`, '.hall-name', '.hall-coin', g]),
 ].filter(([, dir]) => fs.existsSync(dir) || (console.log('提醒：隔壁沒有 ' + dir + '，這次沒測'), false));
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 const ME = { ready: true, logged: true, name: '小魚乾', coins: 1234567, gift: { claimed: true, pos: 3, count: 3, amounts: [100, 100, 150, 150, 200, 200, 500] }, level: { lv: 3, name: '手感來了', points: 200, at: 100, next: 300 }, avatar: { slug: '', v: 0 }, shop: { equipped: {} }, rename: {}, relief: { available: false } };
@@ -32,6 +32,7 @@ try {
       const f = path.join(dir, u.pathname === '/' ? 'index.html' : decodeURIComponent(u.pathname));
       return fs.existsSync(f) ? route.fulfill({ body: fs.readFileSync(f), contentType: MIME[path.extname(f)] || 'application/octet-stream' }) : route.fulfill({ status: 404 });
     });
+    if (key === 'avalon') await ctx.addInitScript(() => { try { localStorage.setItem('av_lesson', '1'); } catch { /* 空白頁不能存 */ } }); // 看過教學的人
     const p = await ctx.newPage();
     p.setDefaultTimeout(9000);
     p.on('pageerror', (e) => errors.push(at + ' ' + e.message));

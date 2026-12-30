@@ -96,6 +96,15 @@ CREATE TABLE IF NOT EXISTS werewolf_ledger (
   PRIMARY KEY (match_id, player_id, action_type)
 );
 CREATE INDEX IF NOT EXISTS werewolf_ledger_player ON werewolf_ledger (player_id, action_type);
+CREATE TABLE IF NOT EXISTS avalon_ledger (
+  match_id TEXT NOT NULL,
+  player_id TEXT NOT NULL,
+  action_type TEXT NOT NULL,
+  delta INTEGER NOT NULL,
+  at INTEGER NOT NULL,
+  PRIMARY KEY (match_id, player_id, action_type)
+);
+CREATE INDEX IF NOT EXISTS avalon_ledger_player ON avalon_ledger (player_id, action_type);
 
 -- 通行證：官網登入後點進遊戲，帶過去一次就作廢（1 分鐘內有效）
 CREATE TABLE IF NOT EXISTS tickets (

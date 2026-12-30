@@ -8,7 +8,7 @@ import { chromium } from 'playwright-core';
 import { CORS, SITE, homeOf, playOf, serveGame } from './play-kit.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), SHOTS = process.env.NOTICE_SHOTS || '';
-const GAMES = [['吹牛骰子', 'liar-dice'], ['象棋', 'chinese-chess'], ['德州', 'texas-holdem'], ['狼人殺', 'werewolf']]
+const GAMES = [['吹牛骰子', 'liar-dice'], ['象棋', 'chinese-chess'], ['德州', 'texas-holdem'], ['狼人殺', 'werewolf'], ['阿瓦隆', 'avalon']]
   .filter(([, g]) => fs.existsSync(path.resolve(ROOT, '..', g)) || (console.log('提醒：隔壁沒有 ' + g + '，這次沒測'), false));
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 const today = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
@@ -33,6 +33,7 @@ async function open(game, { width = 390, height = 780, phone = true, clock = fal
     return route.fulfill({ status: 404 });
   });
   await ctx.routeWebSocket(/./, (ws) => { s.sockets.push(ws); });
+  if (g === 'avalon') await ctx.addInitScript(() => { for (const k of ['av_lesson', 'av_mic']) localStorage.setItem(k, '1'); }); // 看過教學、同意過麥克風的人
   const p = await ctx.newPage();
   p.setDefaultTimeout(9000);
   p.on('pageerror', (e) => errors.push(`${name} ${e.message}`));
@@ -61,7 +62,7 @@ async function closed(game) {
     await t.close();
   }
   for (const [reason, text] of [['refund', '押著的金幣已經退回'], ['later', '金幣等一下會自動退回'], ['closed', '']]) {
-    const t = await open(game, { go: '/?room=1234&r=1234&watch=1' }), { p, s } = t;
+    const t = await open(game, { go: game[1] === 'avalon' ? '/?r=0101&watch=1' : '/?room=1234&r=1234&watch=1' }), { p, s } = t;
     for (let i = 0; i < 100 && !s.sockets.length; i++) await wait(50);
     assert.ok(s.sockets.length, t.name + ' 沒連進房間');
     s.closed = true;
@@ -115,8 +116,11 @@ async function poor(game) {
       await t.p.locator('#btn-go-create').click();
       await t.p.locator('[data-mode="coin"]').click();
       await t.p.locator('#btn-do-create, button:has-text("建立"):visible').last().click();
-    } else await t.p.locator('button:has-text("坐下"):visible').last().click();
-    const sheet = t.p.locator('.ht-sheet:visible', { hasText: '金幣不夠' });
+    } else {
+      if (t.g === 'avalon') await t.p.locator('#tabs button').nth(1).click(); // 底注桌在第二格
+      await t.p.locator('button:has-text("坐下"):visible').last().click();
+    }
+    const sheet = t.p.locator('.ht-sheet:visible, .pop.short:visible', { hasText: '金幣不夠' });
     await sheet.waitFor();
     return sheet;
   };

@@ -42,7 +42,7 @@ for (const t of tools) assert.ok(fs.existsSync(new URL('./public/icons/' + t.ico
 // 遊戲區清單檢查
 const gamesText = fs.readFileSync(new URL('./public/games.txt', import.meta.url), 'utf8');
 const games = parseTools(gamesText);
-assert.deepEqual(games.map((g) => g.id).sort(), ['chinese-chess', 'liar-dice', 'texas-holdem', 'werewolf']);
+assert.deepEqual(games.map((g) => g.id).sort(), ['avalon', 'chinese-chess', 'liar-dice', 'texas-holdem', 'werewolf']);
 const born = [...gamesText.matchAll(/^上線日期：(\d{4}-\d{2}-\d{2})\s*$/gm)].map((m) => m[1]); // 新的遊戲排最前面（主意大師 2026-12-29）
 assert.equal(born.length, games.length, '每款遊戲都要寫上線日期');
 assert.deepEqual(born, [...born].sort().reverse(), '新的遊戲要排在最前面');
@@ -287,10 +287,10 @@ setLease.run('poker', clock);
 assert.equal((await (await g('me', { cookie: who })).json()).relief.available, false);
 assert.equal((await gpost('relief', { cookie: who })).status, 409);
 sql.prepare("DELETE FROM poker_holdings WHERE holding_id = 'relief-test'").run();
-for (const table of ['chess_ledger', 'werewolf_ledger']) {
+for (const table of ['chess_ledger', 'werewolf_ledger', 'avalon_ledger']) {
   sql.prepare(`INSERT INTO ${table} VALUES ('relief-test', ?, 'entry', -100, ?)`).run(reliefPlayer, clock);
   sql.prepare(`INSERT INTO ${table} VALUES ('relief-test', '', 'holding', 0, ?)`).run(clock);
-  setLease.run(table === 'chess_ledger' ? 'chess' : 'werewolf', clock);
+  setLease.run(table.slice(0, -7), clock);
   assert.equal((await gpost('relief', { cookie: who })).status, 409);
   sql.prepare(`INSERT INTO ${table} VALUES ('relief-test', '', 'settled', 0, 1)`).run();
 }
@@ -302,7 +302,7 @@ sql.prepare("INSERT INTO liar_dice_closures VALUES ('relief-test', NULL, NULL)")
 const expiredAt = clock - 48 * 60 * 60 * 1000;
 sql.prepare("INSERT INTO poker_holdings VALUES ('relief-test', ?, 80, 1, 0)").run(reliefPlayer);
 setLease.run('poker', expiredAt);
-for (const [table, game] of [['chess_ledger', 'chess'], ['werewolf_ledger', 'werewolf']]) {
+for (const [table, game] of [['chess_ledger', 'chess'], ['werewolf_ledger', 'werewolf'], ['avalon_ledger', 'avalon']]) {
   sql.prepare(`DELETE FROM ${table} WHERE match_id = 'relief-test' AND action_type = 'settled'`).run();
   setLease.run(game, expiredAt);
 }

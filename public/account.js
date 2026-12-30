@@ -1,6 +1,6 @@
 // 遊戲區帳號（網頁端）：Google 登入、金幣、每日禮包、救濟金、等級、大頭貼與商店入口。伺服器在 lib/game-server.js
 // 金幣與等級一律以伺服器為準；這裡只負責顯示、裁切上傳和動畫。
-import { DAILY_CAP, levelOf } from './levels.js?v=db0fb1ab';
+import { DAILY_CAP, levelOf } from './levels.js?v=b82a6155';
 import {
   syncChipFrameEl,
   openShopModal,
@@ -15,7 +15,7 @@ import {
   unlockShopAudio,
   SHOP_ITEM_BY_ID,
   RENAME_CARD_ID,
-} from './nf-ui.js?v=a054db60';
+} from './nf-ui.js?v=25c6198c';
 
 const $ = (id) => document.getElementById(id);
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -25,7 +25,7 @@ const AVATAR_UPLOAD_LIMIT = 60 * 1024;
 let shortenAsked = false;
 let me = null, inGames = false, busy = false, reliefTried = false, welcomePending = false, lastCheck = 0, flowRunning = false, lastLogged = null;
 // 放在官網網址底下玩的遊戲（和伺服器 lib/game-server.js 的 PLAY 一樣），登入直接共用
-const PLAY_GAMES = new Set(['liar-dice', 'werewolf', 'chinese-chess', 'texas-holdem']);
+const PLAY_GAMES = new Set(['avalon', 'liar-dice', 'werewolf', 'chinese-chess', 'texas-holdem']);
 
 // ---------- 音效：全部用程式即時合成，沒有音檔 ----------
 const snd = { ctx: null, out: null, noise: null, on: true };

@@ -1,7 +1,7 @@
-// 檢查（或同步）官網與四款遊戲的共用檔案是否 100% 一模一樣（SHA-256 逐位元組比對）
+// 檢查（或同步）官網與五款遊戲的共用檔案是否 100% 一模一樣（SHA-256 逐位元組比對）
 // 用法：
-//   檢查（五份有任何不同就報錯退出 code 1）：node scripts/check-shared.mjs
-//   從正本同步至四款遊戲：node scripts/check-shared.mjs --sync
+//   檢查（有任何不同就報錯退出 code 1）：node scripts/check-shared.mjs
+//   從正本同步至五款遊戲：node scripts/check-shared.mjs --sync
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TOOLBOX = path.resolve(__dirname, '..');
 const WORK_ROOT = path.resolve(TOOLBOX, '..');
-const GAMES = ['liar-dice', 'chinese-chess', 'texas-holdem', 'werewolf'];
+const GAMES = ['liar-dice', 'chinese-chess', 'texas-holdem', 'werewolf', 'avalon'];
 const syncMode = process.argv.includes('--sync');
 
 // 換行符號（Windows／Linux）不算不一樣：同一份內容從不同地方抓下來會不同，只看內容
@@ -78,11 +78,11 @@ function syncOrCheck(srcFile, dstFile, label) {
 
 const presentGames = GAMES.filter((g) => fs.existsSync(path.join(WORK_ROOT, g, 'package.json')));
 if (presentGames.length === 0) {
-  console.log('提醒：單獨檢查官網目錄，未找到相鄰四款遊戲目錄。');
+  console.log('提醒：單獨檢查官網目錄，未找到相鄰的遊戲目錄。');
   process.exit(0);
 }
 if (presentGames.length !== GAMES.length) {
-  errors.push(`預期找到 4 款遊戲目錄，實際只找到：${presentGames.join(', ')}`);
+  errors.push(`預期找到 ${GAMES.length} 款遊戲目錄，實際只找到：${presentGames.join(', ')}`);
 }
 
 for (const g of presentGames) {
@@ -101,8 +101,8 @@ for (const g of presentGames) {
       `${g}/public/${rel}`,
     );
   }
-  // 聊天視窗裡的四款遊戲小圖示（官網 icons/ → 遊戲 chat-img/）
-  for (const f of ['liar-dice-cup.webp', 'werewolf.webp', 'chinese-chess.webp', 'texas-holdem-chip.webp']) {
+  // 聊天視窗裡的遊戲小圖示（官網 icons/ → 遊戲 chat-img/）
+  for (const f of ['liar-dice-cup.webp', 'werewolf.webp', 'chinese-chess.webp', 'texas-holdem-chip.webp', 'avalon.webp']) {
     syncOrCheck(path.join(TOOLBOX, 'public', 'icons', f), path.join(gameRoot, 'public', 'chat-img', f), `${g}/public/chat-img/${f}`);
   }
   // 版號一升，app.js 的戳記要跟著換（v0.14.0 → ?v=0140）：開著網頁的人靠它知道有新版（hall.js 的 watchVersion）
@@ -134,7 +134,7 @@ if (fs.existsSync(path.join(TOOLBOX, 'public', 'shop-closed.css'))) {
   errors.push('newformula-toolbox/public/shop-closed.css 舊整修中樣式尚未移除');
 }
 
-// 四款遊戲彼此共用的 hall / lobby / tables（以 liar-dice 為基準）
+// 五款遊戲彼此共用的 hall / lobby / tables（以 liar-dice 為基準）
 if (presentGames.includes('liar-dice')) {
   const baseGame = path.join(WORK_ROOT, 'liar-dice');
   for (const g of presentGames.filter((x) => x !== 'liar-dice')) {
@@ -155,4 +155,4 @@ if (errors.length > 0) {
   process.exit(1);
 }
 
-console.log(`PASS 五個專案共用檔案 100% 一致（共核對 ${checkedPairs} 組複本）`);
+console.log(`PASS 官網和五款遊戲的共用檔案 100% 一致（共核對 ${checkedPairs} 組複本）`);

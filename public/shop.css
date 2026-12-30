@@ -1188,16 +1188,18 @@ dialog:not([open]) .nf-np--dynamic::after,
 /* 雷電降臨：烏雲旋渦＋分岔高壓寫實閃電＋電漿環＋飛濺電弧 */
 .nf-thun-cloud {
   position: absolute;
-  left: -68px;
-  top: -22px;
-  width: 136px;
-  height: 46px;
-  border-radius: 50%;
+  left: -84px;
+  top: -40px;
+  width: 168px;
+  height: 80px;
   background:
-    radial-gradient(circle at 30% 55%, rgba(30, 38, 68, .92) 0 44%, transparent 64%),
-    radial-gradient(circle at 70% 55%, rgba(26, 34, 62, .92) 0 44%, transparent 64%),
-    radial-gradient(ellipse at 50% 60%, rgba(112, 186, 255, .55) 0%, rgba(22, 28, 52, .94) 55%, transparent 82%);
-  filter: drop-shadow(0 6px 14px rgba(72, 162, 255, .55));
+    radial-gradient(24px 15px at 50% 74%, rgba(140, 205, 255, .75), transparent),
+    radial-gradient(30px 21px at 27% 58%, rgba(38, 47, 82, .97) 52%, transparent),
+    radial-gradient(28px 20px at 74% 57%, rgba(34, 43, 76, .97) 52%, transparent),
+    radial-gradient(34px 27px at 42% 42%, rgba(52, 63, 104, .97) 50%, transparent),
+    radial-gradient(31px 24px at 60% 44%, rgba(44, 54, 92, .97) 50%, transparent),
+    radial-gradient(72px 16px at 50% 66%, rgba(24, 31, 58, .97) 55%, transparent);
+  filter: drop-shadow(0 6px 12px rgba(72, 162, 255, .5));
 }
 .nf-ent-bolt-svg {
   position: absolute;

@@ -23,8 +23,8 @@ export function statsFixture({ unavailable = [], errors = 0, failed = false, wor
       const plots = {
         workers: [...grouped({ requests: workerRequests, errors }), ...(invocations?.workers ?? []).map(invocation)],
         pages: [...grouped({ requests: 123, errors: 0 }), ...(invocations?.pages ?? []).map(invocation)],
-        views: [['newformula.pages.dev', 645], ['werewolf', 329], ['texas-holdem', 257], ['liar-dice', 186], ['chinese-chess', 104],
-          ['private-stats-preview.newformula.pages.dev', 2], ['werewolf-preview', 1], ['texas-holdem-preview', 3],
+        views: [['newformula.pages.dev', 645], ['avalon', 88], ['werewolf', 329], ['texas-holdem', 257], ['liar-dice', 186], ['chinese-chess', 104],
+          ['private-stats-preview.newformula.pages.dev', 2], ['werewolf-preview', 1], ['avalon-preview', 6], ['texas-holdem-preview', 3],
           ['liar-dice-preview', 4], ['chinese-chess-preview', 5], ['unrelated.example', 999]]
           .map(([host, count]) => ({ dimensions: { requestHost: host.includes('.') ? host : `${host}.gametime-library-f5948618.workers.dev`, requestPath: '/' }, count }))
           // 在官網底下玩的算那款遊戲的（這裡從上面各扣掉一些，加起來還是一樣多）
@@ -46,7 +46,7 @@ export function statsFixture({ unavailable = [], errors = 0, failed = false, wor
     if (gh.hostname !== 'api.github.com') throw new Error('Unexpected fixture host');
     if (unavailable.includes('github')) return Response.json({ privateRawField: 'fixture-raw' }, { status: 403 });
     if (gh.pathname === '/user/repos') return Response.json([
-      ...['newformula-toolbox', 'werewolf', 'texas-holdem', 'liar-dice', 'chinese-chess'].map((name, i) => ({ name, size: 15000 - i, pushed_at: '2026-12-01T09:15:00Z', default_branch: 'main', node_id: 'fixture-repo' })),
+      ...['newformula-toolbox', 'avalon', 'werewolf', 'texas-holdem', 'liar-dice', 'chinese-chess'].map((name, i) => ({ name, size: 15000 - i, pushed_at: '2026-12-01T09:15:00Z', default_branch: 'main', node_id: 'fixture-repo' })),
       ...extra ? extraRepos : [],
     ]);
     assert.ok(gh.pathname.endsWith('/actions/runs'));
@@ -85,8 +85,8 @@ export async function runPrivateStatsTests() {
   const body = await own.text();
   assert.doesNotMatch(body, /fixture-(?:cf|gh|account|bucket|db|namespace|raw|repo|run)/);
   const info = JSON.parse(body);
-  assert.equal(info.traffic, 1521);
-  assert.deepEqual(info.sites.map((site) => site.views), [645, 329, 257, 186, 104], '在官網底下玩的算那款遊戲，不算官網');
+  assert.equal(info.traffic, 1609);
+  assert.deepEqual(info.sites.map((site) => site.views), [645, 88, 329, 257, 186, 104], '在官網底下玩的算那款遊戲，不算官網');
   assert.equal(info.r2Bytes, 4.2e9);
   assert.equal(info.errors, 0);
   assert.equal(info.quotas[0].used, 81357);
@@ -160,21 +160,21 @@ export async function runPrivateStatsTests() {
   assert.equal(partial.quotas[0].used, null);
   assert.equal(partial.quotas[2].used, null);
   assert.equal(partial.quotas[4].used, 190000);
-  assert.equal(partial.github.projects[1].check, 'failed');
+  assert.equal(partial.github.projects[2].check, 'failed');
 
   const healthy = await makeStatsLoader({ clock: () => start, fetcher: statsFixture({ workerRequests: 100 }) })(statsTestEnv);
   assert.deepEqual(healthy.summary, { level: 'green', red: [], yellow: [], unstable: false, incomplete: false });
-  assert.deepEqual(healthy.github.projects.map((p) => p.check), ['passed', 'none', 'none', 'none', 'none']);
+  assert.deepEqual(healthy.github.projects.map((p) => p.check), ['passed', 'none', 'none', 'none', 'none', 'none']);
   const envHandler = makeStatsHandler(makeStatsLoader({ clock: () => start, fetcher: statsFixture({ workerRequests: 100 }) }));
   const atHost = async (host) => (await envHandler({
     request: new Request('https://' + host + '/api/private/stats', { headers: { Cookie: cookie } }), env: statsTestEnv,
   })).json();
   const demo = await atHost('private-stats-preview.newformula.pages.dev');
-  assert.deepEqual(demo.sites.map((site) => site.views), [2, 1, 3, 4, 5]);
-  assert.equal(demo.traffic, 15);
+  assert.deepEqual(demo.sites.map((site) => site.views), [2, 6, 1, 3, 4, 5]);
+  assert.equal(demo.traffic, 21);
   const production = await atHost('newformula.pages.dev');
-  assert.deepEqual(production.sites.map((site) => site.views), [645, 329, 257, 186, 104]);
-  assert.equal(production.traffic, 1521);
+  assert.deepEqual(production.sites.map((site) => site.views), [645, 88, 329, 257, 186, 104]);
+  assert.equal(production.traffic, 1609);
   const quiet = await makeStatsLoader({ clock: () => start, fetcher: async (...args) => {
     const res = await upstream(...args);
     const data = await res.json();
@@ -182,7 +182,7 @@ export async function runPrivateStatsTests() {
     if (account?.views) account.views = account.views.slice(0, 1);
     return Response.json(data);
   } })(statsTestEnv);
-  assert.deepEqual(quiet.sites.map((site) => site.views), [642, 0, 0, 0, 0]);
+  assert.deepEqual(quiet.sites.map((site) => site.views), [642, 0, 0, 0, 0, 0]);
   assert.equal(quiet.traffic, 642);
   const githubUnavailable = await makeStatsLoader({ clock: () => start, fetcher: statsFixture({ workerRequests: 100, unavailable: ['github'] }) })(statsTestEnv);
   assert.equal(githubUnavailable.summary.level, 'yellow');

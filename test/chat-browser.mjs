@@ -311,7 +311,7 @@ async function run() {
       shift += 61e3;
       await mobile.locator('#ch-go').click();
       await shot(mobile, '手機-揪團');
-      assert.deepEqual(await mobile.locator('.ch-games span').allTextContents(), ['德州撲克・21點', '決戰象棋', '狼人殺', '吹牛骰子']);
+      assert.deepEqual(await mobile.locator('.ch-games span').allTextContents(), ['阿瓦隆', '德州撲克・21點', '決戰象棋', '狼人殺', '吹牛骰子']);
       await mobile.locator('.ch-games label', { hasText: '德州撲克' }).click();
       assert.deepEqual(await mobile.locator('.ch-opts span').allTextContents(), Object.values(rules.GAMES['texas-holdem'].opts));
       await mobile.locator('.ch-games label', { hasText: '吹牛骰子' }).click();
@@ -503,13 +503,13 @@ async function run() {
       game.info = { ids: [], guests: 0, busy: [arco.id] };
       shift += 61e3;
       await talk(seed['Mia'], '有人是狼嗎');
-      await pc.locator('#ch-note', { hasText: '狼人殺打完這局才能看' }).waitFor();
+      await pc.locator('#ch-note', { hasText: '打完這局才能看' }).waitFor();
       assert.equal(await pc.locator('.ch-m').count(), 0, '一句都不能看到');
       assert.equal(await pc.locator('#ch-side').isVisible(), false, '名單也收起來');
       await shot(pc, '電腦-狼人殺鎖住');
       shift += 4e3;
       await pc.locator('#ch-note button').click();
-      await pc.locator('#ch-note', { hasText: '狼人殺打完這局才能看' }).waitFor();
+      await pc.locator('#ch-note', { hasText: '打完這局才能看' }).waitFor();
       assert.equal(await pc.locator('.ch-m').count(), 0);
       game.info = { exists: true, playerCount: 2, maxPlayers: 6, phase: 'waiting' };
       shift += 4e3;
@@ -683,7 +683,7 @@ async function run() {
       await sw.click();
       await said('目前關閉中');
       assert.deepEqual([h.hall.zone.closed, h.hall.zone.left, sql.prepare("SELECT enabled FROM game_controls WHERE name = 'zone_closed'").get().enabled], [true, [], 1]);
-      assert.equal(game.asked.filter(([u, i]) => String(u).endsWith('/api/zone') && JSON.parse(i.body).closed === true).length, 4, '四款都要通知');
+      assert.equal(game.asked.filter(([u, i]) => String(u).endsWith('/api/zone') && JSON.parse(i.body).closed === true).length, Object.keys(rules.GAMES).length, '每一款都要通知');
       await shot(boss, '電腦-開關-關閉後');
       // 正在聊天的人：視窗收起來、斷線，後面就是大叉叉
       const look = (page) => page.evaluate(() => {
@@ -691,7 +691,7 @@ async function run() {
         return { sign: seen(sign) && sign.textContent, cards: [...document.querySelectorAll('#rack .slot')].map((e) => e.inert), balls: document.getElementById('balls').inert, chat: document.getElementById('ch-dlg').open,
           bar: ['ch-card', 'ch-bar'].map((id) => document.getElementById(id)).filter(seen).map((e) => [e.inert, e.textContent.includes('目前關閉中')]), wide: document.documentElement.scrollWidth <= document.documentElement.clientWidth };
       });
-      const SHUT = { sign: '目前關閉中', cards: [true, true, true, true], balls: true, chat: false, bar: [[true, true]], wide: true };
+      const SHUT = { sign: '目前關閉中', cards: Object.keys(rules.GAMES).map(() => true), balls: true, chat: false, bar: [[true, true]], wide: true };
       await talker.locator('.zone-x').waitFor();
       assert.deepEqual(await look(talker), SHUT);
       assert.equal(h.hall.online(), h.hall.sockets('chat').filter((s) => s.readyState === 1).length);

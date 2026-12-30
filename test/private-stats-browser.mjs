@@ -165,7 +165,7 @@ try {
   assert.equal(await toggle.textContent(), '數據');
   assert.equal(requests.stats, 1);
   assert.match(await page.locator('#stats-summary').textContent(), /網站後台今天被呼叫幾次/);
-  assert.match(await panel.textContent(), /1,521 次瀏覽/);
+  assert.match(await panel.textContent(), /1,609 次瀏覽/);
   assert.match(await panel.textContent(), /資料庫：存放空間〔D1〕暫時讀不到/);
   assert.deepEqual(await panel.locator('.stats-quota-group > summary').allTextContents(), ['資料庫', '遊戲房間']);
   assert.equal(await page.locator('#stats-d1-group').getAttribute('open'), null);
@@ -180,12 +180,12 @@ try {
     [['ok', 'GitHub ✓ 正常 檢查都通過'], ['near', 'Cloudflare ⚠ 快滿了 最高用到 81%'], ['按鈕', 'Firebase 看用量 › 點開看']]);
   assert.deepEqual(await panel.locator('.stats-section h3').allTextContents(), ['Cloudflare 免費額度', 'Firebase 免費額度', 'GitHub', '聊天大廳今天的用量', '各網站今天被開的次數']);
   assert.match(await panel.textContent(), /11 點歸零/);
-  assert.equal(await page.locator('#stats-sites progress.blue').count(), 5);
+  assert.equal(await page.locator('#stats-sites progress.blue').count(), 6);
   await page.locator('#stats-rooms-group > summary').click();
   assert.match(await panel.innerText(), /遊戲房間：存放空間/);
   assert.equal(await panel.locator('.stats-project .stats-warn').count(), 0);
   assert.equal(await panel.locator('.stats-project .stats-pass').count(), 1);
-  assert.equal(await panel.locator('.stats-project .stats-note').count(), 5);
+  assert.equal(await panel.locator('.stats-project .stats-note').count(), 6);
   assert.doesNotMatch(await panel.innerText(), /無檢查紀錄/);
   assert.match(await panel.innerText(), /遊戲裡每個動作都會算一次/);
   assert.equal(await panel.locator('.stats-value').filter({ hasText: /筆/ }).count(), 5); // 含聊天大廳那一列

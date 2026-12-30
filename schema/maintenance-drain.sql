@@ -30,4 +30,15 @@ WHERE e.action_type = 'entry'
   AND NOT EXISTS (
     SELECT 1 FROM werewolf_ledger r WHERE r.match_id = e.match_id AND r.player_id = e.player_id
       AND r.action_type = 'refund' AND r.delta = -e.delta
+  )
+UNION ALL
+SELECT 'avalon', COUNT(DISTINCT e.match_id)
+FROM avalon_ledger e
+WHERE e.action_type = 'entry'
+  AND NOT EXISTS (
+    SELECT 1 FROM avalon_ledger s WHERE s.match_id = e.match_id AND s.action_type = 'settled'
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM avalon_ledger r WHERE r.match_id = e.match_id AND r.player_id = e.player_id
+      AND r.action_type = 'refund' AND r.delta = -e.delta
   );

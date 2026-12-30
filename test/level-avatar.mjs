@@ -207,7 +207,7 @@ export async function runLevelAvatarTests() {
   assert.equal(levelOf(999999).lv, 10);
   assert.equal(levelOf(999999).next, null);
   assert.equal(DAILY_CAP, 150);
-  assert.deepEqual(POINTS, { 'liar-dice': 2, 'texas-holdem': 2, 'chinese-chess': 12, werewolf: 25 });
+  assert.deepEqual(POINTS, { 'liar-dice': 2, 'texas-holdem': 2, 'chinese-chess': 12, werewolf: 25, avalon: 25 });
 
   // 2. 每日上限 & 跨台灣午夜歸零
   await checkDailyCap(awardMatchXp);

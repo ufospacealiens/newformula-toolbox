@@ -9,6 +9,19 @@
 # 圖示：放在 icons 資料夾的檔名
 # 人數：幾個人可以一起玩（會顯示在說明牌）
 
+代號：avalon
+名稱：阿瓦隆
+說明：跟朋友圍一桌出任務，找出混在裡面的壞人
+類型：遊戲
+系統：手機、電腦都能玩
+人數：5～10 人連線
+顏色：紫
+圖示：avalon.webp
+上線日期：2026-12-30
+版本：1.0.0
+更新日期：2026-12-30
+網址：https://newformula.pages.dev/play/avalon/
+
 代號：texas-holdem
 名稱：德州撲克・21點
 說明：跟朋友開房連線，荷官發牌，也能玩 21 點
@@ -18,8 +31,8 @@
 顏色：紫
 圖示：texas-holdem-chip.webp
 上線日期：2026-12-09
-版本：0.17.1
-更新日期：2026-12-29
+版本：0.17.2
+更新日期：2026-12-30
 網址：https://newformula.pages.dev/play/texas-holdem/
 
 代號：chinese-chess
@@ -31,8 +44,8 @@
 顏色：紫
 圖示：chinese-chess.webp
 上線日期：2026-12-05
-版本：0.10.1
-更新日期：2026-12-29
+版本：0.10.2
+更新日期：2026-12-30
 網址：https://newformula.pages.dev/play/chinese-chess/
 
 代號：werewolf
@@ -44,8 +57,8 @@
 顏色：紫
 圖示：werewolf.webp
 上線日期：2026-12-04
-版本：0.11.1
-更新日期：2026-12-29
+版本：0.11.2
+更新日期：2026-12-30
 網址：https://newformula.pages.dev/play/werewolf/
 
 代號：liar-dice
@@ -57,6 +70,6 @@
 顏色：紫
 圖示：liar-dice-cup.webp
 上線日期：2026-11-26
-版本：0.16.1
-更新日期：2026-12-29
+版本：0.16.2
+更新日期：2026-12-30
 網址：https://newformula.pages.dev/play/liar-dice/

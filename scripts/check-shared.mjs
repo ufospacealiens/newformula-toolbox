@@ -88,6 +88,15 @@ if (presentGames.length !== GAMES.length) {
   errors.push(`預期找到 ${GAMES.length} 款遊戲目錄，實際只找到：${presentGames.join(', ')}`);
 }
 
+// 開了「減少動態效果」的手機也要看得到特效（主意大師 2026-12-30：朋友的 iPhone 開了這個設定，翻牌整段不見）。
+// 只有背景裝飾可以關，而且那一行要寫「裝飾可關：是什麼」
+for (const root of [TOOLBOX, ...presentGames.map((g) => path.join(WORK_ROOT, g))]) {
+  const dir = path.join(root, 'public');
+  for (const f of fs.readdirSync(dir).filter((x) => /\.(js|css)$/.test(x))) fs.readFileSync(path.join(dir, f), 'utf8').split('\n').forEach((s, i) => {
+    if (s.includes('prefers-reduced-motion') && !s.includes('裝飾可關')) errors.push(`${path.basename(root)}/public/${f}:${i + 1} 開了「減少動態效果」就不演：特效要照演；真的只是背景裝飾，才在那一行寫「裝飾可關」`);
+  });
+}
+
 for (const g of presentGames) {
   const gameRoot = path.join(WORK_ROOT, g);
   // 1. 帳號與商店伺服器正本 lib/game-server.js === src/account.js

@@ -88,10 +88,6 @@ function ensureFxLayer() {
   return fxLayer;
 }
 
-const calmQuery = typeof window !== 'undefined' && window.matchMedia
-  ? window.matchMedia('(prefers-reduced-motion: reduce)')
-  : { matches: false };
-
 function wa(el, keyframes, options) {
   if (!el || typeof el.animate !== 'function') return Promise.resolve();
   const anim = el.animate(keyframes, { fill: 'forwards', ...options });
@@ -314,13 +310,6 @@ async function runEntranceOnContainer(container, cx, cy, itemId, targetEl = null
 
   const killTimer = setTimeout(() => anchor.remove(), 2400);
   try {
-    if (calmQuery.matches) {
-      const halo = makeEl('div', 'nf-ent-halo');
-      anchor.append(halo);
-      await wa(halo, [{ opacity: 0, transform: 'scale(.7)' }, { opacity: 0.9, transform: 'scale(1.1)' }, { opacity: 0, transform: 'scale(1.2)' }], { duration: 900 });
-      return;
-    }
-
     if (itemId === 'ent_carpet') {
       // 1) 巨星紅毯：華麗金邊天鵝絨紅毯鋪開＋黃金柱光暈＋雙交錯舞台聚光燈＋星芒快門閃光燈＋金粉星光
       const carpet = makeEl('div', 'nf-ent-carpet');
@@ -882,7 +871,7 @@ function paidFx(rect, price) {
   coin.alt = '';
   e.append(coin, `-${price}`); // 用一般的「-」：有幾款的粗字型沒有「−」，會變細
   ensureFxLayer().append(e);
-  const at = (up, k = 1) => `translate3d(${x.toFixed(1)}px, ${(y - (calmQuery.matches ? 0 : up)).toFixed(1)}px, 0) translate(-50%, -100%) scale(${calmQuery.matches ? 1 : k})`;
+  const at = (up, k = 1) => `translate3d(${x.toFixed(1)}px, ${(y - up).toFixed(1)}px, 0) translate(-50%, -100%) scale(${k})`;
   e.animate([{ transform: at(-10, .5), opacity: 0, easing: 'cubic-bezier(.2,.9,.3,1.3)' }, { transform: at(2, 1.12), opacity: 1, offset: .1 }, { transform: at(4), opacity: 1, offset: .18 }, { transform: at(12), opacity: 1, offset: .74, easing: 'ease-in' }, { transform: at(30), opacity: 0 }], { duration: 1800, delay: WINDUP_MS, fill: 'both' }).onfinish = () => e.remove();
 }
 
@@ -903,7 +892,7 @@ export async function playPropThrowFx({ propId, getFromRect, getToRect, hitMe = 
   let ty = toR0 ? toR0.top + toR0.height / 2 : (window.innerHeight / 3);
 
   preloadShopImage(prop.img);
-  const dist = Math.hypot(tx - fx, ty - fy), ux = dist ? (tx - fx) / dist : 0, uy = dist ? (ty - fy) / dist : -1, still = calmQuery.matches; // ux、uy：往對方的方向
+  const dist = Math.hypot(tx - fx, ty - fy), ux = dist ? (tx - fx) / dist : 0, uy = dist ? (ty - fy) / dist : -1; // ux、uy：往對方的方向
   const soft = propId === 'beer', flightMs = Math.round(Math.max(420, Math.min(700, 300 + dist * .8)));
   setTimeout(() => playShopSfx(prop.sfx), Math.max(0, WINDUP_MS + flightMs - SFX_HIT_MS));
 
@@ -911,10 +900,8 @@ export async function playPropThrowFx({ propId, getFromRect, getToRect, hitMe = 
   layer.append(root);
   const hardCleanup = setTimeout(() => root.remove(), 2350 + WINDUP_MS + flightMs - 450);
   // 丟的人：身體往後拉，再往對方那邊甩一下
-  if (!still) {
-    const at = (d, r, s = 1) => `translate(${(ux * d).toFixed(1)}px, ${(uy * d).toFixed(1)}px) rotate(${(ux >= 0 ? r : -r).toFixed(1)}deg) scale(${s})`;
-    if (fromR) sway(getFromRect, [{ transform: at(0, 0), easing: 'cubic-bezier(.3,0,.4,1)' }, { transform: at(-9, -13, .97), offset: .36, easing: 'cubic-bezier(.5,0,.2,1)' }, { transform: at(15, 15, 1.07), offset: .56, easing: 'cubic-bezier(.3,0,.3,1)' }, { transform: at(-2, -3), offset: .8 }, { transform: at(0, 0) }], { duration: 470 });
-  }
+  const at = (d, r, s = 1) => `translate(${(ux * d).toFixed(1)}px, ${(uy * d).toFixed(1)}px) rotate(${(ux >= 0 ? r : -r).toFixed(1)}deg) scale(${s})`;
+  if (fromR) sway(getFromRect, [{ transform: at(0, 0), easing: 'cubic-bezier(.3,0,.4,1)' }, { transform: at(-9, -13, .97), offset: .36, easing: 'cubic-bezier(.5,0,.2,1)' }, { transform: at(15, 15, 1.07), offset: .56, easing: 'cubic-bezier(.3,0,.3,1)' }, { transform: at(-2, -3), offset: .8 }, { transform: at(0, 0) }], { duration: 470 });
 
   try {
     // 階段一：飛行（0.46s）
@@ -930,18 +917,16 @@ export async function playPropThrowFx({ propId, getFromRect, getToRect, hitMe = 
     const way = Array.from({ length: 13 }, (_, i) => { const t = i / 12, [x, y] = path(t); return { transform: spot(x, y, .95 + 1.7 * t * (1 - t) + .15 * t, spin * t), opacity: 1, offset: fit(t) }; });
     const [px, py] = [fx + ux * 6, fy + uy * 6];
     const flightJobs = [wa(fly, [{ transform: spot(px, py, .3, 0), opacity: 0, offset: 0, easing: 'cubic-bezier(.2,.8,.3,1)' }, { transform: spot(px, py, .95, 0), opacity: 1, offset: .35 * WINDUP_MS / all }, ...way], { duration: all })];
-    if (!still) {
-      const shade = makeEl('div', 'nf-prop-shade'), line = (t) => `translate3d(${(hx + (tx - hx) * t).toFixed(1)}px, ${(hy + (ty - hy) * t + 24).toFixed(1)}px, 0) scale(${(1 - 1.8 * t * (1 - t)).toFixed(2)})`;
-      root.prepend(shade);
-      flightJobs.push(wa(shade, [0, .25, .5, .75, 1].map((t) => ({ transform: line(t), opacity: .5 - 1.2 * t * (1 - t) })), { duration: flightMs, delay: WINDUP_MS }));
-      if (!soft) for (const [late, dim] of [[38, .34], [76, .16]]) { // 甩出去的殘影
-        const ghost = fly.cloneNode();
-        root.prepend(ghost);
-        flightJobs.push(wa(ghost, way.map((k, i) => ({ transform: k.transform, opacity: i && i < 12 ? dim : 0, offset: i / 12 })), { duration: flightMs, delay: WINDUP_MS + late }));
-      }
+    const shade = makeEl('div', 'nf-prop-shade'), line = (t) => `translate3d(${(hx + (tx - hx) * t).toFixed(1)}px, ${(hy + (ty - hy) * t + 24).toFixed(1)}px, 0) scale(${(1 - 1.8 * t * (1 - t)).toFixed(2)})`;
+    root.prepend(shade);
+    flightJobs.push(wa(shade, [0, .25, .5, .75, 1].map((t) => ({ transform: line(t), opacity: .5 - 1.2 * t * (1 - t) })), { duration: flightMs, delay: WINDUP_MS }));
+    if (!soft) for (const [late, dim] of [[38, .34], [76, .16]]) { // 甩出去的殘影
+      const ghost = fly.cloneNode();
+      root.prepend(ghost);
+      flightJobs.push(wa(ghost, way.map((k, i) => ({ transform: k.transform, opacity: i && i < 12 ? dim : 0, offset: i / 12 })), { duration: flightMs, delay: WINDUP_MS + late }));
     }
 
-    if (propId === 'bomb' && !calmQuery.matches) {
+    if (propId === 'bomb') {
       // 炸彈飛行時引信高速迸射亮橘白火花
       for (let i = 0; i < 10; i++) {
         const u = (i + 0.8) / 11;
@@ -969,17 +954,15 @@ export async function playPropThrowFx({ propId, getFromRect, getToRect, hitMe = 
     }
 
     // 被打中的人：頭往後彈、壓扁一下再彈回來；打到的是我，桌子也震一下（只震桌子：震整頁的話，釘在底下的按鈕會跳掉）
-    if (!still) {
-      const hard = { slipper: 20, bomb: 24, cake: 17, tomato: 15, egg: 14 }[propId] || 4, tilt = (ux >= 0 ? 1 : -1) * (soft ? 5 : 16);
-      const back = (d, r, sx = 1, sy = 1) => `translate(${(ux * hard * d).toFixed(1)}px, ${(uy * hard * d).toFixed(1)}px) rotate(${(tilt * r).toFixed(1)}deg) scale(${sx}, ${sy})`;
-      if (toR0) sway(getToRect, [{ transform: back(0, 0), easing: 'cubic-bezier(.1,.9,.3,1)' }, { transform: back(1, 1, 1.13, .85), offset: .13 }, { transform: back(-.42, -.55, .95, 1.07), offset: .38 }, { transform: back(.2, .28, 1.03, .98), offset: .62 }, { transform: back(-.07, -.1), offset: .82 }, { transform: back(0, 0) }], { duration: propId === 'bomb' ? 760 : 560, easing: 'ease-out' });
-      if (hitMe && !soft) nudge((liveTo?.el || toR0?.el)?.closest('.bj-scene, #dice-table, .table-wrap') || document.querySelector('.board-wrap'), [0, 1, -.7, .45, -.2, 0].map((k) => ({ transform: `translate(${(ux * 9 * k).toFixed(1)}px, ${(uy * 9 * k).toFixed(1)}px)` })), { duration: 300 });
-      if (!soft) {
-        const pow = makeEl('div', 'nf-prop-pow');
-        root.append(pow);
-        const o = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) `;
-        void wa(pow, [{ transform: `${o}scale(.4)`, opacity: 1 }, { transform: `${o}scale(1.5)`, opacity: 0 }], { duration: 240, easing: 'ease-out' });
-      }
+    const hard = { slipper: 20, bomb: 24, cake: 17, tomato: 15, egg: 14 }[propId] || 4, tilt = (ux >= 0 ? 1 : -1) * (soft ? 5 : 16);
+    const back = (d, r, sx = 1, sy = 1) => `translate(${(ux * hard * d).toFixed(1)}px, ${(uy * hard * d).toFixed(1)}px) rotate(${(tilt * r).toFixed(1)}deg) scale(${sx}, ${sy})`;
+    if (toR0) sway(getToRect, [{ transform: back(0, 0), easing: 'cubic-bezier(.1,.9,.3,1)' }, { transform: back(1, 1, 1.13, .85), offset: .13 }, { transform: back(-.42, -.55, .95, 1.07), offset: .38 }, { transform: back(.2, .28, 1.03, .98), offset: .62 }, { transform: back(-.07, -.1), offset: .82 }, { transform: back(0, 0) }], { duration: propId === 'bomb' ? 760 : 560, easing: 'ease-out' });
+    if (hitMe && !soft) nudge((liveTo?.el || toR0?.el)?.closest('.bj-scene, #dice-table, .table-wrap') || document.querySelector('.board-wrap'), [0, 1, -.7, .45, -.2, 0].map((k) => ({ transform: `translate(${(ux * 9 * k).toFixed(1)}px, ${(uy * 9 * k).toFixed(1)}px)` })), { duration: 300 });
+    if (!soft) {
+      const pow = makeEl('div', 'nf-prop-pow');
+      root.append(pow);
+      const o = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) `;
+      void wa(pow, [{ transform: `${o}scale(.4)`, opacity: 1 }, { transform: `${o}scale(1.5)`, opacity: 0 }], { duration: 240, easing: 'ease-out' });
     }
 
     const hit = makeEl('div', 'nf-fx-anchor');
@@ -1145,37 +1128,35 @@ export async function playPropThrowFx({ propId, getFromRect, getToRect, hitMe = 
         ], { duration: 1580, delay: 90 }),
       ];
 
-      if (!calmQuery.matches) {
-        // 7. 6 團翻滾爆炸濃煙（由火光映紅轉深灰擴散上升）
-        for (let i = 0; i < 6; i++) {
-          const ang = (i / 6) * Math.PI * 2 + (i % 2 ? 0.25 : -0.18);
-          const dist = 28 + (i % 3) * 14;
-          const cx = Math.cos(ang) * dist;
-          const cy = Math.sin(ang) * dist;
-          const cl = makeEl('div', 'nf-boom-cloud');
-          hit.append(cl);
-          jobs.push(wa(cl, [
-            { transform: `translate3d(${(cx * 0.2).toFixed(1)}px, ${(cy * 0.2).toFixed(1)}px, 0) scale(.35) rotate(0deg)`, opacity: 0 },
-            { transform: `translate3d(${(cx * 0.78).toFixed(1)}px, ${(cy * 0.75).toFixed(1)}px, 0) scale(1.12) rotate(${(i % 2 ? 28 : -28)}deg)`, opacity: 0.92, offset: 0.26 },
-            { transform: `translate3d(${(cx * 1.18).toFixed(1)}px, ${(cy - 22).toFixed(1)}px, 0) scale(1.55) rotate(${(i % 2 ? 65 : -65)}deg)`, opacity: 0 },
-          ], { duration: 860 + (i % 3) * 110, delay: 40 + i * 24, easing: 'cubic-bezier(.16,.78,.28,1)' }));
-        }
+      // 7. 6 團翻滾爆炸濃煙（由火光映紅轉深灰擴散上升）
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2 + (i % 2 ? 0.25 : -0.18);
+        const dist = 28 + (i % 3) * 14;
+        const cx = Math.cos(ang) * dist;
+        const cy = Math.sin(ang) * dist;
+        const cl = makeEl('div', 'nf-boom-cloud');
+        hit.append(cl);
+        jobs.push(wa(cl, [
+          { transform: `translate3d(${(cx * 0.2).toFixed(1)}px, ${(cy * 0.2).toFixed(1)}px, 0) scale(.35) rotate(0deg)`, opacity: 0 },
+          { transform: `translate3d(${(cx * 0.78).toFixed(1)}px, ${(cy * 0.75).toFixed(1)}px, 0) scale(1.12) rotate(${(i % 2 ? 28 : -28)}deg)`, opacity: 0.92, offset: 0.26 },
+          { transform: `translate3d(${(cx * 1.18).toFixed(1)}px, ${(cy - 22).toFixed(1)}px, 0) scale(1.55) rotate(${(i % 2 ? 65 : -65)}deg)`, opacity: 0 },
+        ], { duration: 860 + (i % 3) * 110, delay: 40 + i * 24, easing: 'cubic-bezier(.16,.78,.28,1)' }));
+      }
 
-        // 8. 14 道高速飛濺火星碎片（依飛行角度拉長帶尾跡並受重力微下墜）
-        for (let i = 0; i < 14; i++) {
-          const ang = (i / 14) * Math.PI * 2 + ((i * 37) % 10 - 5) * 0.04;
-          const dist = 54 + (i % 4) * 16;
-          const ex = Math.cos(ang) * dist;
-          const ey = Math.sin(ang) * dist;
-          const deg = (ang * 180) / Math.PI;
-          const em = makeEl('div', i % 3 === 0 ? 'nf-boom-ember nf-boom-ember--hot' : 'nf-boom-ember');
-          hit.append(em);
-          jobs.push(wa(em, [
-            { transform: `translate3d(0, 0, 0) rotate(${deg.toFixed(0)}deg) scale(.4, .8)`, opacity: 1 },
-            { transform: `translate3d(${(ex * 0.58).toFixed(1)}px, ${(ey * 0.55).toFixed(1)}px, 0) rotate(${deg.toFixed(0)}deg) scale(1.4, 1)`, opacity: 1, offset: 0.34 },
-            { transform: `translate3d(${ex.toFixed(1)}px, ${(ey + 18).toFixed(1)}px, 0) rotate(${(deg + 14).toFixed(0)}deg) scale(.25, .4)`, opacity: 0 },
-          ], { duration: 480 + (i % 4) * 75, delay: 15 + (i % 3) * 18, easing: 'cubic-bezier(.14,.84,.28,1)' }));
-        }
+      // 8. 14 道高速飛濺火星碎片（依飛行角度拉長帶尾跡並受重力微下墜）
+      for (let i = 0; i < 14; i++) {
+        const ang = (i / 14) * Math.PI * 2 + ((i * 37) % 10 - 5) * 0.04;
+        const dist = 54 + (i % 4) * 16;
+        const ex = Math.cos(ang) * dist;
+        const ey = Math.sin(ang) * dist;
+        const deg = (ang * 180) / Math.PI;
+        const em = makeEl('div', i % 3 === 0 ? 'nf-boom-ember nf-boom-ember--hot' : 'nf-boom-ember');
+        hit.append(em);
+        jobs.push(wa(em, [
+          { transform: `translate3d(0, 0, 0) rotate(${deg.toFixed(0)}deg) scale(.4, .8)`, opacity: 1 },
+          { transform: `translate3d(${(ex * 0.58).toFixed(1)}px, ${(ey * 0.55).toFixed(1)}px, 0) rotate(${deg.toFixed(0)}deg) scale(1.4, 1)`, opacity: 1, offset: 0.34 },
+          { transform: `translate3d(${ex.toFixed(1)}px, ${(ey + 18).toFixed(1)}px, 0) rotate(${(deg + 14).toFixed(0)}deg) scale(.25, .4)`, opacity: 0 },
+        ], { duration: 480 + (i % 4) * 75, delay: 15 + (i % 3) * 18, easing: 'cubic-bezier(.14,.84,.28,1)' }));
       }
 
       // 9. 炸後焦黑冒煙（4 縷黑煙嫋嫋上升）

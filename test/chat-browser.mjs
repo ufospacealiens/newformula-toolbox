@@ -112,7 +112,8 @@ async function run() {
       }
       const file = path.join(PUB, url.pathname === '/' ? 'index.html' : url.pathname.slice(1));
       if (!file.startsWith(PUB) || !fs.existsSync(file)) return route.fulfill({ status: 404 });
-      return route.fulfill({ status: 200, body: fs.readFileSync(file), headers: { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Content-Security-Policy': CSP } });
+      const quick = file.endsWith('.css') ? '\n*, *::before, *::after { animation: none !important; transition: none !important; }' : ''; // 這支只測聊天，滑動先關掉，位置才量得準（網頁本身不再因為「減少動態效果」關動畫，2026-12-30）
+      return route.fulfill({ status: 200, body: quick ? fs.readFileSync(file, 'utf8') + quick : fs.readFileSync(file), headers: { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Content-Security-Policy': CSP } });
     });
     await ctx.routeWebSocket((u) => u.hostname === HOST, async (page) => {
       if (!net) { page.close({ code: 1011 }); return; }

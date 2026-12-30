@@ -1,9 +1,9 @@
 import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=f89b1338';
 import { ALL, HEAVY } from './font-chars.js?v=f6a4f21f';
-import { setStatsUnlocked } from './private-stats.js?v=9362db2b';
-import { initAccount, accountMode, myAccount, playUrl } from './account.js?v=b329ed97';
-import { guardBack } from './nf-ui.js?v=23b684c1';
-import { initChat, chatMode } from './chat.js?v=90ea8db5';
+import { setStatsUnlocked } from './private-stats.js?v=0b7b2021';
+import { initAccount, accountMode, myAccount, playUrl } from './account.js?v=b655b03c';
+import { guardBack } from './nf-ui.js?v=267a16d7';
+import { initChat, chatMode } from './chat.js?v=cf350265';
 import { initMusic, setMusicUnlocked, setMusicActive } from './music.js?v=51726a07';
 
 const $ = (id) => document.getElementById(id);
@@ -49,7 +49,7 @@ function ballSvg(symbol, color, className) {
   s.append(u);
   return s;
 }
-const touchOnly = window.matchMedia('(hover: none)'), calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+const touchOnly = window.matchMedia('(hover: none)');
 const fromHome = () => navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches; // 從主畫面的圖示打開的
 // PC 下載（橘紅）、網頁版（藍）與遊戲（紫）的差別：圖示、文字、顏色都不同
 const KIND = {
@@ -233,7 +233,7 @@ function fillPanel(t) {
   // 下載的工具都附上「跳警告怎麼辦」說明（使用者 2026-12-18 選 A）
   $('dl-help').hidden = !(kind.key === 'download' && t.url);
   // 電腦版換內容時淡入；手機由說明牌自己滑出
-  if (!phone.matches && !calm.matches) for (const e of [panel.querySelector('.p-head'), $('p-desc'), spec]) e.animate?.([{ transform: 'translateY(6px)', opacity: 0.2 }, { transform: 'none', opacity: 1 }], { duration: 220, easing: 'ease' });
+  if (!phone.matches) for (const e of [panel.querySelector('.p-head'), $('p-desc'), spec]) e.animate?.([{ transform: 'translateY(6px)', opacity: 0.2 }, { transform: 'none', opacity: 1 }], { duration: 220, easing: 'ease' });
 }
 
 function select(i, byUser) {

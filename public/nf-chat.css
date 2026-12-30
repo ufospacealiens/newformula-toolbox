@@ -94,7 +94,6 @@
   .ch-side { transform: translateX(100%); transition: transform .22s; }
   .ch-dlg.wide .ch-side { transform: none; }
 }
-@media (prefers-reduced-motion: reduce) { .ch-dlg, .ch-sidebox, .ch-side, .ch-top .ch-n svg { transition: none; } }
 
 /* 揪團卡片 */
 .ch-room { display: flex; align-items: center; gap: 9px; padding: 7px 9px; border: 1.5px solid var(--game); border-radius: 9px; background: var(--slot); }
@@ -179,7 +178,6 @@
 .ch-turn { position: fixed; top: var(--ch-turn-top, 40px); left: 50%; z-index: 4; display: flex; align-items: center; gap: 14px; min-height: 38px; padding: 0 18px; border: 2px solid var(--ink); border-radius: 19px; background: var(--gold); box-shadow: 0 0 14px var(--gold); color: var(--ink); font-size: 16px; font-weight: 900; white-space: nowrap; transform: translateX(-50%); cursor: pointer; animation: ch-glow 1.1s ease-in-out infinite alternate; }
 .ch-turn b { font-variant-numeric: tabular-nums; }
 @keyframes ch-glow { from { box-shadow: 0 0 6px var(--gold); } to { box-shadow: 0 0 20px 4px var(--gold); } }
-@media (prefers-reduced-motion: reduce) { .ch-turn { animation: none; } }
 /* 鍵盤打開時，視窗縮到剩下看得到的地方（位置由 nf-chat.js 算） */
 .ch-dlg.kb { top: var(--kb-top); bottom: auto; height: var(--kb-h); min-height: 0; margin-block: 0; }
 :host .ch-dlg.kb { top: var(--kb-top); bottom: auto; height: var(--kb-h); }

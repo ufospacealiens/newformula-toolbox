@@ -191,12 +191,6 @@ dialog:not([open]) .nf-np--dynamic::after,
 [hidden] .nf-np--dynamic::after {
   animation-play-state: paused !important;
 }
-@media (prefers-reduced-motion: reduce) {
-  .nf-np--dynamic::before,
-  .nf-np--dynamic::after {
-    animation: none !important;
-  }
-}
 
 /* ==================== 2. 稱號紅底金框小招牌（7 個字在 375 手機上不切掉、不換行） ==================== */
 .nf-title-badge {
@@ -388,10 +382,6 @@ dialog:not([open]) .nf-np--dynamic::after,
 .nf-shop-sign-glow::before { content: attr(data-t); }
 @keyframes nf-sign-blink { 50% { opacity: .18; } }
 @keyframes nf-sign-glow { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) {
-  .nf-shop-sign::before, .nf-shop-sign::after, .nf-shop-sign-glow { animation: none; }
-  .nf-shop-sign-glow { opacity: 0; }
-}
 
 .nf-shop-lcd {
   height: 38px;
@@ -1604,12 +1594,6 @@ dialog:not([open]) .nf-np--dynamic::after,
   bottom: calc(10px + env(safe-area-inset-bottom, 0px));
   width: min(420px, calc(100vw - 16px));
   transform: translateX(-50%);
-}
-@media (prefers-reduced-motion: reduce) {
-  .nf-prop-picking .is-prop-target,
-  .nf-prop-picking .cc-prop-target,
-  .nf-prop-picking .th-prop-target,
-  .nf-prop-picking .ww-prop-target .tok-ring { animation: none; box-shadow: 0 0 0 3px #ff3b30; }
 }
 
 /* ===== 我的收藏 B：目前穿戴三格＋自己有的清單（2026-12-21 主意大師選 B） ===== */

@@ -15,10 +15,9 @@ import {
   unlockShopAudio,
   SHOP_ITEM_BY_ID,
   RENAME_CARD_ID,
-} from './nf-ui.js?v=23b684c1';
+} from './nf-ui.js?v=267a16d7';
 
 const $ = (id) => document.getElementById(id);
-const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 const fmt = (n) => Math.max(0, Math.round(n)).toLocaleString('en-US');
 const NEW_FLAG = 'nf-game-new';
 const AVATAR_UPLOAD_LIMIT = 60 * 1024;
@@ -99,11 +98,10 @@ function el(tag, className, text) {
 }
 function anim(target, kf, o) {
   const opt = { fill: 'both', ...o };
-  if (calm.matches) { opt.duration = Math.min(opt.duration || 300, 120); opt.delay = 0; }
   if (!target.animate) return Promise.resolve();
   return target.animate(kf, opt).finished.catch(() => {});
 }
-const wait = (ms) => new Promise((r) => setTimeout(r, calm.matches ? Math.min(ms, 80) : ms));
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let toastTimer = 0;
 function toast(text) {
   const t = $('game-toast');
@@ -326,7 +324,6 @@ function dust() {
   });
 }
 function confetti() {
-  if (calm.matches) return;
   const colors = ['#F2B807', '#6B4FA3', '#C93A10', '#2F5D8C', '#FFFDF6', '#B9C98C'];
   for (let i = 0; i < 46; i++) {
     const c = el('div', 'confetti');
@@ -342,7 +339,6 @@ function flyCoins(n, from, to) {
   return new Promise((res) => {
     const z = $('zone').getBoundingClientRect(), fx = z.left + z.width / 2 - 13, fy = z.top + z.height * 0.62 - 13;
     const t = $('stage-coin').getBoundingClientRect(), tx = t.left + t.width / 2 - 13, ty = t.top + t.height / 2 - 13;
-    if (calm.matches) n = Math.min(n, 5);
     let arrived = 0;
     for (let i = 0; i < n; i++) {
       const c = el('div', 'fly');
@@ -400,14 +396,14 @@ function showStage(o) {
       sBtn.hidden = false; sBtn.textContent = label; sBtn.focus({ preventScroll: true });
       const close = () => { stageAction = null; stage.close(); $('prize').replaceChildren(); busy = false; done(); };
       stageAction = close;
-      if (o.auto) setTimeout(() => { if (stageAction === close) close(); }, calm.matches ? 1200 : 3200); // 自動領的，看完自己關
+      if (o.auto) setTimeout(() => { if (stageAction === close) close(); }, 3200); // 自動領的，看完自己關
     };
     const ready = () => {
       if (o.landTitle) { sTitle.textContent = o.landTitle; sSub.textContent = o.landSub || ''; }
       sBtn.hidden = false; sBtn.textContent = o.openLabel; sBtn.dataset.role = 'open';
       sBtn.focus({ preventScroll: true });
       stageAction = open;
-      if (o.auto) setTimeout(() => { if (stageAction === open) open(); }, calm.matches ? 200 : 900); // 不用按，自己打開
+      if (o.auto) setTimeout(() => { if (stageAction === open) open(); }, 900); // 不用按，自己打開
     };
     if (o.kind === 'relief') land().then(ready); else ready();
 

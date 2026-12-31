@@ -2,7 +2,7 @@
 // 全程只用 transform（translate3d / scale / rotate）與 opacity，無任何行內 style="…"，符合嚴格 CSP 與舊手機順暢要求。
 
 import { SHOP_ITEM_BY_ID, PROPS, PROP_BY_ID } from './shop-items.js?v=79e2ffb8';
-import { playShopSfx, stopShopSfx, unlockShopAudio } from './shop-audio.js?v=ed5aff78';
+import { playShopSfx, stopShopSfx, unlockShopAudio } from './shop-audio.js?v=07f922b6';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const COIN_IMG = '/shop-img/prop-coin.webp';
@@ -786,6 +786,7 @@ let stagePreviewToken = 0;
 export async function playStageEntrancePreview(stageFxEl, itemId, at = null) {
   if (!stageFxEl) return;
   const token = ++stagePreviewToken;
+  stopShopSfx('ent-');
   stageFxEl.replaceChildren();
   const rect = stageFxEl.getBoundingClientRect();
   const cx = at?.x ?? (rect.width || 380) / 2;
@@ -1197,6 +1198,7 @@ export function clearAllShopFx() {
   queueGeneration += 1;
   entranceQueue.length = 0;
   stagePreviewToken += 1;
+  stopShopSfx();
   if (fxLayer) fxLayer.replaceChildren();
   closePropMenu();
 }

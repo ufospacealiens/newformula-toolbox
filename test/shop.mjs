@@ -661,7 +661,221 @@ export async function runShopTests() {
     assert.equal(db.sql.prepare('SELECT coins FROM players WHERE id = ?').get('g:thrower').coins, 15);
   }
 
-  console.log('PASS 商店 19 品項購買冪等、穿戴同步、改名卡新規則、救濟金終身一次、6 道具扣款與五專案共用檔案核對');
+  // ==================== 併發改名防雙扣金幣／防誤燒改名卡（H1 回歸） ====================
+  {
+    const now = Date.parse('2026-12-31T10:00:00Z');
+    // 假資料庫是一筆做完才換下一筆，不擋一下的話第二筆根本撞不到；讓兩筆都查完舊名字、站到寫入門口，才一起放行
+    const together = (db) => {
+      const run = db.batch.bind(db); let n = 0, open; const both = new Promise((r) => { open = r; }), late = setTimeout(() => open(), 500);
+      db.batch = async (list) => { if (++n === 2) { clearTimeout(late); open(); } await both; return run(list); };
+      return () => assert.ok(n >= 2, '兩筆要真的同時走到寫入那一步');
+    };
+    // 1. 付費改名：兩個不同 orderId 併發改成同一個名字，只扣一次 5,000
+    {
+      const db = createMockD1();
+      seedPlayer(db, 'g:rn-pay', '舊名字A', 10000, now);
+      db.sql.prepare('UPDATE players SET name_changed_at = ? WHERE id = ?').run(now - 1000, 'g:rn-pay');
+      db.sql.prepare('INSERT INTO player_shop (player_id, rename_cards, free_rename_used, updated_at) VALUES (?, 0, 1, ?)').run('g:rn-pay', now);
+      const payCookie = seedSession(db, 'g:rn-pay', crypto.randomBytes(32).toString('hex'), now + 86400e3);
+      const metpay = together(db);
+      const [p1, p2] = await Promise.all([
+        callGame(db, 'rename', { method: 'POST', cookie: payCookie, body: { name: '新名字A', pay: 5000, orderId: 'rn-race-1' }, now }),
+        callGame(db, 'rename', { method: 'POST', cookie: payCookie, body: { name: '新名字A', pay: 5000, orderId: 'rn-race-2' }, now }),
+      ]);
+      metpay();
+      assert.deepEqual([p1.status, p2.status].sort((a, b) => a - b), [200, 400], '付費改名併發只能成功一次');
+      assert.equal(db.sql.prepare('SELECT coins FROM players WHERE id = ?').get('g:rn-pay').coins, 5000, '不可雙扣 10,000');
+    }
+
+    // 2. 改名卡併發：持有 2 張改名卡同時送兩次，只消耗 1 張
+    {
+      const db = createMockD1();
+      seedPlayer(db, 'g:rn-card', '舊名字B', 1000, now);
+      db.sql.prepare('UPDATE players SET name_changed_at = ? WHERE id = ?').run(now - 1000, 'g:rn-card');
+      db.sql.prepare('INSERT INTO player_shop (player_id, rename_cards, free_rename_used, updated_at) VALUES (?, 2, 1, ?)').run('g:rn-card', now);
+      const cardCookie = seedSession(db, 'g:rn-card', crypto.randomBytes(32).toString('hex'), now + 86400e3);
+      const metcard = together(db);
+      const [c1, c2] = await Promise.all([
+        callGame(db, 'rename', { method: 'POST', cookie: cardCookie, body: { name: '新名字B' }, now }),
+        callGame(db, 'rename', { method: 'POST', cookie: cardCookie, body: { name: '新名字B' }, now }),
+      ]);
+      metcard();
+      assert.deepEqual([c1.status, c2.status].sort((a, b) => a - b), [200, 400], '改名卡併發只能成功一次');
+      assert.equal(db.sql.prepare('SELECT rename_cards FROM player_shop WHERE player_id = ?').get('g:rn-card').rename_cards, 1, '不可誤燒 2 張改名卡');
+    }
+
+    // 3. 免費改名＋手上有改名卡併發：第二筆撞到免費已用完，絕不可掉進下方誤燒改名卡
+    {
+      const db = createMockD1();
+      seedPlayer(db, 'g:rn-free', '舊名字C', 1000, now);
+      db.sql.prepare('INSERT INTO player_shop (player_id, rename_cards, free_rename_used, updated_at) VALUES (?, 1, 0, ?)').run('g:rn-free', now);
+      const freeCookie = seedSession(db, 'g:rn-free', crypto.randomBytes(32).toString('hex'), now + 86400e3);
+      const metfree = together(db);
+      const [f1, f2] = await Promise.all([
+        callGame(db, 'rename', { method: 'POST', cookie: freeCookie, body: { name: '新名字C' }, now }),
+        callGame(db, 'rename', { method: 'POST', cookie: freeCookie, body: { name: '新名字C' }, now }),
+      ]);
+      metfree();
+      assert.deepEqual([f1.status, f2.status].sort((a, b) => a - b), [200, 400], '免費改名併發只能成功一次');
+      assert.equal(db.sql.prepare('SELECT rename_cards FROM player_shop WHERE player_id = ?').get('g:rn-free').rename_cards, 1, '免費改名併發不可誤燒手上改名卡');
+    }
+
+    // 4. 每日禮包單一 db.batch 原子寫入＋併發防重複領取與 coin_log 筆數核對
+    {
+      const db = createMockD1();
+      seedPlayer(db, 'g:gift-race', '領禮包', 1000, now);
+      db.sql.prepare('UPDATE players SET gift_day = NULL WHERE id = ?').run('g:gift-race');
+      const giftCookie = seedSession(db, 'g:gift-race', crypto.randomBytes(32).toString('hex'), now + 86400e3);
+      const metGift = together(db);
+      const [g1, g2] = await Promise.all([
+        callGame(db, 'gift', { method: 'POST', cookie: giftCookie, now }),
+        callGame(db, 'gift', { method: 'POST', cookie: giftCookie, now }),
+      ]);
+      metGift();
+      assert.deepEqual([g1.status, g2.status].sort((a, b) => a - b), [200, 409], '每日禮包併發只能成功領一次');
+      const okRes = g1.status === 200 ? g1 : g2;
+      const amt = okRes.data.amount;
+      assert.ok(amt > 0, '禮包金額大於 0');
+      assert.equal(db.sql.prepare('SELECT coins FROM players WHERE id = ?').get('g:gift-race').coins, 1000 + amt, '只加一次禮包金幣');
+      const logs = db.sql.prepare("SELECT delta, balance, reason FROM coin_log WHERE player_id = 'g:gift-race' AND reason LIKE 'gift-%'").all();
+      assert.equal(logs.length, 1, 'coin_log 只能記一筆');
+      assert.equal(logs[0].delta, amt);
+      assert.equal(logs[0].balance, 1000 + amt);
+    }
+  }
+
+  // ==================== 共用 BGM 狀態機（nf-bgm.js）與安靜模式（setShopFxSilent）邊界回歸 ====================
+  {
+    const origDoc = globalThis.document;
+    const origAudio = globalThis.Audio;
+    const origCE = globalThis.CustomEvent;
+    const bus = new EventTarget();
+    globalThis.document = {
+      hidden: false,
+      addEventListener: bus.addEventListener.bind(bus),
+      removeEventListener: bus.removeEventListener.bind(bus),
+      dispatchEvent: bus.dispatchEvent.bind(bus),
+    };
+    if (!globalThis.CustomEvent) {
+      globalThis.CustomEvent = class CustomEvent extends Event {
+        constructor(type, init = {}) { super(type); this.detail = init.detail; }
+      };
+    }
+    let pendingPlayResolve = null;
+    class FakeAudio extends EventTarget {
+      constructor(src) { super(); this.src = src; this.paused = true; this.volume = 0; this.currentTime = 0; this.preload = ''; this.loop = false; }
+      play() {
+        return new Promise((resolve) => {
+          pendingPlayResolve = () => { this.paused = false; resolve(); };
+        });
+      }
+      pause() { this.paused = true; }
+    }
+    globalThis.Audio = FakeAudio;
+    try {
+      const bgmSrc = fs.readFileSync(path.join(TOOLBOX_ROOT, 'public', 'nf-bgm.js'), 'utf8');
+      const audioSpec = bgmSrc.match(/\.\/shop-audio\.js(?:\?v=[0-9a-f]+)?/)?.[0] || './shop-audio.js';
+      const { createPlaylistBgm } = await import('../public/nf-bgm.js');
+      const { setShopFxSilent, isShopFxSilent } = await import(`../public/${audioSpec.slice(2)}`);
+      const bgm = createPlaylistBgm({ tracks: ['/t1.mp3', '/t2.mp3'], baseVol: 1, fadeInMs: 40, fadeOutMs: 120 });
+
+      // 情境 1：首點商店競態 — start() 正在等 play() 時商店打開，play() 完成後必須立刻暫停不雙播
+      const pStart = bgm.start(true);
+      const evOpen1 = new CustomEvent('nf-shop-open', { detail: { open: true, muted: false } });
+      globalThis.document.dispatchEvent(evOpen1);
+      pendingPlayResolve();
+      assert.equal(await pStart, false, '開商店後遲到的 play() 必須作廢');
+      assert.equal(bgm.getAudio().paused, true, '不可與商店音樂雙播');
+
+      // 情境 2：關閉商店恢復播放後，再開商店並在 40ms 內快速關閉 → 不可被舊淡出停掉或卡在音量 0
+      globalThis.document.dispatchEvent(new CustomEvent('nf-shop-open', { detail: { open: false, muted: false } }));
+      pendingPlayResolve();
+      await new Promise((r) => setTimeout(r, 80));
+      assert.equal(bgm.getAudio().paused, false);
+      assert.ok(bgm.getAudio().volume > 0.5);
+
+      globalThis.document.dispatchEvent(new CustomEvent('nf-shop-open', { detail: { open: true, muted: false } }));
+      await new Promise((r) => setTimeout(r, 35));
+      globalThis.document.dispatchEvent(new CustomEvent('nf-shop-open', { detail: { open: false, muted: false } }));
+      await new Promise((r) => setTimeout(r, 180));
+      assert.equal(bgm.getAudio().paused, false, '快速關商店不可讓遊戲 BGM 永久暫停');
+      assert.ok(bgm.getAudio().volume > 0.8, '快速關商店不可讓音量卡在 0');
+
+      // 情境 3：商店開著時曲目自然 ended 不可偷切歌播放
+      globalThis.document.dispatchEvent(new CustomEvent('nf-shop-open', { detail: { open: true, muted: false } }));
+      const srcBefore = bgm.getAudio().src;
+      bgm.getAudio().dispatchEvent(new Event('ended'));
+      assert.equal(bgm.getAudio().src, srcBefore, '商店開啟期間 ended 不可切歌偷播');
+      globalThis.document.dispatchEvent(new CustomEvent('nf-shop-open', { detail: { open: false, muted: false } }));
+      await new Promise((r) => setTimeout(r, 20));
+      if (pendingPlayResolve) { pendingPlayResolve(); pendingPlayResolve = null; }
+
+      // 情境 3b：歌還在載入時又點了一下（手機點一下就會連來好幾個事件）、或商店開了又關，載好後一定要在播，不可以停住
+      // 真的播放器一叫 play() 就算「播放中」（paused 當下變 false），不是等載好；上面的假播放器不是這樣，所以抓不到這種
+      globalThis.Audio = class extends FakeAudio { play() { this.paused = false; return new Promise((ok) => { pendingPlayResolve = ok; }); } };
+      for (const between of [(t) => t.start(true), () => { for (const open of [true, false]) globalThis.document.dispatchEvent(new CustomEvent('nf-shop-open', { detail: { open, muted: false } })); }]) {
+        const tap = createPlaylistBgm({ tracks: ['/t3.mp3', '/t4.mp3'], baseVol: 1, fadeInMs: 20, fadeOutMs: 120 });
+        const first = tap.start(true), loaded = pendingPlayResolve;
+        between(tap);
+        loaded();
+        await first;
+        await new Promise((r) => setTimeout(r, 160));
+        assert.equal(tap.getAudio().paused, false, '載入途中又點一下，音樂不可以停住');
+        assert.ok(tap.getAudio().volume > 0.8, '音量要回到正常');
+        tap.setWanted(false);
+        tap.pause(0);
+      }
+      globalThis.Audio = FakeAudio;
+      pendingPlayResolve = null;
+
+      // 情境 4：面對面安靜模式 setShopFxSilent(true) 擋住 BGM 與商店音樂
+      setShopFxSilent(true);
+      assert.equal(isShopFxSilent(), true);
+      assert.equal(bgm.gate.blocked(), true);
+      const evSilent = new CustomEvent('nf-shop-open', { detail: { open: true, muted: false } });
+      globalThis.document.dispatchEvent(evSilent);
+      assert.equal(evSilent.detail.muted, true, '面對面安靜模式開啟商店必須回報 muted=true');
+      setShopFxSilent(false);
+      globalThis.document.dispatchEvent(new CustomEvent('nf-shop-open', { detail: { open: false, muted: false } }));
+      bgm.pause(0);
+
+      // 情境 5：第 4 道防線（noteMe 真實派發 nf-account）與 M6 省用量（accountSyncSig 只有資料真變動才改）
+      const origWin = globalThis.window;
+      const winBus = new EventTarget();
+      globalThis.window = {
+        addEventListener: winBus.addEventListener.bind(winBus),
+        removeEventListener: winBus.removeEventListener.bind(winBus),
+        dispatchEvent: winBus.dispatchEvent.bind(winBus),
+      };
+      try {
+        const { noteMe, accountSyncSig } = await import('../public/nf-ui.js');
+        let fired = 0;
+        let seenAcct = null;
+        let localAcct = null;
+        winBus.addEventListener('nf-account', () => { fired += 1; seenAcct = localAcct; });
+        const ok = noteMe({ logged: true, name: '新玩家', coins: 500, avatar: { slug: 'a', v: 1 }, shop: { equipped: { title: 't1' } } });
+        assert.equal(ok, true);
+        localAcct = { logged: true, name: '新玩家', coins: 500, avatar: { slug: 'a', v: 1 }, shop: { equipped: { title: 't1' } } };
+        await Promise.resolve();
+        assert.equal(fired, 1, 'noteMe 必須透過 microtask 真實派發 nf-account');
+        assert.equal(seenAcct?.name, '新玩家', '派發時呼叫端必須已寫完本地帳號變數');
+
+        const sig1 = accountSyncSig(localAcct);
+        assert.equal(accountSyncSig({ ...localAcct }), sig1, '沒改資料時摘要一致（不重送 sync_shop）');
+        assert.notEqual(accountSyncSig({ ...localAcct, name: '改名了' }), sig1, '改名會觸發同步');
+        assert.notEqual(accountSyncSig({ ...localAcct, shop: { equipped: { title: 't2' } } }), sig1, '換裝備會觸發同步');
+        assert.notEqual(accountSyncSig({ ...localAcct, coins: 800 }), sig1, '金幣變動會觸發同步');
+      } finally {
+        globalThis.window = origWin;
+      }
+    } finally {
+      globalThis.document = origDoc;
+      globalThis.Audio = origAudio;
+      globalThis.CustomEvent = origCE;
+    }
+  }
+
+  console.log('PASS 商店 19 品項購買冪等、穿戴同步、改名併發防雙扣、救濟金終身一次、6 道具扣款、共用 BGM 狀態機與五專案共用檔案核對');
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

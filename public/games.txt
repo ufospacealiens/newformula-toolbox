@@ -44,8 +44,8 @@
 顏色：紫
 圖示：chinese-chess.webp
 上線日期：2026-12-05
-版本：0.10.8
-更新日期：2026-12-30
+版本：0.10.9
+更新日期：2026-12-31
 網址：https://newformula.pages.dev/play/chinese-chess/
 
 代號：werewolf

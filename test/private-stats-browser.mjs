@@ -236,7 +236,7 @@ try {
     await toggle.click();
     await page.locator('#stats-lamps dd').first().waitFor();
     const words = (id, i) => page.locator(id + ' .stats-card').nth(i).evaluate((card) => card.innerText.replace(/\s+/g, ' ').trim());
-    assert.deepEqual([await words('#stats-lamps', 1), await words('#stats-cards', 2), await page.locator('#stats-summary').textContent()], [lampText, cardText, message]);
+    assert.deepEqual([await words('#stats-lamps', 1), await words('#stats-cards', 3), await page.locator('#stats-summary').textContent()], [lampText, cardText, message]);
     assert.ok(await page.locator('.stats-cards dd').evaluateAll((all) => all.every((node) => node.scrollWidth <= node.clientWidth)), name);
     await toggle.click();
   }

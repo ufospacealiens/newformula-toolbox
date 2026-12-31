@@ -15,7 +15,7 @@ import {
   unlockShopAudio,
   SHOP_ITEM_BY_ID,
   RENAME_CARD_ID,
-} from './nf-ui.js?v=681f6359';
+} from './nf-ui.js?v=7f4f785c';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => Math.max(0, Math.round(n)).toLocaleString('en-US');

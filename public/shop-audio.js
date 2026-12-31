@@ -47,6 +47,7 @@ let masterGain = null;
 let duckGain = null;
 let gestureUnlocked = false;
 let isDucked = false;
+let fxSilent = false; // 面對面等「這支手機要安靜」模式：連商店音樂、道具／登場音效與升級配樂一起靜音
 let restoreTimer = 0;
 let playCount = 0;
 let lastPlayedName = '';
@@ -137,20 +138,51 @@ async function loadSfxBuffer(name) {
   return job;
 }
 
+/** 面對面安靜模式開關：開啟後立刻停掉商店音樂與所有道具／登場音效，且不播放新音效 */
+export const isShopFxSilent = () => fxSilent;
+export function setShopFxSilent(on) {
+  const next = Boolean(on);
+  if (fxSilent === next) return;
+  fxSilent = next;
+  if (fxSilent) {
+    stopShopSfx();
+    bgmWant = false;
+    speaker(false);
+    bgmGen += 1;
+    clearTimeout(bgmYieldTimer);
+    void syncShopBgm();
+  }
+}
+
 /**
  * 播放商店音效（例如 'ent-carpet'、'prop-tomato'、'shop-buy'）。
- * 若玩家尚未與頁面互動，安靜略過不報錯。
+ * 若玩家尚未與頁面互動、手機鎖屏或處於面對面安靜模式，安靜略過不報錯。
  */
+let sfxAllGen = 0;
+let sfxEntGen = 0;
+
 export async function playShopSfx(name) {
   if (!name || !gestureUnlocked) return false;
-  if (away()) return false;
+  if (away() || fxSilent) return false;
+  const isEnt = String(name).startsWith('ent-');
+  const allG = sfxAllGen;
+  const entG = isEnt ? sfxEntGen : -1;
+  const stale = () => allG !== sfxAllGen || (isEnt && entG !== sfxEntGen);
   const ac = ensureCtx();
   if (!ac || !masterGain) return false;
-  const buf = await loadSfxBuffer(name);
-  if (!buf) return false;
+  let buf = await loadSfxBuffer(name);
+  if (!buf || away() || fxSilent || stale()) return false;
+  let liveAc = ensureCtx();
+  if (!liveAc || !masterGain) return false;
+  if (liveAc !== ac) {
+    // 等待解碼期間觸發了 iOS renew() 換新 AudioContext：改用新出口重載一次，避免跨 Context 報錯
+    buf = await loadSfxBuffer(name);
+    liveAc = ensureCtx();
+    if (!buf || !liveAc || !masterGain || away() || fxSilent || stale()) return false;
+  }
   try {
-    if (ac.state !== 'running') void ac.resume().catch(() => {}); // 不等它：iPhone 可能一直不回答
-    const src = ac.createBufferSource();
+    if (liveAc.state !== 'running') void liveAc.resume().catch(() => {}); // 不等它：iPhone 可能一直不回答
+    const src = liveAc.createBufferSource();
     src.buffer = buf;
     src.connect(masterGain);
     src.start(0);
@@ -169,6 +201,12 @@ export async function playShopSfx(name) {
 // 正在播的音效，開局時可以把登場動畫的聲音一起停掉
 const liveSources = new Set();
 export function stopShopSfx(prefix = '') {
+  if (!prefix) {
+    sfxAllGen += 1;
+    sfxEntGen += 1;
+  } else if (prefix === 'ent-') {
+    sfxEntGen += 1;
+  }
   for (const live of [...liveSources]) {
     if (prefix && !String(live.name).startsWith(prefix)) continue;
     try { live.src.stop(); } catch { /* 已經停了 */ }
@@ -218,7 +256,7 @@ function tellPage(open) {
 }
 
 async function syncShopBgm(back = false) {
-  const on = bgmWant && !away();
+  const on = bgmWant && !away() && !fxSilent;
   if (on === Boolean(bgmNow)) return;
   const gen = ++bgmGen;
   if (!on) {
@@ -227,18 +265,18 @@ async function syncShopBgm(back = false) {
     try {
       const t = ctx.currentTime;
       gain.gain.cancelScheduledValues(t);
-      gain.gain.setTargetAtTime(0, t, away() ? 0.02 : 0.18); // 鎖屏馬上停：慢慢淡的話，手機常常還沒淡完就把網頁凍住
-      src.stop(t + (away() ? 0.15 : 0.9));
+      gain.gain.setTargetAtTime(0, t, away() || fxSilent ? 0.02 : 0.18); // 鎖屏／靜音馬上停
+      src.stop(t + (away() || fxSilent ? 0.15 : 0.9));
     } catch { /* 已經停了 */ }
     return;
   }
   const buf = await loadSfxBuffer('shop-bgm');
-  if (!buf && gen === bgmGen && bgmWant) { // 網路一時抓不到：等一下再試，不要整間店都沒音樂
+  if (!buf && gen === bgmGen && bgmWant && !fxSilent) { // 網路一時抓不到：等一下再試，不要整間店都沒音樂
     bufferCache.delete('shop-bgm');
     setTimeout(() => { if (gen === bgmGen) void syncShopBgm(); }, 1500);
     return;
   }
-  if (!buf || gen !== bgmGen || bgmNow || !bgmWant || away() || !ctx) return;
+  if (!buf || gen !== bgmGen || bgmNow || !bgmWant || away() || fxSilent || !ctx) return;
   const src = ctx.createBufferSource();
   const gain = ctx.createGain();
   src.buffer = buf;
@@ -275,7 +313,7 @@ function speaker(on) {
 export function startShopBgm() {
   const { muted, mic } = tellPage(true);
   void loadSfxBuffer('shop-click');
-  bgmWant = !muted && navigator.mediaSession?.playbackState !== 'playing';
+  bgmWant = !muted && !fxSilent && navigator.mediaSession?.playbackState !== 'playing';
   if (bgmWant && !mic) speaker(true);
   void syncShopBgm();
 }
@@ -309,6 +347,7 @@ export function getShopAudioDebugState() {
   return {
     unlocked: gestureUnlocked,
     ducked: isDucked,
+    fxSilent,
     currentDuckRatio: isDucked ? DUCK_RATIO : 1.0,
     playCount,
     lastPlayedName,

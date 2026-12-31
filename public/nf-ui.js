@@ -13,11 +13,11 @@ import {
   sortShopItems,
   SHOP_PAGE_SIZE,
 } from './shop-items.js?v=79e2ffb8';
-import { playShopSfx, unlockShopAudio, startShopBgm, stopShopBgm, stopShopSfx } from './shop-audio.js?v=ed5aff78';
-import { playStageEntrancePreview, warmShopAssets } from './shop-fx.js?v=2ab52491';
+import { away, playShopSfx, unlockShopAudio, startShopBgm, stopShopBgm, stopShopSfx, isShopFxSilent, setShopFxSilent } from './shop-audio.js?v=07f922b6';
+import { playStageEntrancePreview, warmShopAssets } from './shop-fx.js?v=6448b401';
 
 export * from './shop-items.js?v=79e2ffb8';
-export { playShopSfx, unlockShopAudio, setShopAudioDuck, getShopAudioDebugState } from './shop-audio.js?v=ed5aff78';
+export { playShopSfx, unlockShopAudio, setShopAudioDuck, setShopFxSilent, isShopFxSilent, getShopAudioDebugState } from './shop-audio.js?v=07f922b6';
 export {
   preloadShopImage,
   warmShopAssets,
@@ -33,7 +33,7 @@ export {
   stopPropPick,
   isPropPicking,
   propFabHtml,
-} from './shop-fx.js?v=2ab52491';
+} from './shop-fx.js?v=6448b401';
 
 // ---------- 名字、稱號放不下時自動縮小字（主意大師 2026-12-21：不要「…」）----------
 // 名字最多 6 個字；座位放不下就把字縮小（最小 8px），稱號同樣只縮不切。以 Web Animations 設字級，不用行內樣式。
@@ -154,6 +154,8 @@ export function noteMe(data, again, shown) {
       if (data.logged) localStorage.setItem(LAST_ME, JSON.stringify({ name: data.name, level: data.level, avatar: data.avatar, shop: { equipped: data.shop?.equipped } }));
       else localStorage.removeItem(LAST_ME);
     } catch { /* 無痕模式 */ }
+    // 通知共用元件（如聊天大廳 nf-chat-game.js）：用 microtask 確保呼叫端先寫好本地帳號變數再觸發
+    if (typeof window !== 'undefined') queueMicrotask(() => window.dispatchEvent(new Event('nf-account')));
     return true;
   }
   link.again = again;
@@ -164,6 +166,13 @@ export function noteMe(data, again, shown) {
   link.timer = setTimeout(knock, linkWait(Date.now() - link.since));
   return false;
 }
+/** 帳號公開外觀與金幣摘要：供各遊戲切回分頁比對，資料真的有變才送 sync_shop 省用量 */
+export function accountSyncSig(a) {
+  if (!a?.logged) return '';
+  const eq = a.shop?.equipped || {};
+  return [a.name || '', a.avatar?.slug || '', a.avatar?.v || 0, eq.nameplate || '', eq.entrance || '', eq.title || '', Number.isFinite(a.coins) ? a.coins : ''].join('|');
+}
+
 function knock() {
   clearTimeout(link.timer);
   if (document.hidden) link.timer = setTimeout(knock, 3000); // 沒在看就不問
@@ -463,6 +472,9 @@ function notifyAccountChanged(acct) {
   if (typeof document !== 'undefined') {
     document.dispatchEvent(new CustomEvent('nf-shop-account', { detail: acct }));
   }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('nf-account'));
+  }
 }
 
 function showShopToast(msg) {
@@ -583,6 +595,7 @@ function ensureShopDialog() {
       shopPushedHistory = false;
     }
   };
+  dlg._nfCloseShop = closeShop;
 
   // 商店專用點擊聲；登場動畫一點就有自己的聲音，不疊
   dlg.addEventListener('click', (ev) => {
@@ -592,7 +605,7 @@ function ensureShopDialog() {
     if (id && SHOP_ITEM_BY_ID[id]?.category === 'entrance') return;
     void playShopSfx('shop-click');
   }, true);
-  dlg.addEventListener('close', () => stopShopBgm());
+  dlg.addEventListener('close', () => { stopShopSfx('ent-'); stopShopBgm(); });
   dlg.querySelector('#nf-shop-x').addEventListener('click', () => closeShop(false));
   dlg.addEventListener('click', (ev) => {
     if (ev.target === dlg) closeShop(false);
@@ -1132,8 +1145,18 @@ export function enableShopButtons() {
   });
 }
 
+/** 遊戲開局或強制離開時收掉商店視窗（避免房內開商店後音樂蓋過牌局） */
+export function closeShopModal() {
+  if (typeof document === 'undefined') return;
+  const dlg = document.getElementById('nf-shop-dlg');
+  if (!dlg || !dlg.open) return;
+  if (typeof dlg._nfCloseShop === 'function') dlg._nfCloseShop(false);
+  else try { dlg.close(); } catch { /* ignore */ }
+}
+
 // ---------- 升級慶祝音效與畫面 ----------
 export function playLevelUpFanfare() {
+  if (away() || isShopFxSilent()) return;
   try {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return;

@@ -10,9 +10,9 @@ const load = (f) => fs.readFileSync(new URL(f, PUB), 'utf8');
 const ver = (text) => createHash('sha256').update(text.replace(/\r?\n/g, '\r\n')).digest('hex').slice(0, 8);
 const stamp = (text, file, v) => text.replace(new RegExp('(?<![\\w-])' + file.replaceAll('.', '\\.') + '(\\?v=[0-9a-f]+)?(?=["\'])', 'g'), file + '?v=' + v);
 
-let app = load('app.js'), html = load('index.html'), music = load('music.js'), acct = load('account.js'), nfui = load('nf-ui.js'), shopFx = load('shop-fx.js');
+let app = load('app.js'), html = load('index.html'), music = load('music.js'), acct = load('account.js'), nfui = load('nf-ui.js'), shopFx = load('shop-fx.js'), nfBgm = load('nf-bgm.js');
 let chat = load('chat.js'), chatAdmin = load('chat-admin.js'), stats = load('private-stats.js');
-const all = () => app + html + music + acct + nfui + shopFx + chat + chatAdmin + stats;
+const all = () => app + html + music + acct + nfui + shopFx + nfBgm + chat + chatAdmin + stats;
 const before = all();
 
 const levelsVer = ver(load('levels.js'));
@@ -21,6 +21,7 @@ const shopAudioVer = ver(load('shop-audio.js'));
 
 shopFx = stamp(shopFx, 'shop-items.js', shopItemsVer);
 shopFx = stamp(shopFx, 'shop-audio.js', shopAudioVer);
+nfBgm = stamp(nfBgm, 'shop-audio.js', shopAudioVer);
 const shopFxVer = ver(shopFx);
 
 nfui = stamp(nfui, 'levels.js', levelsVer);
@@ -74,10 +75,11 @@ for (const css of ['styles.css', 'level-frame.css', 'shop-button.css', 'nf-chat.
 const same = before === all();
 // 上面漏列一個檔案，來過的人就會拿到自己留著的舊檔、整頁跑不起來（2026-12-23 首頁 nf-ui.js）：全部再核對一次。
 const wrong = [...new Set([...all().matchAll(/(?<=["'\/])([\w-]+\.(?:js|css))\?v=([0-9a-f]+)/g)]
-  .filter(([, file, v]) => v !== ver({ 'app.js': app, 'music.js': music, 'account.js': acct, 'nf-ui.js': nfui, 'shop-fx.js': shopFx, 'chat.js': chat, 'chat-admin.js': chatAdmin, 'private-stats.js': stats }[file] ?? load(file))).map(([ref]) => ref))];
+  .filter(([, file, v]) => v !== ver({ 'app.js': app, 'music.js': music, 'account.js': acct, 'nf-ui.js': nfui, 'shop-fx.js': shopFx, 'nf-bgm.js': nfBgm, 'chat.js': chat, 'chat-admin.js': chatAdmin, 'private-stats.js': stats }[file] ?? load(file))).map(([ref]) => ref))];
 if (wrong.length) { console.log('FAIL 網址代碼不對，scripts/stamp.mjs 漏了：' + wrong.join('、')); process.exit(1); }
 if (check) { console.log(same ? 'PASS 網址代碼正確' : 'FAIL 請執行 node scripts/stamp.mjs'); process.exit(same ? 0 : 1); }
 fs.writeFileSync(new URL('shop-fx.js', PUB), shopFx);
+fs.writeFileSync(new URL('nf-bgm.js', PUB), nfBgm);
 fs.writeFileSync(new URL('nf-ui.js', PUB), nfui);
 fs.writeFileSync(new URL('account.js', PUB), acct);
 fs.writeFileSync(new URL('music.js', PUB), music);

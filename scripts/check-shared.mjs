@@ -21,6 +21,7 @@ const PUBLIC_SHARED_FILES = [
   'shop-items.js',
   'shop-audio.js',
   'shop-fx.js',
+  'nf-bgm.js',
   'nf-ui.js',
   'nf-chat.js',
   'nf-chat.css',
@@ -99,15 +100,38 @@ for (const root of [TOOLBOX, ...presentGames.map((g) => path.join(WORK_ROOT, g))
 
 // 每一款都一定要有的（主意大師 2026-12-30：「假設以後有新增新遊戲，像這種東西就規定一定要有」；規定全文在 新遊戲怎麼接.md 第 0 節）
 for (const g of presentGames) {
-  const dir = path.join(WORK_ROOT, g, 'public'), own = fs.readdirSync(dir).filter((f) => f !== 'shop-audio.js' && f !== 'hall.js'), read = (ext) => own.filter((f) => f.endsWith(ext)).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n'), js = read('.js');
+  const dir = path.join(WORK_ROOT, g, 'public'), own = fs.readdirSync(dir).filter((f) => f !== 'shop-audio.js' && f !== 'hall.js' && f !== 'nf-bgm.js'), read = (ext) => own.filter((f) => f.endsWith(ext)).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n'), js = read('.js');
+  const srcDir = path.join(WORK_ROOT, g, 'src'), srcJs = fs.readdirSync(srcDir).filter((f) => f.endsWith('.js')).map((f) => fs.readFileSync(path.join(srcDir, f), 'utf8')).join('\n');
   if (!js.includes('gesturestart') || !read('.css').includes('touch-action: pan-x pan-y')) errors.push(`${g} 會被兩指或連點放大：樣式和程式都要擋（第 1 節「兩指、連點不放大」）`);
-  if (!/\bonAway\(/.test(js)) errors.push(`${g} 鎖屏音樂不會停：會出聲的地方要用 shop-audio.js 的 onAway（第 6 節）`);
+  if (!/\bonAway\(/.test(js) && !/\bcreatePlaylistBgm\(/.test(js)) errors.push(`${g} 鎖屏音樂不會停：會出聲的地方要用 shop-audio.js 的 onAway 或 nf-bgm.js（第 6 節）`);
+  // 防破口 1：開局必須停掉登場動畫，且伺服器必須重置跨局 propCounts
+  if (!/\bstopEntranceFx\s*\(/.test(js)) errors.push(`${g} 缺少開局停掉登場動畫：必須在開局時呼叫 stopEntranceFx()（商店規格）`);
+  if (g === 'texas-holdem' && !/function onBjState[\s\S]{0,220}stopEntranceFx\s*\(/.test(js)) errors.push(`${g} 的 21 點開局（onBjState）漏掉 stopEntranceFx()`);
+  if (!/(?:propCounts\s*=\s*\{\}|['"]propCounts['"]|delete\s+\w+\.propCounts)/.test(srcJs)) errors.push(`${g} 伺服器缺少跨局重置 propCounts，第二局會鎖死道具`);
+  // 防破口 2：統一使用共用 BGM 狀態機（nf-bgm.js），禁止各款手寫散落 nf-shop-open BGM 控制
+  if (!/\b(?:createBgmGate|createPlaylistBgm)\s*\(/.test(js)) errors.push(`${g} 尚未使用共用 BGM 狀態機 nf-bgm.js（請用 createBgmGate 或 createPlaylistBgm）`);
+  // 防破口 3：有面對面安靜模式（setSilent / setTable）的遊戲必須同步呼叫 setShopFxSilent()
+  if (/\bfunction\s+(?:setSilent|setTable)\s*\(/.test(js) && !/\bsetShopFxSilent\s*\(/.test(js)) errors.push(`${g} 的面對面安靜模式未呼叫 setShopFxSilent()，多機同桌會齊播道具／登場音效`);
+  // 防破口 4：聊天大廳必須在帳號載入／變更後自動同步（nf-chat-game.js 監聽 nf-account＋遊戲端同步顯示）
+  const appJs = fs.readFileSync(path.join(dir, 'app.js'), 'utf8');
+  if (/\bmountGameChat\s*\(/.test(appJs) && !/chat\.show\(|gameChat\.show\(|syncChrome\(|dockChat\(/.test(appJs)) errors.push(`${g} 掛載了聊天大廳但未在帳號／畫面切換時同步顯示`);
   // 有人鎖屏、切走、斷線，別人看得到他的頭像變黑：自己要說（shareAway）、伺服器要轉（noteAway、markAway）、頭像要畫（markLost，或自己畫的頭像看 p.away）
   const room = fs.readFileSync(path.join(WORK_ROOT, g, 'src', 'room.js'), 'utf8'), miss = [!/\bshareAway\(\)/.test(js) && 'app.js 的 shareAway', !/\bmarkLost\(|\bp\.away\b/.test(js) && '頭像的 markLost', !/\bnoteAway\(/.test(room) && 'room.js 的 noteAway', !/\bmarkAway\(/.test(room) && 'room.js 的 markAway'].filter(Boolean);
   if (miss.length) errors.push(`${g} 有人鎖屏、斷線，別人看不到：少了 ${miss.join('、')}（第 6 節「有人暫時不在」）`);
   // 有開麥克風講話的遊戲才有 game-voice.js，沒有的不檢查
   const talk = path.join(dir, 'game-voice.js');
   if (fs.existsSync(talk) && !/\bonAway\([\s\S]*applyMic\(\)/.test(fs.readFileSync(talk, 'utf8'))) errors.push(`${g} 鎖屏麥克風不會關：game-voice.js 要用 onAway 關掉自己的麥克風和別人的聲音（第 6 節「語音」）`);
+}
+// 檢查官網正本的共用防線（nf-chat-game.js、shop-audio.js、nf-ui.js）
+{
+  const sa = fs.readFileSync(path.join(TOOLBOX, 'public', 'shop-audio.js'), 'utf8');
+  const ui = fs.readFileSync(path.join(TOOLBOX, 'public', 'nf-ui.js'), 'utf8');
+  if (!/export\s+function\s+setShopFxSilent/.test(sa) || !/isShopFxSilent/.test(ui)) errors.push('官網正本 shop-audio.js / nf-ui.js 缺少 setShopFxSilent / isShopFxSilent 防線');
+  if (!/dispatchEvent\(\s*new\s+Event\(\s*['"]nf-account['"]/.test(ui)) errors.push('官網正本 nf-ui.js 的 noteMe / configureShop 未派發 nf-account 事件，遊戲頁聊天監聽會變成空殼');
+  if (presentGames.includes('liar-dice')) {
+    const cg = fs.readFileSync(path.join(WORK_ROOT, 'liar-dice', 'public', 'nf-chat-game.js'), 'utf8');
+    if (!/addEventListener\(\s*['"]nf-account['"]/.test(cg)) errors.push('nf-chat-game.js 缺少 nf-account 監聽，大廳登入後可能漏接聊天提醒');
+  }
 }
 
 for (const g of presentGames) {

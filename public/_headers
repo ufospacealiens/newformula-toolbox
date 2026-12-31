@@ -132,3 +132,7 @@
 /guide-home.webp
   ! Cache-Control
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/promo/*
+  ! Cache-Control
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800

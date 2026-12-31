@@ -4987,6 +4987,9 @@ export function setMusicUnlocked(isUnlocked) {
   }
 }
 
+/** 播宣傳短片時先停音樂 */
+export function pauseMusic() { if (engine?.isPlaying) engine.togglePlay?.(); }
+
 export function setMusicActive(isActive) {
   activeTab = Boolean(isActive) && unlocked;
   if (!activeTab) {

@@ -1,10 +1,10 @@
-import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=f89b1338';
-import { ALL, HEAVY } from './font-chars.js?v=f6a4f21f';
+import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=55b0d31b';
+import { ALL, HEAVY } from './font-chars.js?v=25eb111e';
 import { setStatsUnlocked } from './private-stats.js?v=24bf3491';
 import { initAccount, accountMode, myAccount, playUrl } from './account.js?v=1043ac97';
 import { guardBack } from './nf-ui.js?v=681f6359';
 import { initChat, chatMode } from './chat.js?v=4107e73a';
-import { initMusic, setMusicUnlocked, setMusicActive } from './music.js?v=51726a07';
+import { initMusic, setMusicUnlocked, setMusicActive, pauseMusic } from './music.js?v=876727f4';
 
 const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';
@@ -185,6 +185,8 @@ function fillPanel(t) {
   const src = t.iconUrl || (t.icon ? 'icons/' + t.icon : '');
   $('p-icon').hidden = !src;
   if (src) $('p-icon').src = src;
+  $('p-film').hidden = !t.film; panel.classList.toggle('has-film', Boolean(t.film)); // 宣傳短片：圖打開說明牌才抓，影片按了才抓
+  if (t.film) { $('p-film-img').src = `promo/${t.film}.webp`; $('p-film-t').textContent = '看短片　' + (t.filmLen || ''); }
   const kind = kindOf(t);
   panel.classList.toggle('kind-web', kind.key === 'web');
   panel.classList.toggle('kind-download', kind.key === 'download');
@@ -327,6 +329,38 @@ function endDrag(e) {
 sheetPanel.addEventListener('touchend', endDrag);
 sheetPanel.addEventListener('touchcancel', endDrag);
 veil.addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+
+// 宣傳短片：滿版播放、有聲音，播完停在片名。官網主機不能分段給影片，蘋果的瀏覽器要整支抓好才能播，其他的邊抓邊播
+const film = $('film'), filmV = $('film-v'), filmSaved = new Map(), APPLE = navigator.vendor.startsWith('Apple');
+let filmTurn = 0;
+const filmPlay = () => filmV.play().then(() => { $('film-play').hidden = true; }, (e) => { if (e.name === 'NotAllowedError') { film.classList.remove('is-load'); $('film-play').hidden = false; } });
+async function filmWhole(src, turn) {
+  try {
+    if (!filmSaved.has(src)) {
+      const r = await fetch(src), all = Number(r.headers.get('content-length')) || 0, reader = r.body.getReader(), parts = []; let got = 0;
+      if (!r.ok) throw new Error('短片 ' + r.status);
+      for (;;) { const { done, value } = await reader.read(); if (turn !== filmTurn) { reader.cancel(); return; } if (done) break; parts.push(value); got += value.length; if (all) $('film-load').style.setProperty('--p', Math.min(100, got / all * 100) + '%'); }
+      filmSaved.set(src, URL.createObjectURL(new Blob(parts, { type: 'video/mp4' })));
+    }
+    if (turn === filmTurn) { filmV.src = filmSaved.get(src); filmPlay(); }
+  } catch { if (turn === filmTurn) film.close(); }
+}
+$('p-film').onclick = () => {
+  const src = `promo/${tools[selected]?.film}.mp4`, turn = ++filmTurn;
+  pauseMusic(); film.classList.add('is-load'); $('film-go').hidden = $('film-play').hidden = true; $('film-load').style.setProperty('--p', '0%');
+  film.showModal();
+  filmV.play().catch(() => {}); // 趁手指按下去這一刻先要到「可以出聲」，影片抓好才播得出來
+  if (APPLE || filmSaved.has(src)) filmWhole(src, turn);
+  else { filmV.onerror = () => { filmV.onerror = null; if (turn === filmTurn) filmWhole(src, turn); }; filmV.src = src; filmPlay(); }
+};
+filmV.onplaying = () => film.classList.remove('is-load');
+filmV.onwaiting = () => film.classList.add('is-load');
+filmV.onended = () => { $('film-go').hidden = false; };
+filmV.onclick = $('film-play').onclick = () => { if (filmV.ended) return; if (filmV.paused) filmPlay(); else { filmV.pause(); $('film-play').hidden = false; } };
+$('film-x').onclick = () => film.close();
+$('film-go').onclick = () => { film.close(); $('go').click(); };
+film.onclose = () => { filmTurn++; filmV.onerror = null; filmV.pause(); filmV.removeAttribute('src'); filmV.load(); };
+document.addEventListener('visibilitychange', () => { if (document.hidden && film.open && onPhone && !filmV.paused) { filmV.pause(); $('film-play').hidden = false; } }); // 手機鎖屏、切走就停
 
 // 登入或登出後，換掉正在看的遊戲的「開始遊玩」連結
 document.addEventListener('nf-account', () => { if (mode === 'games' && selected >= 0) fillPanel(tools[selected]); });

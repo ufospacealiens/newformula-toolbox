@@ -1,5 +1,5 @@
 import { chatUsage, flipZone, openChatAdmin, setChatAdmin } from './chat-admin.js?v=fcf15d02';
-import { setCredit } from './api-credit.js?v=e99fd070';
+import { setCredit } from './api-credit.js?v=43c27adf';
 
 const $ = (id) => document.getElementById(id);
 const button = $('stats-toggle');

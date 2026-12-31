@@ -18,8 +18,8 @@
 顏色：紫
 圖示：avalon.webp
 上線日期：2026-12-30
-版本：1.2.1
-更新日期：2026-12-30
+版本：1.2.2
+更新日期：2026-12-31
 網址：https://newformula.pages.dev/play/avalon/
 
 代號：texas-holdem

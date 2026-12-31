@@ -307,20 +307,9 @@ body:not(.is-games) #intro-games, body.is-games #intro { display: none !importan
 .stats-lamps [data-state="full"], .stats-lamps [data-state="error"] { background: #fbe8e2; }
 .stats-lamps [data-state="full"] dd:first-of-type, .stats-lamps [data-state="error"] dd:first-of-type { color: var(--stats-red); }
 .stats-lamps [data-state="missing"] dd { color: var(--dim); }
-#stats-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#stats-cards { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 @media (max-width: 520px) { #stats-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.stats-credit { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 6px; align-items: start; }
-.stats-credit > dl { margin: 0; }
-.stats-credit #credit-value { font-variant-numeric: tabular-nums; }
-.credit-tools { grid-column: span 3; display: flex; flex-wrap: wrap; gap: 0 18px; padding: 4px 6px; }
-.credit-tools summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: 13px; font-weight: 700; color: var(--blue-deep); }
-.credit-tools details[open], .credit-tools .stats-note { width: 100%; }
-.credit-tools form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
-.credit-tools input, .credit-tools select { min-height: 38px; padding: 0 8px; border: 1.5px solid var(--ink); border-radius: 8px; background: var(--slot); color: var(--ink); font: inherit; font-size: 16px; }
-.credit-tools #credit-amount { width: 7em; }
-.credit-tools .stats-more { margin-top: 0; }
-.credit-tools .stats-note:empty { display: none; }
-@media (max-width: 520px) { .stats-credit { grid-template-columns: repeat(2, minmax(0, 1fr)); } .credit-tools { grid-column: span 1; } .stats-credit:has(details[open]) .credit-tools { grid-column: 1 / -1; } }
+#credit-value { font-variant-numeric: tabular-nums; }
 .stats-door { position: relative; border: 1.5px solid var(--ink); box-shadow: 2px 3px 0 var(--ink); }
 .stats-door:active { transform: translate(1px, 2px); box-shadow: 1px 1px 0 var(--ink); }
 .stats-door a { color: var(--blue-deep); text-decoration: none; }

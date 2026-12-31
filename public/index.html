@@ -23,7 +23,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="site.webmanifest">
-<link rel="stylesheet" href="styles.css?v=3489034d">
+<link rel="stylesheet" href="styles.css?v=893c9fb9">
 <link rel="stylesheet" href="level-frame.css?v=0444b3d4">
 <link rel="stylesheet" href="shop-button.css?v=0d86f94b">
 <link rel="stylesheet" href="nf-chat.css?v=f083daaa">
@@ -36,7 +36,7 @@
 <link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/sans-900.a5ff3345.woff2">
 <!--/FONTS-->
 <script src="heal.js?v=c8afcd99" defer></script>
-<link rel="modulepreload" href="app.js?v=31eb6734">
+<link rel="modulepreload" href="app.js?v=738e13fc">
 <link rel="modulepreload" href="tools-core.js?v=55b0d31b">
 <link rel="modulepreload" href="font-chars.js?v=25eb111e">
 <link rel="modulepreload" href="levels.js?v=b82a6155">
@@ -48,8 +48,8 @@
 <link rel="modulepreload" href="nf-chat.js?v=f0eeaa9d">
 <link rel="modulepreload" href="chat.js?v=33e345c3">
 <link rel="modulepreload" href="chat-admin.js?v=fcf15d02">
-<link rel="modulepreload" href="api-credit.js?v=cbb014fe">
-<link rel="modulepreload" href="private-stats.js?v=0358f7be">
+<link rel="modulepreload" href="api-credit.js?v=e99fd070">
+<link rel="modulepreload" href="private-stats.js?v=18818027">
 <link rel="modulepreload" href="music.js?v=876727f4">
 <link rel="modulepreload" href="music-engine.js?v=7c706196">
 <link rel="modulepreload" href="music-mv.js?v=d76439be">
@@ -326,15 +326,7 @@
   <p class="stats-summary" id="stats-summary" role="status"></p>
   <div id="stats-content" hidden>
     <dl class="stats-cards stats-lamps" id="stats-lamps"></dl>
-    <dl class="stats-cards" id="stats-cards"></dl>
-    <div class="stats-credit" id="stats-credit">
-      <dl class="stats-card"><dt>API 總額度</dt><dd id="credit-value" aria-live="off"></dd></dl>
-      <div class="credit-tools">
-        <details name="credit"><summary>加一筆 US$10</summary><form id="credit-add"><label>到期日 <input id="credit-expires" type="date" required></label><button class="stats-more" type="submit">加進去</button></form></details>
-        <details name="credit"><summary>校正餘額</summary><form id="credit-set"><label>後台看到的贈送額度合計 <input id="credit-amount" inputmode="decimal" autocomplete="off" required></label><select id="credit-currency" aria-label="幣別"><option value="TWD">台幣</option><option value="USD">美金</option></select><button class="stats-more" type="submit">校正</button></form><p class="stats-note">自己儲值的錢不要算進來。</p></details>
-        <p class="stats-note" id="credit-note" role="status"></p>
-      </div>
-    </div>
+    <dl class="stats-cards" id="stats-cards"><div class="stats-card" id="stats-credit"><dt>API 總額度</dt><dd id="credit-value"></dd></div></dl>
     <section class="stats-section" aria-labelledby="stats-quota-heading">
       <h3 id="stats-quota-heading">Cloudflare 免費額度</h3>
       <ul class="stats-list" id="stats-quotas"></ul>
@@ -376,6 +368,6 @@
 </section>
 <noscript><p class="foot">這個網站需要開啟 JavaScript 才能顯示工具。</p></noscript>
 <!--/PAGE-->
-<script type="module" src="app.js?v=31eb6734"></script>
+<script type="module" src="app.js?v=738e13fc"></script>
 </body>
 </html>

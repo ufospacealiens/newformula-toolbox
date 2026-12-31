@@ -1,5 +1,5 @@
 import { chatUsage, flipZone, openChatAdmin, setChatAdmin } from './chat-admin.js?v=fcf15d02';
-import { setCredit } from './api-credit.js?v=cbb014fe';
+import { setCredit } from './api-credit.js?v=e99fd070';
 
 const $ = (id) => document.getElementById(id);
 const button = $('stats-toggle');
@@ -7,6 +7,7 @@ const panel = $('private-stats');
 const content = $('stats-content');
 const summary = $('stats-summary');
 const age = $('stats-age');
+const creditCard = $('stats-credit'); // 數字由 api-credit.js 每 5 秒更新，重畫時搬回同一格
 const unavailable = '暫時讀不到';
 const countFormat = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 0 });
 const smallFormat = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 2 });
@@ -174,7 +175,7 @@ function render(data, chat) {
     card.append(el('dt', '', label), metric);
     if (side) card.append(el('dd', 'stats-side', side));
     return card;
-  }));
+  }), creditCard);
   $('stats-quotas').replaceChildren(...data.quotas.filter((item) => !item.group).map(quotaRow));
   for (const group of ['d1', 'rooms']) {
     const rows = data.quotas.filter((item) => item.group === group);

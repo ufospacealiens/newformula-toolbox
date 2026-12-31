@@ -70,14 +70,19 @@ function quotaRow({ label, used, limit, unit }) {
 }
 
 // 最上面三個燈：一個地方一格，先看這裡就知道要不要往下滑
-const lampWords = { ok: '✓ 正常', near: '⚠ 快滿了', full: '⚠ 滿了', error: '⚠ 有錯誤', drops: '⚠ 常斷線', part: '部分讀不到', missing: '讀不到' };
-function lampCard(name, { state, highest }) {
+const lampWords = { ok: '✓ 正常', near: '⚠ 快滿了', full: '⚠ 滿了', tidy: '⚠ 該整理了', error: '⚠ 有錯誤', drops: '⚠ 常斷線', part: '部分讀不到', missing: '讀不到' };
+function lampCard(name, { state, highest }, side = '') {
   const card = el('div', 'stats-card');
   card.dataset.state = state;
   const used = highest == null ? '' : highest > 0 && highest < 1 ? '用不到 1%' : `最高用到 ${Math.round(highest)}%`;
-  const more = state === 'missing' ? '等一下再看' : used || (state === 'ok' ? '檢查都通過' : '往下看');
+  const more = state === 'missing' ? '等一下再看' : side || used || (state === 'ok' ? '檢查都通過' : '往下看');
   card.append(el('dt', '', name), el('dd', '', lampWords[state]), el('dd', '', more));
   return card;
+}
+
+// GitHub 看的是單一專案有多大，不是容量快滿：不寫「用到幾 %」，只有超過建議大小才變黃
+function sizeRow({ label, used, limit, unit }) {
+  return barRow(label, used, limit, format(used, unit), used > limit ? 'yellow' : 'green');
 }
 
 // Firebase 不能自動讀，整格是一個按鈕，打開它自己的用量頁
@@ -143,16 +148,18 @@ zoneSw.onclick = async () => {
 };
 
 function render(data, chat) {
-  const { level, red, yellow, unstable, incomplete } = data.summary;
-  const warnings = [red.length ? `需注意：${red.map(plainName).join('、')}` : '', yellow.length ? `接近上限：${yellow.map(plainName).join('、')}` : '', unstable ? '今天連線中斷特別多' : '', incomplete ? '部分數據暫時讀不到' : ''].filter(Boolean);
+  const { level, red, yellow, tidy, unstable, incomplete } = data.summary;
+  const warnings = [red.length ? `需注意：${red.map(plainName).join('、')}` : '', yellow.length ? `接近上限：${yellow.map(plainName).join('、')}` : '', tidy.length ? `建議整理：GitHub 的${tidy.join('、')}` : '', unstable ? '今天連線中斷特別多' : '', incomplete ? '部分數據暫時讀不到' : ''].filter(Boolean);
   showSummary(warnings.join('。') || '一切正常，免費額度都還很夠', level);
 
-  $('stats-lamps').replaceChildren(...[['GitHub', 'github'], ['Cloudflare', 'cloudflare']].map(([name, key]) => lampCard(name, data.lamps[key])), doorCard('Firebase', data.firebase));
+  const { state } = data.lamps.github;
+  const size = state === 'tidy' ? `${tidy.join('、')}有點大，還能上傳` : state === 'ok' && data.github.connected ? '專案大小都正常' : '';
+  $('stats-lamps').replaceChildren(lampCard('GitHub', data.lamps.github, size), lampCard('Cloudflare', data.lamps.cloudflare), doorCard('Firebase', data.firebase));
   $('stats-firebase').href = data.firebase;
-  $('stats-github').replaceChildren(...data.github.quotas.map(quotaRow));
+  $('stats-github').replaceChildren(...data.github.quotas.map(sizeRow));
   const { runs, failed } = data.github;
   $('stats-github-note').textContent = data.github.connected
-    ? `這個月自動檢查 ${format(runs, '次')}，${failed.length ? `沒通過：${failed.join('、')}` : '最近一次都通過'}。1 GB 是 GitHub 建議的上限。`
+    ? `這個月自動檢查 ${format(runs, '次')}，${failed.length ? `沒通過：${failed.join('、')}` : '最近一次都通過'}。橫條到底＝5 GB，是建議整理的大小，不是容量上限。每個專案各算各的。`
     : '最大的專案還看不到：GitHub 的鑰匙要多開放幾個專案。';
 
   const cards = [

@@ -178,7 +178,7 @@ try {
   assert.equal(await page.locator('#stats-quotas .stats-used').first().evaluate((node) => getComputedStyle(node, '::after').width), '8px');
   assert.deepEqual(await page.locator('#stats-lamps .stats-card').evaluateAll((cards) => cards.map((card) => [card.dataset.state ?? '按鈕', card.innerText.replace(/\s+/g, ' ')])),
     [['ok', 'GitHub ✓ 正常 檢查都通過'], ['near', 'Cloudflare ⚠ 快滿了 最高用到 81%'], ['按鈕', 'Firebase 看用量 › 點開看']]);
-  assert.deepEqual(await panel.locator('.stats-section h3').allTextContents(), ['Cloudflare 免費額度', 'Firebase 免費額度', 'GitHub', '聊天大廳今天的用量', '各網站今天被開的次數']);
+  assert.deepEqual(await panel.locator('.stats-section h3').allTextContents(), ['Cloudflare 免費額度', 'Firebase 免費額度', 'GitHub 專案大小', '聊天大廳今天的用量', '各網站今天被開的次數']);
   assert.match(await panel.textContent(), /11 點歸零/);
   assert.equal(await page.locator('#stats-sites progress.blue').count(), 6);
   await page.locator('#stats-rooms-group > summary').click();
@@ -213,7 +213,7 @@ try {
   await toggle.click();
   await page.locator('#stats-lamps dd').first().waitFor();
   assert.deepEqual(await page.locator('#stats-lamps .stats-card').evaluateAll((cards) => cards.map((card) => card.innerText.replace(/\s+/g, ' '))),
-    ['GitHub ✓ 正常 最高用到 32%', 'Cloudflare ✓ 正常 最高用到 12%', 'Firebase 看用量 › 點開看']);
+    ['GitHub ✓ 正常 專案大小都正常', 'Cloudflare ✓ 正常 最高用到 12%', 'Firebase 看用量 › 點開看']);
   // 整格都點得到、另開分頁；下面那顆按鈕去同一個地方
   await page.context().route('https://console.firebase.google.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '用量頁' }));
   for (const [name, spot] of [['.stats-door', { x: 4, y: 4 }], ['#stats-firebase', undefined]]) {
@@ -222,7 +222,7 @@ try {
     await opened.close();
   }
   assert.ok((await page.locator('#stats-firebase').boundingBox()).height >= 38);
-  assert.match(await panel.textContent(), /最大的專案：素材備份0\.32 \/ 1 GB.*這個月自動檢查 24 次，最近一次都通過/s);
+  assert.match(await panel.textContent(), /素材備份（最大）0\.32 GB.*這個月自動檢查 24 次，最近一次都通過。橫條到底＝5 GB/s);
   assert.ok(await page.locator('#stats-lamps dd').evaluateAll((all) => all.every((node) => node.scrollWidth <= node.clientWidth)));
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await toggle.click();

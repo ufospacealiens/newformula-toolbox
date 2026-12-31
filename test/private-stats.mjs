@@ -181,7 +181,7 @@ export async function runPrivateStatsTests() {
   assert.equal(partial.github.projects[2].check, 'failed');
 
   const healthy = await makeStatsLoader({ clock: () => start, fetcher: statsFixture({ workerRequests: 100 }) })(statsTestEnv);
-  assert.deepEqual(healthy.summary, { level: 'green', red: [], yellow: [], unstable: false, incomplete: false });
+  assert.deepEqual(healthy.summary, { level: 'green', red: [], yellow: [], tidy: [], unstable: false, incomplete: false });
   assert.deepEqual(healthy.github.projects.map((p) => p.check), ['passed', 'none', 'none', 'none', 'none', 'none']);
   const envHandler = makeStatsHandler(makeStatsLoader({ clock: () => start, fetcher: statsFixture({ workerRequests: 100 }) }));
   const atHost = async (host) => (await envHandler({
@@ -216,12 +216,25 @@ export async function runPrivateStatsTests() {
   // 三個地方都接好
   const three = (options, env = statsFullEnv) => makeStatsLoader({ clock: () => start, fetcher: statsFixture({ workerRequests: 100, extra: true, ...options }) })(env);
   const all = await three();
-  assert.deepEqual(all.summary, { level: 'green', red: [], yellow: [], unstable: false, incomplete: false });
+  assert.deepEqual(all.summary, { level: 'green', red: [], yellow: [], tidy: [], unstable: false, incomplete: false });
   assert.equal(all.firebase, statsFullEnv.FIREBASE_USAGE_URL);
   assert.equal((await three({}, { ...statsFullEnv, FIREBASE_USAGE_URL: 'https://console.firebase.google.com.elsewhere.example/' })).firebase, 'https://console.firebase.google.com/');
-  assert.deepEqual(all.github.quotas.map(({ label, used }) => [label, used.toFixed(2)]), [['最大的專案：素材備份', '0.32'], ['第二大：測試有聲書', '0.07']]);
+  assert.deepEqual(all.github.quotas.map(({ label, used }) => [label, used.toFixed(2)]), [['素材備份（最大）', '0.32'], ['測試有聲書（第二大）', '0.07']]);
   assert.equal(all.github.runs, 24);
-  assert.deepEqual([all.lamps.github.state, Math.round(all.lamps.github.highest)], ['ok', 32]);
+  assert.deepEqual(all.lamps.github, { state: 'ok', highest: null });
+  // 單一專案大小只是建議：剛好 5 GB 還是綠，超過才提醒整理，再大也只會黃、不會紅；自動檢查沒過照樣優先紅
+  const sized = (gb, more = {}) => makeStatsLoader({ clock: () => start, fetcher: async (url, options) => {
+    const reply = await statsFixture({ workerRequests: 100, extra: true, ...more })(url, options);
+    if (!url.includes('/user/repos')) return reply;
+    const repos = await reply.json();
+    repos.reduce((a, b) => (b.size > a.size ? b : a)).size = gb * 1048576;
+    return Response.json(repos);
+  } })(statsFullEnv);
+  for (const [gb, level, state, tidy] of [[0.94, 'green', 'ok', []], [5, 'green', 'ok', []], [5.1, 'yellow', 'tidy', ['素材備份']], [50, 'yellow', 'tidy', ['素材備份']]]) {
+    const { summary, lamps } = await sized(gb);
+    assert.deepEqual([summary.level, lamps.github.state, summary.tidy, summary.red, summary.yellow, lamps.cloudflare.state], [level, state, tidy, [], [], 'ok'], `${gb} GB`);
+  }
+  assert.equal((await sized(9, { extraFailed: true })).lamps.github.state, 'error');
   assert.doesNotMatch(JSON.stringify(all), /fixture/);
 
   const check = await three({ extraFailed: true });

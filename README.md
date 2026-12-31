@@ -6,6 +6,9 @@
 
 更早的在 `歷史.md`。
 
+- **2027-01-01｜Claude｜數據頁多一格「API 總額度」（分支 `api-credit`，還沒上線）**
+  - Google 沒有開放讀餘額，所以自己算：`lib/api-credit.js` 讀 `api_credits`，扣款由另外的字幕轉送站寫進同一張表。頁面看得到時每 5 秒讀 `/api/private/credit`，切走就停；讀不到寫「暫時讀不到」，不寫 0。
+  - 這個儲存庫是公開的，**實際金額、轉送站網址不可以寫在這裡**。只測這一格：`node test/api-credit.mjs`。
 - **2026-12-31｜Claude｜數據頁多一格「已註冊人數」**
   - `lib/private-stats.js` 的 `registered`：只數 `players` 裡有 Google 帳號的總數，不拿名字和編號，跟著其他數據一起留 5 分鐘；讀不到寫「暫時讀不到」，不寫 0。這個儲存庫是公開的，實際人數不要寫在這裡。
 - **2026-12-24｜Claude｜數據頁：GitHub、Cloudflare 自動看得到，Firebase 點過去看**

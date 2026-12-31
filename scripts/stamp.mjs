@@ -1,5 +1,5 @@
 // 在程式和樣式的網址後面加上內容代碼（?v=…），瀏覽器就能放心快取，內容一改就抓新的。
-// 改過 app.js、account.js、nf-ui.js、shop-*.js、chat*.js、nf-chat.js、levels.js、styles.css、shop.css、chat.css、heal.js、tools-core.js、font-chars.js 之後執行：node scripts/stamp.mjs
+// 改過 api-credit.js、app.js、account.js、nf-ui.js、shop-*.js、chat*.js、nf-chat.js、levels.js、styles.css、shop.css、chat.css、heal.js、tools-core.js、font-chars.js 之後執行：node scripts/stamp.mjs
 // 只檢查：node scripts/stamp.mjs --check
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -49,6 +49,9 @@ const chatVer = ver(chat);
 chatAdmin = stamp(chatAdmin, 'chat.js', chatVer);
 const chatAdminVer = ver(chatAdmin);
 stats = stamp(stats, 'chat-admin.js', chatAdminVer);
+const creditVer = ver(load('api-credit.js'));
+stats = stamp(stats, 'api-credit.js', creditVer);
+html = stamp(html, 'api-credit.js', creditVer);
 const statsVer = ver(stats);
 app = stamp(stamp(app, 'chat.js', chatVer), 'private-stats.js', statsVer);
 html = stamp(stamp(stamp(html, 'chat.js', chatVer), 'chat-admin.js', chatAdminVer), 'private-stats.js', statsVer);

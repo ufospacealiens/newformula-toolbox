@@ -1,4 +1,5 @@
 import { chatUsage, flipZone, openChatAdmin, setChatAdmin } from './chat-admin.js?v=5f1cb227';
+import { setCredit } from './api-credit.js?v=cbb014fe';
 
 const $ = (id) => document.getElementById(id);
 const button = $('stats-toggle');
@@ -196,6 +197,7 @@ function render(data, chat) {
   drawZone();
   zoneSw.hidden = false;
   content.hidden = false;
+  setCredit(true, () => setStatsUnlocked(false));
   updatedAt = data.updatedAt;
   updateAge();
   ageTimer = setInterval(updateAge, 30000);
@@ -207,6 +209,7 @@ function setOpen(open) {
 }
 
 function clear() {
+  setCredit(false);
   pending?.abort();
   pending = undefined;
   clearInterval(ageTimer);

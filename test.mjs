@@ -12,6 +12,7 @@ import { videoIdInTags, videoIdOf } from './public/music-mv.js';
 import { analyzeAudioPCM, computeBeatmatchPlan, buildSmartShuffleOrder } from './public/music-engine.js';
 import { runLevelAvatarTests } from './test/level-avatar.mjs';
 import { runPrivateStatsTests } from './test/private-stats.mjs';
+import { runApiCreditTests } from './test/api-credit.mjs';
 import { runShopTests } from './test/shop.mjs';
 
 const text = fs.readFileSync(new URL('./public/tools.txt', import.meta.url), 'utf8');
@@ -1187,6 +1188,7 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
 // ---------- 等級與大頭貼（門檻、上限、並發、突變、頭貼覆蓋與安全性） ----------
 await runLevelAvatarTests();
 await runPrivateStatsTests();
+await runApiCreditTests();
 await runShopTests();
 
 globalThis.fetch = realFetch;

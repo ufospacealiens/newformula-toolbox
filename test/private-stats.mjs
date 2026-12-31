@@ -85,6 +85,7 @@ export async function runPrivateStatsTests() {
   const body = await own.text();
   assert.doesNotMatch(body, /fixture-(?:cf|gh|account|bucket|db|namespace|raw|repo|run)/);
   const info = JSON.parse(body);
+  assert.equal(info.registered, null, '資料庫讀不到就寫讀不到，不可以寫 0');
   assert.equal(info.traffic, 1609);
   assert.deepEqual(info.sites.map((site) => site.views), [645, 88, 329, 257, 186, 104], '在官網底下玩的算那款遊戲，不算官網');
   assert.equal(info.r2Bytes, 4.2e9);
@@ -109,6 +110,23 @@ export async function runPrivateStatsTests() {
   now += 1;
   assert.equal((await (await call(cookie)).json()).updatedAt, now);
   assert.equal(calls, 2 * firstCalls);
+
+  // 已註冊人數：用真的資料表算，只算有 Google 帳號的；回傳的資料裡不可以有名字和帳號編號；沒解鎖的人連問都不會問
+  const { DatabaseSync } = await import('node:sqlite');
+  const sql = new DatabaseSync(':memory:');
+  sql.exec('CREATE TABLE players (id TEXT PRIMARY KEY, name TEXT NOT NULL)');
+  for (const [id, name] of [['g:900001', '甲測試'], ['g:900002', '乙測試'], ['g:900003', '丙測試'], ['tb-1', '測試員']]) sql.prepare('INSERT INTO players VALUES (?, ?)').run(id, name);
+  let asked = 0;
+  const GAME_DB = { prepare: (text) => ({ first: async () => { asked++; return sql.prepare(text).get(); } }) };
+  const members = makeStatsHandler(makeStatsLoader({ clock: () => start, fetcher: statsFixture() }));
+  const ask = (Cookie) => members({ request: new Request('https://example.test/api/private/stats', { headers: { Cookie } }), env: { ...statsTestEnv, GAME_DB } });
+  assert.equal((await ask('')).status, 401);
+  assert.equal(asked, 0);
+  const counted = await (await ask(cookie)).text();
+  assert.equal(JSON.parse(counted).registered, 3);
+  assert.doesNotMatch(counted, /g:9|90000[123]|[甲乙丙]測試/);
+  await ask(cookie);
+  assert.equal(asked, 1, '5 分鐘內重開不用再問資料庫');
 
   // 燈只在真的出事時變色：零星斷線照樣綠；斷線特別多黃；程式當掉、超過運算額度、沒看過的錯誤，一次就紅；預覽站不算
   const verdict = async (workers, pages = [], more = {}) => {

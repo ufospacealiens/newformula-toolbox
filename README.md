@@ -6,6 +6,8 @@
 
 更早的在 `歷史.md`。
 
+- **2026-12-31｜Claude｜數據頁多一格「已註冊人數」**
+  - `lib/private-stats.js` 的 `registered`：只數 `players` 裡有 Google 帳號的總數，不拿名字和編號，跟著其他數據一起留 5 分鐘；讀不到寫「暫時讀不到」，不寫 0。這個儲存庫是公開的，實際人數不要寫在這裡。
 - **2026-12-24｜Claude｜數據頁：GitHub、Cloudflare 自動看得到，Firebase 點過去看**
   - 最上面三個燈（`lib/private-stats.js` 的 `lamp`），狀態字在 `public/private-stats.js` 的 `lampWords`；80% 變黃、95% 變紅，和長條同一套。
   - 錯誤分兩種（`failures`）：程式當掉、超過運算額度，一次就紅；Cloudflare 自己斷線（`internalError`）平常就有，只列「另有斷線 N 次」，同一個程式一天 20 次以上且占 5% 以上才黃。預覽站的錯誤不算。

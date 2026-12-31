@@ -296,6 +296,9 @@ body:not(.is-games) #intro-games, body.is-games #intro { display: none !importan
 .stats-lamps [data-state="full"], .stats-lamps [data-state="error"] { background: #fbe8e2; }
 .stats-lamps [data-state="full"] dd:first-of-type, .stats-lamps [data-state="error"] dd:first-of-type { color: var(--stats-red); }
 .stats-lamps [data-state="missing"] dd { color: var(--dim); }
+.stats-members { margin-bottom: 6px; }
+.stats-members .stats-card { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.stats-members dd { margin: 0; }
 .stats-door { position: relative; border: 1.5px solid var(--ink); box-shadow: 2px 3px 0 var(--ink); }
 .stats-door:active { transform: translate(1px, 2px); box-shadow: 1px 1px 0 var(--ink); }
 .stats-door a { color: var(--blue-deep); text-decoration: none; }

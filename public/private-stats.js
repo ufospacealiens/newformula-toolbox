@@ -155,6 +155,12 @@ function render(data, chat) {
     ? `這個月自動檢查 ${format(runs, '次')}，${failed.length ? `沒通過：${failed.join('、')}` : '最近一次都通過'}。1 GB 是 GitHub 建議的上限。`
     : '最大的專案還看不到：GitHub 的鑰匙要多開放幾個專案。';
 
+  const members = el('div', 'stats-card');
+  const total = el('dd', data.registered == null ? 'stats-unavailable' : '', format(data.registered, '人', false));
+  if (data.registered != null) total.append(el('span', 'stats-unit', ' 人'));
+  members.append(el('dt', '', '已註冊人數'), total);
+  $('stats-members').replaceChildren(members);
+
   const cards = [
     ['今天流量', data.traffic, '次瀏覽'], ['R2 容量', data.r2Bytes == null ? null : data.r2Bytes / 1e9, 'GB'],
     ['今天錯誤次數', data.errors, '次', data.drops ? `另有斷線 ${format(data.drops, '次')}` : ''], // 斷線不是程式壞掉，只列出來
@@ -209,7 +215,7 @@ function clear() {
   content.hidden = zoneSw.hidden = true;
   $('stats-firebase').removeAttribute('href');
   zone = null;
-  for (const id of ['stats-lamps', 'stats-github', 'stats-github-note', 'stats-cards', 'stats-quotas', 'stats-d1-quotas', 'stats-rooms-quotas', 'stats-reset', 'stats-chat', 'stats-chat-note', 'stats-sites', 'stats-projects']) $(id).replaceChildren();
+  for (const id of ['stats-lamps', 'stats-members', 'stats-github', 'stats-github-note', 'stats-cards', 'stats-quotas', 'stats-d1-quotas', 'stats-rooms-quotas', 'stats-reset', 'stats-chat', 'stats-chat-note', 'stats-sites', 'stats-projects']) $(id).replaceChildren();
 }
 
 export function setStatsUnlocked(unlocked) {

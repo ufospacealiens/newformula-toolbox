@@ -11,7 +11,7 @@ const PUB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../publi
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.txt': 'text/plain; charset=utf-8', '.json': 'application/json', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png' };
 const rules = read('_headers').toString().split(/\r?\n(?=\/)/).map((b) => { const [p, ...l] = b.trim().split(/\r?\n/); return { p, cache: l.filter((x) => /^\s*Cache-Control:/.test(x)).at(-1)?.split(': ')[1], csp: l.find((x) => /^\s*Content-Security-Policy:/.test(x))?.trim().slice(25) }; });
 const CSP = rules.find((r) => r.p === '/*').csp, cacheOf = (p) => rules.filter((r) => r.p === '/*' || r.p === p || (r.p.endsWith('/*') && p.startsWith(r.p.slice(0, -1)))).at(-1).cache;
-const old = { 'chat.js': (t) => t.replace('export function zoneShut', 'function zoneShut'), 'styles.css': (t) => t.replaceAll('#', ' #').slice(0, 4000) };
+const old = { 'chat.js': (t) => t.replace('export function setManage', 'function setManage'), 'styles.css': (t) => t.replaceAll('#', ' #').slice(0, 4000) };
 for (const [f, fn] of Object.entries(old)) assert.notEqual(fn(String(read(f))), String(read(f)), f + ' 舊檔要真的不一樣');
 
 // 外面的網站用啟動參數擋掉；不能用 route 攔，一攔瀏覽器快取就關掉了，測不到真的情況
@@ -39,9 +39,10 @@ async function site() {
   return s;
 }
 const cases = {
-  async '平常：只開一次、每個檔案只下載一次；第二次打開連核對都省了'() {
+  async '平常：只開一次、每個檔案只下載一次；第二次打開連核對都省了；訪客不下載私人模組'() {
     const s = await site(), p = await s.open(); await s.up(p); await wait(1500);
     assert.equal(s.hits['index.html'], 1); for (const f of ['app.js', 'chat.js', 'styles.css', 'heal.js']) assert.equal(s.hits[f], 1, f + ' 只能下載一次');
+    for (const f of ['music.js', 'music-engine.js', 'music-mv.js', 'private-stats.js', 'chat-admin.js', 'api-credit.js']) assert.equal(s.hits[f] || 0, 0, f + ' 未解鎖不可下載');
     assert.ok(await p.evaluate(() => localStorage.getItem('nf-files').includes('chat.js'))); assert.deepEqual(p.csp, []);
     const q = await s.open(); await s.up(q); await wait(800); assert.equal(s.hits['index.html'], 2); assert.equal(s.hits['chat.js'], 1);
     assert.equal(await q.evaluate(() => performance.getEntriesByType('resource').filter((e) => e.initiatorType === 'fetch' && /\.js\?v=/.test(e.name)).length), 0, '核對過就不用再核對'); await s.close();

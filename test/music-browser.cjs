@@ -308,7 +308,8 @@ const cases = [
   ["影片畫面鎖住點了沒反應；卡住（廣告、被擋）才放行，一動就鎖回；播放框排成 4K 再縮小", { mv:mvSongs }, async ({p,embeds}) => {
     await row(p,"a").click();
     await waitForPlaying(p,"a");
-    await p.evaluate(async () => { (await import(document.querySelector('link[href*="music-mv.js"]').href)).MvPlayer.blockedMs = 900; });
+    const mvUrl = await p.evaluate(() => performance.getEntriesByType("resource").map(r => r.name).find(n => n.includes("music-mv.js")));
+    await p.evaluate(async url => { (await import(url)).MvPlayer.blockedMs = 900; }, mvUrl);
     await mvChip(p).click();
     const frame = await mvFrame(p);
     for (const [k, v] of [["controls","0"],["disablekb","1"],["fs","0"]]) assert.equal(embeds[0].searchParams.get(k), v);
@@ -540,7 +541,8 @@ const cases = [
     assert.equal(await mvChip(p).textContent(), "MV");
   }]; })(),
   ["瀏覽器擋住自動播放時說「請點一下影片」，點了就播", { options:phone, mv:{ "焦點甲 龘麤驫|測試歌手 0":"tapAAAAAAAA" } }, async ({p}) => {
-    await p.evaluate(async () => { (await import(document.querySelector('link[href*="music-mv.js"]').href)).MvPlayer.blockedMs = 700; });
+    const mvUrl = await p.evaluate(() => performance.getEntriesByType("resource").map(r => r.name).find(n => n.includes("music-mv.js")));
+    await p.evaluate(async url => { (await import(url)).MvPlayer.blockedMs = 700; }, mvUrl);
     await row(p,"a").click();
     await waitForPlaying(p,"a");
     await p.locator(".mz-dock-info").click();

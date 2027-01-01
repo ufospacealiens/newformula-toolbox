@@ -1,5 +1,5 @@
 // 大廳管理＋聊天用量。要先用私人區密碼解鎖，通行證由伺服器檢查過才發，光改網頁打不開。
-import { CHAT_HOST, CHAT_GAMES, LIVE, btn, clock, el, face, howLong, post, setManage, zoneShut } from './chat.js?v=33e345c3';
+import { CHAT_HOST, CHAT_GAMES, LIVE, btn, clock, el, face, howLong, post, setManage, zoneShut } from './chat.js?v=5d6581be';
 
 const $ = (id) => document.getElementById(id);
 const dlg = $('ch-admin'), box = $('ch-admin-in'), fmt = new Intl.NumberFormat('zh-TW');
@@ -175,6 +175,5 @@ export function setChatAdmin(on) {
   finder.append(el('h3', '', '找人'), row, hit);
   finder.onsubmit = (e) => { e.preventDefault(); if (name.value.trim()) send({ type: 'find', n: name.value }); };
 }
-$('ch-manage').onclick = openChatAdmin;
 $('ch-admin-x').onclick = () => dlg.close();
 dlg.addEventListener('close', () => { turn++; const s = ws; ws = null; try { s?.close(1000); } catch { /* 已關 */ } view = log = found = null; box.replaceChildren(); });

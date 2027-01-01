@@ -1,4 +1,4 @@
-import { chatUsage, flipZone, openChatAdmin, setChatAdmin } from './chat-admin.js?v=fcf15d02';
+import { chatUsage, flipZone, openChatAdmin, setChatAdmin } from './chat-admin.js?v=a1e21ea2';
 import { setCredit } from './api-credit.js?v=43c27adf';
 
 const $ = (id) => document.getElementById(id);
@@ -231,8 +231,8 @@ export function setStatsUnlocked(unlocked) {
 }
 
 $('stats-chat-admin').onclick = openChatAdmin;
-button?.addEventListener('click', async () => {
-  if (button.hidden) return;
+export async function toggleStatsPanel() {
+  if (!button || button.hidden) return;
   if (!panel.hidden) { setOpen(false); clear(); return; }
   setOpen(true);
   showSummary('正在讀取數據…');
@@ -248,4 +248,4 @@ button?.addEventListener('click', async () => {
   } catch {
     if (pending === request) showSummary(`數據${unavailable}，請收起後再打開。`, 'red');
   }
-});
+}

@@ -162,6 +162,22 @@ const liveFile = await (await onRequestGet({ request: new Request('https://site.
 assert.deepEqual(liveFile.b, { url: '/api/private/file/b.exe', size: 1 });
 // 說明牌不顯示更新內容（使用者決定），不要加回
 for (const f of ['index.html', 'app.js']) assert.doesNotMatch(fs.readFileSync(new URL('./public/' + f, import.meta.url), 'utf8'), /這一版更新了什麼|notes-list/, f);
+// 官網本體穩定與隱私防呆：訪客不預載私人模組、私密／個人區塊標 data-private-content、彈窗不露捲軸且防 iOS 頂欄閃黑
+{
+  const htmlSrc = fs.readFileSync(new URL('./public/index.html', import.meta.url), 'utf8');
+  const cssSrc = fs.readFileSync(new URL('./public/styles.css', import.meta.url), 'utf8');
+  for (const privFile of ['chat-admin.js', 'api-credit.js', 'private-stats.js', 'music.js', 'music-engine.js', 'music-mv.js']) {
+    assert.doesNotMatch(htmlSrc, new RegExp(`(?:href|src)="[^"]*${privFile.replace('.', '\\.')}`), `index.html 不可預載私人模組：${privFile}`);
+  }
+  for (const id of ['player', 'acct-dlg', 'rename-dlg', 'private-stats']) {
+    assert.match(htmlSrc, new RegExp(`<[^>]+id="${id}"[^>]*data-private-content`), `#${id} 必須標記 data-private-content`);
+  }
+  assert.match(cssSrc, /\.gdlg\s*\{[^}]*scrollbar-width:\s*none/, '.gdlg 須隱藏瀏覽器捲軸');
+  assert.match(cssSrc, /\.gdlg::-webkit-scrollbar\s*\{\s*display:\s*none;\s*\}/, '.gdlg 須隱藏 WebKit 捲軸');
+  for (const sel of ['.mz-sheet-veil', '.nf-shop-dlg::backdrop', '.nf-lvlup::backdrop', '.nf-me::backdrop']) {
+    assert.ok(cssSrc.includes(sel), `iOS 頂欄防閃黑規則漏了 ${sel}`);
+  }
+}
 // ---------- 遊戲區帳號：用電腦內建的 SQLite 假裝 Cloudflare D1，用自己產生的鑰匙假裝 Google ----------
 const { DatabaseSync } = await import('node:sqlite');
 const { handleGame, GIFTS, twDay, cleanName, PLAY } = await import('./lib/game-server.js');

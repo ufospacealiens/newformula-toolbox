@@ -30,6 +30,7 @@ nfui = stamp(nfui, 'shop-audio.js', shopAudioVer);
 nfui = stamp(nfui, 'shop-fx.js', shopFxVer);
 
 acct = stamp(acct, 'levels.js', levelsVer);
+acct = stamp(acct, 'shop-audio.js', shopAudioVer);
 html = stamp(html, 'levels.js', levelsVer);
 html = stamp(html, 'shop-items.js', shopItemsVer);
 html = stamp(html, 'shop-audio.js', shopAudioVer);
@@ -41,6 +42,7 @@ html = stamp(html, 'nf-ui.js', nfuiVer);
 const acctVer = ver(acct);
 app = stamp(app, 'account.js', acctVer);
 app = stamp(app, 'nf-ui.js', nfuiVer);
+app = stamp(app, 'shop-audio.js', shopAudioVer);
 html = stamp(html, 'account.js', acctVer);
 
 const nfChatVer = ver(load('nf-chat.js'));
@@ -49,24 +51,21 @@ html = stamp(html, 'nf-chat.js', nfChatVer);
 const chatVer = ver(chat);
 chatAdmin = stamp(chatAdmin, 'chat.js', chatVer);
 const chatAdminVer = ver(chatAdmin);
+app = stamp(app, 'chat-admin.js', chatAdminVer);
 stats = stamp(stats, 'chat-admin.js', chatAdminVer);
 const creditVer = ver(load('api-credit.js'));
 stats = stamp(stats, 'api-credit.js', creditVer);
-html = stamp(html, 'api-credit.js', creditVer);
 const statsVer = ver(stats);
 app = stamp(stamp(app, 'chat.js', chatVer), 'private-stats.js', statsVer);
-html = stamp(stamp(stamp(html, 'chat.js', chatVer), 'chat-admin.js', chatAdminVer), 'private-stats.js', statsVer);
+html = stamp(html, 'chat.js', chatVer);
 
 const engineVer = ver(load('music-engine.js'));
 music = stamp(music, 'music-engine.js', engineVer);
 music = stamp(music, 'music-mv.js', ver(load('music-mv.js')));
-html = stamp(html, 'music-mv.js', ver(load('music-mv.js')));
-html = stamp(html, 'music-engine.js', engineVer);
 for (const f of ['tools-core.js', 'font-chars.js']) { const v = ver(load(f)); app = stamp(app, f, v); html = stamp(html, f, v); }
 app = stamp(app, 'home-guide.js', ver(load('home-guide.js')));
 const musicVer = ver(music);
 app = stamp(app, 'music.js', musicVer);
-html = stamp(html, 'music.js', musicVer);
 html = stamp(html, 'app.js', ver(app));
 html = stamp(html, 'heal.js', ver(load('heal.js')));
 for (const css of ['styles.css', 'level-frame.css', 'shop-button.css', 'nf-chat.css', 'chat.css', 'shop.css']) {

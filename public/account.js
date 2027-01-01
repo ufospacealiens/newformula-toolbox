@@ -1,6 +1,7 @@
 // 遊戲區帳號（網頁端）：Google 登入、金幣、每日禮包、救濟金、等級、大頭貼與商店入口。伺服器在 lib/game-server.js
 // 金幣與等級一律以伺服器為準；這裡只負責顯示、裁切上傳和動畫。
 import { DAILY_CAP, levelOf } from './levels.js?v=b82a6155';
+import { away, onAway } from './shop-audio.js?v=07f922b6';
 import {
   syncChipFrameEl,
   openShopModal,
@@ -27,9 +28,28 @@ let me = null, inGames = false, busy = false, reliefTried = false, welcomePendin
 const PLAY_GAMES = new Set(['avalon', 'liar-dice', 'werewolf', 'chinese-chess', 'texas-holdem']);
 
 // ---------- 音效：全部用程式即時合成，沒有音檔 ----------
-const snd = { ctx: null, out: null, noise: null, on: true };
+const snd = { ctx: null, out: null, noise: null, on: true, stale: false };
+function resetSnd() {
+  snd.stale = false;
+  const old = snd.ctx;
+  snd.ctx = snd.out = snd.noise = null;
+  try { old?.close().catch(() => {}); } catch { /* 已經關了 */ }
+}
+onAway(() => {
+  if (away()) {
+    snd.stale = true;
+    if (snd.ctx?.state === 'running') snd.ctx.suspend().catch(() => {});
+  } else if (snd.ctx && !document.hidden && snd.ctx.state !== 'running') {
+    snd.ctx.resume().catch(() => {});
+  }
+});
+if (typeof window !== 'undefined') {
+  const refreshSnd = () => { if (snd.stale && snd.ctx) resetSnd(); };
+  for (const ev of ['touchend', 'click', 'keydown']) window.addEventListener(ev, refreshSnd, { capture: true, passive: true });
+}
 // 領獎音效一定要有，沒有開關（使用者 2026-12-10 決定）
 function ac() {
+  if (away()) return null;
   if (!snd.ctx) {
     const C = window.AudioContext || window.webkitAudioContext;
     if (!C) return null;
@@ -48,7 +68,7 @@ function env(g, t, vol, a, dur) {
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
 }
 function tone(f, at, dur, o = {}) {
-  if (!snd.on) return; const c = ac(); if (!c) return;
+  if (!snd.on || away()) return; const c = ac(); if (!c) return;
   const t = c.currentTime + at, osc = c.createOscillator(), g = c.createGain();
   osc.type = o.type || 'square'; osc.frequency.setValueAtTime(f, t);
   if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, t + dur);
@@ -56,7 +76,7 @@ function tone(f, at, dur, o = {}) {
   osc.connect(g); g.connect(snd.out); osc.start(t); osc.stop(t + dur + 0.05);
 }
 function hiss(at, dur, o = {}) {
-  if (!snd.on) return; const c = ac(); if (!c) return;
+  if (!snd.on || away()) return; const c = ac(); if (!c) return;
   const t = c.currentTime + at, src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
   src.buffer = snd.noise; src.loop = true;
   f.type = o.type || 'bandpass'; f.frequency.setValueAtTime(o.f || 1200, t);
@@ -457,6 +477,7 @@ function stampCell(i) {
 
 // ---------- 動作 ----------
 async function welcome() {
+  if (!inGames) return;
   // 寫送他的數字，不是現在剩多少：從遊戲登入的人，回到官網時可能已經玩過幾局（2026-12-24）
   const amount = welcomePending > 1 ? welcomePending : me.coins;
   welcomePending = false;
@@ -470,7 +491,7 @@ async function welcome() {
 
 // 每日禮包：登入的人進到遊戲區就自動領，不用按（使用者 2026-11-26 決定）
 async function autoGift() {
-  if (busy || !me?.logged || me.gift.claimed) return;
+  if (busy || !inGames || !me?.logged || me.gift.claimed) return;
   const pos = me.gift.pos, from = me.coins;
   const { status, data } = await api('gift', true);
   if (status !== 200) {
@@ -479,6 +500,7 @@ async function autoGift() {
     return;
   }
   me = { ...me, ...data };
+  if (!inGames) { render(); return; } // 領獎請求還在跑時已切離遊戲區：金幣已入帳，不搶其他分區畫面
   const amounts = me.gift.amounts;
   await showStage({
     auto: true, kind: pos === 6 ? 'gold' : 'gift', from, openLabel: '打開禮包',
@@ -563,9 +585,27 @@ async function refresh() {
   render();
 }
 
+// 彈窗防誤關：按下去在視窗外、放開也在視窗外才關，拖大頭貼或滑出框不會誤關
+export function bindBackdropClose(dlg, onClose = () => dlg.close()) {
+  if (!dlg) return;
+  let downOut = false;
+  const outside = (e) => {
+    if (e.target !== dlg) return false;
+    const r = dlg.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  dlg.addEventListener('pointerdown', (e) => { downOut = e.button === 0 && outside(e); });
+  dlg.addEventListener('pointercancel', () => { downOut = false; });
+  dlg.addEventListener('close', () => { downOut = false; });
+  dlg.addEventListener('click', (e) => {
+    const ok = downOut && outside(e);
+    downOut = false;
+    if (ok) onClose();
+  });
+}
+
 function wire() {
-  const dlgs = [$('gift-dlg'), $('acct-dlg')];
-  for (const d of dlgs) d.addEventListener('click', (e) => { if (e.target === d) d.close(); }); // 點視窗外面關閉
+  for (const d of [$('gift-dlg'), $('acct-dlg')]) bindBackdropClose(d);
   $('gift-x').onclick = () => $('gift-dlg').close();
   $('acct-x').onclick = () => $('acct-dlg').close();
   $('p-gift').onclick = $('acct-gift').onclick = () => { ac(); if (me?.logged) { drawDays(); $('gift-dlg').showModal(); } };
@@ -851,7 +891,7 @@ function wireAvatarCropper() {
   dlg.addEventListener('close', () => {
     if (cropState) { cropState.free(); cropState = null; }
   });
-  dlg.addEventListener('click', (e) => { if (e.target === dlg) closeCropper(); });
+  bindBackdropClose(dlg, closeCropper);
 
   okBtn.onclick = async () => {
     if (!cropState || okBtn.disabled) return;

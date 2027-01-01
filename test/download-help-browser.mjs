@@ -109,10 +109,16 @@ try {
     assert.ok(box.imgs.length === 3 && box.imgs.every((w) => w > 0), '三張步驟圖都要載入');
     for (const text of ['下載可疑檔案', '其他資訊', '仍要執行', '保留', '只要是從這個網站下載的就可以放心']) assert.ok((await dlg.textContent()).includes(text), '說明少了：' + text);
 
-    // 點視窗裡的空白不關；點外面、×、我知道了、Esc 都會關
+    assert.equal(await dlg.evaluate((d) => getComputedStyle(d).scrollbarWidth), 'none', '說明視窗不露捲軸');
+    // 點視窗裡的空白或從視窗內拖到外面不關；點外面、×、我知道了、Esc 都會關
     const r = await dlg.boundingBox();
     await page.mouse.click(r.x + 6, r.y + 6);
     assert.equal(await dlg.evaluate((d) => d.open), true, '點視窗內的空白不能關掉');
+    await page.mouse.move(r.x + r.width / 2, r.y + 40);
+    await page.mouse.down();
+    await page.mouse.move(Math.max(2, r.x - 8), 4, { steps: 4 });
+    await page.mouse.up();
+    assert.equal(await dlg.evaluate((d) => d.open), true, '從視窗內拖到外面放開不能誤關');
     await page.mouse.click(Math.max(2, r.x - 8), 4);
     assert.equal(await dlg.evaluate((d) => d.open), false, '點視窗外面要關掉');
     for (const close of ['#dl-x', '#dl-ok', 'Escape']) {

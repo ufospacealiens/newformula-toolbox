@@ -236,7 +236,7 @@ body:not(.is-games) #intro-games, body.is-games #intro { display: none !importan
 .hg-more { flex: none; padding: 3px 11px; border-radius: 6px; background: var(--gold); color: var(--ink); font-size: 14px; font-weight: 900; }
 .hg-x { flex: none; width: 42px; padding: 0; border: 0; background: none; font-size: 24px; line-height: 1; cursor: pointer; }
 @media (max-width: 379px) { .hg-open small { display: none; } .hg-more { margin-left: auto; } }
-.hg-dlg { scrollbar-width: none; outline: 0; }
+.hg-dlg { outline: 0; }
 .hg-dlg::-webkit-scrollbar { display: none; }
 .hg-lead { font-size: 16px; line-height: 1.65; text-wrap: pretty; }
 .hg-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 0; text-align: center; font-weight: 900; }
@@ -421,7 +421,7 @@ a.stats-more { display: inline-flex; align-items: center; margin-top: 0; color: 
 }
 /* iPhone 的 Safari 會拿「離螢幕最上緣 4px」那一層的顏色去染時間那一條，而且不管淡入淡出，看起來就是閃一下（2026-12-23）。
    變暗的那層往下讓 6px，時間那一條就一直是網頁的底色。以後新的視窗也要加進來（聊天視窗的在 nf-chat.css） */
-@supports (-webkit-touch-callout: none) { .veil, .unlock::backdrop, .gdlg::backdrop, .ch-admin::backdrop { top: 6px; } }
+@supports (-webkit-touch-callout: none) { .veil, .mz-sheet-veil, .unlock::backdrop, .gdlg::backdrop, .ch-admin::backdrop, .nf-shop-dlg::backdrop, .nf-lvlup::backdrop, .nf-me::backdrop { top: 6px; } }
 
 /* ---------- 遊戲區帳號：登入、金幣、每日禮包（account.js） ---------- */
 .mode-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 16px; margin-top: 22px; }
@@ -461,7 +461,8 @@ body:not(.is-games) .player { display: none; }
 @media (hover: hover) { .p-avatar:hover, .p-login:hover { background: #FFFFFF; } .p-gift:not(.ready):hover { background: #7B5DB6; } }
 
 /* 每日禮包、帳號的小視窗 */
-.gdlg { width: min(440px, calc(100vw - 32px)); max-height: calc(100svh - 32px); padding: 22px 20px 20px; border: 3px solid var(--ink); border-radius: 12px; background: var(--plate); color: var(--ink); box-shadow: 0 6px 0 rgba(37, 35, 31, .25); overflow-y: auto; }
+.gdlg { width: min(440px, calc(100vw - 32px)); max-height: calc(100svh - 32px); padding: 22px 20px 20px; border: 3px solid var(--ink); border-radius: 12px; background: var(--plate); color: var(--ink); box-shadow: 0 6px 0 rgba(37, 35, 31, .25); overflow-y: auto; scrollbar-width: none; }
+.gdlg::-webkit-scrollbar { display: none; }
 .gdlg[open] { display: grid; gap: 16px; }
 .gdlg::backdrop { background: rgba(37, 35, 31, .55); }
 .gdlg h2 { font-size: 20px; font-weight: 900; padding-right: 44px; }
@@ -469,7 +470,7 @@ body:not(.is-games) .player { display: none; }
 .gdlg-head h2 { padding-right: 0; }
 .gdlg-x { position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 8px; background: none; font-size: 28px; line-height: 1; cursor: pointer; }
 .gdlg-note { color: var(--dim); font-size: 14px; }
-.acct-dlg { width: min(376px, calc(100vw - 32px)); padding: 34px 22px 22px; text-align: center; scrollbar-width: none; }
+.acct-dlg { width: min(376px, calc(100vw - 32px)); padding: 34px 22px 22px; text-align: center; }
 .acct-av-wrap { display: flex; justify-content: center; padding-top: 10px; }
 .acct-av-stage { position: relative; display: inline-block; }
 .acct-av-frame { display: inline-block; cursor: pointer; }
@@ -489,7 +490,7 @@ body:not(.is-games) .player { display: none; }
 .acct-edit svg { width: 17px; height: 17px; }
 @media (hover: hover) { .acct-edit:hover { background: #3D3932; } }
 .acct-dlg[open] { grid-template-columns: minmax(0, 1fr); }
-.rename-dlg { width: min(320px, calc(100vw - 32px)); padding: 20px 18px 18px; text-align: center; scrollbar-width: none; }
+.rename-dlg { width: min(320px, calc(100vw - 32px)); padding: 20px 18px 18px; text-align: center; }
 .rename-dlg[open] { grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .rename-dlg h2 { padding-right: 0; }
 .rename-dlg input { width: 100%; min-height: 48px; padding: 0 12px; border: 2px solid var(--ink); border-radius: 8px; background: #FFFDF6; color: var(--ink); font-size: 20px; font-weight: 700; text-align: center; }

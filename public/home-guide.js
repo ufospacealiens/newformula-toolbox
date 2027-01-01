@@ -78,7 +78,22 @@ document.body.append(dlg);
 bar.querySelector('.hg-open').onclick = () => show(false);
 bar.querySelector('.hg-x').onclick = () => { save('off'); draw(); };
 entry.onclick = () => { document.getElementById('acct-dlg').close(); show(false); };
-dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+{
+  let downOut = false;
+  const outside = (e) => {
+    if (e.target !== dlg) return false;
+    const r = dlg.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  dlg.addEventListener('pointerdown', (e) => { downOut = e.button === 0 && outside(e); });
+  dlg.addEventListener('pointercancel', () => { downOut = false; });
+  dlg.addEventListener('close', () => { downOut = false; });
+  dlg.addEventListener('click', (e) => {
+    const ok = downOut && outside(e);
+    downOut = false;
+    if (ok) dlg.close();
+  });
+}
 window.addEventListener('appinstalled', () => { save('off'); draw(); });
 
 /** logged＝登入了沒；asked＝{ ask }，Android 的 Chrome 給的「一鍵安裝」；fonts＝向 Google Fonts 補字（這裡才用到的字，不放進大家都要下載的字型檔） */

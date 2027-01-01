@@ -188,6 +188,13 @@ async function testLevelAvatarBrowser() {
       buffer: jpgWithGps,
     });
     await page.locator('#avatar-crop-dlg[open]').waitFor({ state: 'visible' });
+    // 從裁切畫布拖移滑出視窗外再放開，不可誤關裁切視窗
+    const cropBox = await page.locator('#crop-canvas').boundingBox();
+    await page.mouse.move(cropBox.x + cropBox.width / 2, cropBox.y + cropBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(5, 5, { steps: 5 });
+    await page.mouse.up();
+    assert.equal(await page.evaluate(() => Boolean(document.getElementById('avatar-crop-dlg')?.open)), true, '拖大頭貼滑出框不可誤關視窗');
     await page.locator('#crop-ok').click();
     await page.waitForFunction(() => !document.getElementById('avatar-crop-dlg')?.open);
     assert.ok(uploadedBytes && uploadedBytes.length > 100, '應送出裁切後的大頭貼檔案');

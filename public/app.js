@@ -1,10 +1,9 @@
 import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=55b0d31b';
 import { ALL, HEAVY } from './font-chars.js?v=25eb111e';
-import { setStatsUnlocked } from './private-stats.js?v=3a8ee54d';
-import { initAccount, accountMode, myAccount, playUrl } from './account.js?v=ac09a107';
+import { initAccount, accountMode, myAccount, playUrl, bindBackdropClose } from './account.js?v=29e7b670';
 import { guardBack } from './nf-ui.js?v=7f4f785c';
-import { initChat, chatMode } from './chat.js?v=33e345c3';
-import { initMusic, setMusicUnlocked, setMusicActive, pauseMusic } from './music.js?v=876727f4';
+import { away, onAway } from './shop-audio.js?v=07f922b6';
+import { initChat, chatMode, setManage } from './chat.js?v=5d6581be';
 
 const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';
@@ -15,6 +14,68 @@ let pub = [], priv = [], games = [], mode = 'tools'; // 公開工具、私人軟
 const listing = { tools: 'loading', games: 'loading' };
 let baseTools = [], releaseInfo = {}, liveInfo = {};
 let privateUnlocked = false, musicUnlocked = false; // 密碼解鎖狀態與隱藏音樂區權限
+
+// 私人數據、大廳管理與音樂區：解鎖或管理員點按時才載入，一般訪客進首頁不下載
+let statsMod = null, statsLoad = null;
+function loadStatsMod() {
+  if (statsMod) return Promise.resolve(statsMod);
+  statsLoad ||= import('./private-stats.js?v=f0d3d7cd').then((m) => {
+    statsMod = m;
+    m.setStatsUnlocked(privateUnlocked);
+    return m;
+  }, (e) => { statsLoad = null; throw e; });
+  return statsLoad;
+}
+function syncStatsUnlocked(unlocked) {
+  const btn = $('stats-toggle');
+  if (btn) btn.hidden = !unlocked;
+  setManage(unlocked);
+  if (statsMod) statsMod.setStatsUnlocked(unlocked);
+  else if (unlocked) void loadStatsMod().catch(() => {});
+  if (!unlocked) chatAdminMod?.setChatAdmin(false);
+}
+let chatAdminMod = null, chatAdminLoad = null;
+function loadChatAdminMod() {
+  if (chatAdminMod) return Promise.resolve(chatAdminMod);
+  chatAdminLoad ||= import('./chat-admin.js?v=a1e21ea2').then((m) => {
+    chatAdminMod = m;
+    return m;
+  }, (e) => { chatAdminLoad = null; throw e; });
+  return chatAdminLoad;
+}
+let musicMod = null, musicLoad = null;
+function loadMusicMod() {
+  if (musicMod) return Promise.resolve(musicMod);
+  musicLoad ||= import('./music.js?v=876727f4').then((m) => {
+    m.initMusic({
+      onCount: (n) => { if ($('cnt-music')) $('cnt-music').textContent = pad(n); },
+      onOpenMusic: () => switchMode('music'),
+      onAuthExpired: () => {
+        const isMusicInUse = mode === 'music' || location.hash === '#music' || !$('mini-player').hidden;
+        returnToMusic = isMusicInUse;
+        remember(false);
+        setPrivate([], false);
+        if (isMusicInUse) {
+          showDialog();
+          $('unlock-err').textContent = '音樂區驗證已過期，請重新輸入密碼';
+        }
+      },
+    });
+    musicMod = m;
+    m.setMusicUnlocked(musicUnlocked);
+    m.setMusicActive(mode === 'music');
+    return m;
+  }, (e) => { musicLoad = null; throw e; });
+  return musicLoad;
+}
+function syncMusicUnlocked(unlocked) {
+  if (musicMod) musicMod.setMusicUnlocked(unlocked);
+  else if (unlocked) void loadMusicMod().catch(() => {});
+}
+function syncMusicActive(active) {
+  if (musicMod) musicMod.setMusicActive(active);
+  else if (active && musicUnlocked) void loadMusicMod().catch(() => {});
+}
 
 // 標誌螢幕裡的像素扳手
 const WRENCH = ['......##..', '.....##...', '.....##..#', '.....##.##', '.....#####', '....#####.', '...####...', '..###.....', '.###......', '.##.......'];
@@ -347,7 +408,7 @@ async function filmWhole(src, turn) {
 }
 $('p-film').onclick = () => {
   const src = `promo/${tools[selected]?.film}.mp4`, turn = ++filmTurn;
-  pauseMusic(); film.classList.add('is-load'); $('film-go').hidden = $('film-play').hidden = true; $('film-load').style.setProperty('--p', '0%');
+  musicMod?.pauseMusic(); film.classList.add('is-load'); $('film-go').hidden = $('film-play').hidden = true; $('film-load').style.setProperty('--p', '0%');
   film.showModal();
   filmV.play().catch(() => {}); // 趁手指按下去這一刻先要到「可以出聲」，影片抓好才播得出來
   if (APPLE || filmSaved.has(src)) filmWhole(src, turn);
@@ -360,7 +421,7 @@ filmV.onclick = $('film-play').onclick = () => { if (filmV.ended) return; if (fi
 $('film-x').onclick = () => film.close();
 $('film-go').onclick = () => { film.close(); $('go').click(); };
 film.onclose = () => { filmTurn++; filmV.onerror = null; filmV.pause(); filmV.removeAttribute('src'); filmV.load(); };
-document.addEventListener('visibilitychange', () => { if (document.hidden && film.open && onPhone && !filmV.paused) { filmV.pause(); $('film-play').hidden = false; } }); // 手機鎖屏、切走就停
+onAway(() => { if (away() && film.open && !filmV.paused) { filmV.pause(); $('film-play').hidden = false; } }); // 手機鎖屏、切走就停
 
 // 登入或登出後，換掉正在看的遊戲的「開始遊玩」連結
 document.addEventListener('nf-account', () => { if (mode === 'games' && selected >= 0) fillPanel(tools[selected]); });
@@ -374,7 +435,7 @@ if (onPhone && !fromHome()) {
   document.addEventListener('nf-account', async () => {
     const logged = () => Boolean(myAccount()?.logged);
     if (!homeGuide && !logged()) return;
-    homeGuide ||= (await import('./home-guide.js?v=2499262f')).homeGuide;
+    homeGuide ||= (await import('./home-guide.js?v=6fa805cb')).homeGuide;
     homeGuide(logged(), install, askFonts);
   });
 }
@@ -404,11 +465,21 @@ document.addEventListener('pointerup', (e) => {
 
 // 字型檔只帶用到的字；出現新字（改文字、新版更新內容）時再向 Google Fonts 補齊
 const asked = new Set();
+const PRIVATE_FONT_SEL = '#music-zone, #mini-player, #private-bar, [data-private-content], script, style, svg';
+function collectPublicText(root) {
+  let out = '';
+  const stack = [root];
+  while (stack.length) {
+    const node = stack.pop();
+    if (node.nodeType === 3) { out += node.nodeValue; continue; }
+    if (node.nodeType !== 1 || node.matches(PRIVATE_FONT_SEL)) continue;
+    for (let c = node.lastChild; c; c = c.previousSibling) stack.push(c);
+  }
+  return out;
+}
 function loadMissingFonts() {
   const allItems = [...pub, ...games];
-  const publicText = document.body.cloneNode(true);
-  publicText.querySelectorAll('#music-zone, #mini-player, #private-bar, [data-private-content]').forEach((node) => node.remove());
-  const text = publicText.textContent + JSON.stringify(allItems);
+  const text = collectPublicText(document.body) + JSON.stringify(allItems);
   askFonts(text, allItems.map((t) => t.name).join('') + $('intro-title').textContent + ($('intro-games-title')?.textContent || ''));
 }
 function askFonts(text, heads) {
@@ -465,7 +536,7 @@ function updateModeUI() {
   if ($('cnt-tools')) $('cnt-tools').textContent = pad(pub.length + priv.length);
   if ($('cnt-games')) $('cnt-games').textContent = pad(games.length);
   accountMode(mode === 'games'); // 遊戲區的金幣、禮包、救濟金
-  setMusicActive(mode === 'music');
+  syncMusicActive(mode === 'music');
   chatMode(mode === 'games');
 }
 function switchMode(next, { keepId = '', updateHash = true } = {}) {
@@ -517,11 +588,11 @@ function setPrivate(list, fromLink, { unlocked = false, music = false } = {}) {
   const keep = selected >= 0 ? tools[selected]?.id : location.hash.slice(1);
   priv = (Array.isArray(list) ? list : []).filter((t) => t && t.id && t.name && !ids.has(t.id)).map((t) => ({ ...t, type: t.type === '網頁' ? '網頁' : '下載', private: true }));
   privateUnlocked = Boolean(unlocked || priv.length > 0 || music);
-  setStatsUnlocked(privateUnlocked);
+  syncStatsUnlocked(privateUnlocked);
   musicUnlocked = Boolean(music);
   $('lock').classList.toggle('open', privateUnlocked);
   $('lock').querySelector('use').setAttribute('href', privateUnlocked ? '#k-unlock' : '#k-lock');
-  setMusicUnlocked(musicUnlocked);
+  syncMusicUnlocked(musicUnlocked);
   if (!musicUnlocked && mode === 'music') {
     tools = [...pub, ...priv];
     switchMode('tools', { updateHash: true });
@@ -553,10 +624,10 @@ async function loadPrivate() {
   const { status, data } = await privateApi('list');
   if (revision !== privateRevision) return;
   if (status === 200) setPrivate(data.tools, selected < 0, { unlocked: data.unlocked ?? true, music: Boolean(data.music) });
-  else if (status === 401) { remember(false); setStatsUnlocked(false); }
+  else if (status === 401) { remember(false); syncStatsUnlocked(false); }
   else {
     const session = await privateApi('session');
-    if (revision === privateRevision) setStatsUnlocked(session.status === 200 && session.data.unlocked === true);
+    if (revision === privateRevision) syncStatsUnlocked(session.status === 200 && session.data.unlocked === true);
   }
 }
 const ERRORS = { 0: '連不上網站，請檢查網路後再試', 401: '密碼不對，請再試一次', 429: '打錯太多次了，請 10 分鐘後再試', 503: '私人下載還沒設定好' };
@@ -579,11 +650,12 @@ $('unlock-cancel').onclick = () => dialog.close();
 const dlDlg = $('dl-dlg');
 $('dl-help').onclick = () => dlDlg.showModal();
 $('dl-x').onclick = $('dl-ok').onclick = () => dlDlg.close();
-dlDlg.addEventListener('click', (e) => {
-  const r = dlDlg.getBoundingClientRect(); // 只算真的點在視窗外面，點到視窗內的空白不關
-  if (e.target === dlDlg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) dlDlg.close();
+bindBackdropClose(dlDlg);
+bindBackdropClose(dialog);
+$('stats-toggle')?.addEventListener('click', () => {
+  if ($('stats-toggle').hidden) return;
+  void loadStatsMod().then((m) => m.toggleStatsPanel()).catch(() => {});
 });
-dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); }); // 點視窗外面關閉
 $('unlock-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const btn = $('unlock-ok');
@@ -672,21 +744,9 @@ function redraw(keepId) {
 async function start() {
   // 所有清單同時讀，不用一個等一個
   initChat();
+  const manageBtn = $('ch-manage');
+  if (manageBtn) manageBtn.onclick = () => { void loadChatAdminMod().then((m) => m.openChatAdmin()).catch(() => {}); };
   initAccount();
-  initMusic({
-    onCount: (n) => { if ($('cnt-music')) $('cnt-music').textContent = pad(n); },
-    onOpenMusic: () => switchMode('music'),
-    onAuthExpired: () => {
-      const isMusicInUse = mode === 'music' || location.hash === '#music' || !$('mini-player').hidden;
-      returnToMusic = isMusicInUse;
-      remember(false);
-      setPrivate([], false);
-      if (isMusicInUse) {
-        showDialog();
-        $('unlock-err').textContent = '音樂區驗證已過期，請重新輸入密碼';
-      }
-    },
-  });
   const hash = location.hash.slice(1);
   switchMode(hash === 'games' ? 'games' : 'tools', { updateHash: false });
   loadListing('games');

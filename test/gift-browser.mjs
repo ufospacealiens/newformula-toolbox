@@ -50,6 +50,39 @@ try {
     }
     await ctx.close();
   }));
+  // 切回工具箱時，請求途中的自動禮包不得搶畫面（金幣仍正常更新）
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 780 } });
+    let releaseGift;
+    let giftRequested = false;
+    const giftWait = new Promise((r) => { releaseGift = r; });
+    await ctx.route('**/*', async (route) => {
+      const u = new URL(route.request().url());
+      if (u.origin !== SITE) return route.abort();
+      if (u.pathname === '/api/game/me') return route.fulfill({ json: { ready: true, logged: true, name: '小魚乾', coins: 1000, gift: { claimed: false, pos: 0, count: 0, amounts: [100, 150, 200, 250, 300, 400, 1000] }, level: { lv: 3, name: '手感來了', points: 200, at: 100, next: 300 }, shop: { equipped: {} }, rename: {}, relief: { available: false } } });
+      if (u.pathname === '/api/game/gift') {
+        giftRequested = true;
+        await giftWait;
+        return route.fulfill({ json: { name: '小魚乾', coins: 1100, amount: 100, gift: { claimed: true, pos: 1, count: 1, amounts: [100, 150, 200, 250, 300, 400, 1000] } } });
+      }
+      if (u.pathname.startsWith('/api/')) return route.fulfill({ status: 500, json: {} });
+      const f = path.join(PUB, u.pathname === '/' ? 'index.html' : u.pathname);
+      return fs.existsSync(f) ? route.fulfill({ body: fs.readFileSync(f), contentType: MIME[path.extname(f)] || 'application/octet-stream' }) : route.fulfill({ status: 404 });
+    });
+    const p = await ctx.newPage();
+    p.setDefaultTimeout(8000); p.on('pageerror', (e) => errors.push('race ' + e.message));
+    await p.goto(SITE + '/#games');
+    await p.waitForFunction(() => document.getElementById('wallet-num')?.textContent === '1,000');
+    for (let i = 0; i < 40 && !giftRequested; i++) await p.waitForTimeout(25);
+    assert.equal(giftRequested, true, '應送出自動領取請求');
+    await p.locator('#tab-tools').click();
+    releaseGift();
+    await p.waitForTimeout(350);
+    assert.equal(await p.locator('#stage[open]').count(), 0, '切回工具箱後，自動禮包不可跳出搶畫面');
+    await p.locator('#tab-games').click();
+    assert.equal(await p.locator('#wallet-num').textContent(), '1,100', '回遊戲區應看到最新金幣');
+    await ctx.close();
+  }
   assert.deepEqual(errors, []);
-  console.log('PASS 禮包收在金幣框、帳號視窗看得到領到第幾天（四種狀態、四種寬度）');
+  console.log('PASS 禮包收在金幣框、帳號視窗看得到領到第幾天、切回工具箱不搶畫面（四種狀態、四種寬度）');
 } finally { await browser.close(); }

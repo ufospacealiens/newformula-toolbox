@@ -979,6 +979,35 @@ const cases = [
     assert.equal(await row(p,id).evaluate(el => el.classList.contains("playing")), true, "跳過去的那首要變綠");
     assert.equal(await p.locator(".mz-row.playing").count(), 1, "只有一列是綠的");
   }],
+  ["手機開著「正在播放」按返回鍵：只收起面板，不退出官網、歌繼續播", { options:phone }, async ({p}) => {
+    await row(p,"a").click();
+    await waitForPlaying(p,"a");
+    await p.locator(".mz-dock-info").tap();
+    await p.waitForFunction(() => document.body.classList.contains("mz-sheet-open"));
+    await p.waitForTimeout(400);
+    await p.evaluate(() => history.back());
+    await p.waitForFunction(() => !document.body.classList.contains("mz-sheet-open"));
+    assert.equal(await p.locator("#music-zone").isVisible(), true, "還在音樂區，沒有退出網站");
+    assert.equal(await audioPaused(p), false, "收起面板後音樂繼續播");
+  }],
+  ["MV 載入中切到沒 MV 的歌：隱藏的影片框載好後立即停住，不會跟純音樂疊音", { mv:mvSongs }, async ({p}) => {
+    await row(p,"a").click();
+    await waitForPlaying(p,"a");
+    await mvChip(p).click();
+    await p.waitForTimeout(20); // 影片剛建框、還沒開始播就立刻從待播清單切到沒 MV 的第三首
+    await p.locator(".mz-q-item").nth(2).click();
+    await waitForPlaying(p,"c");
+    await p.waitForTimeout(400);
+    assert.equal(await audioPaused(p), false, "沒 MV 的歌照常播純音樂");
+    const frame = await mvFrame(p);
+    assert.ok(await frame.evaluate(() => window.calls.some(c => c[0] === "pauseVideo")), "切離 MV 後必須叫停隱藏的影片框");
+    assert.notEqual(await frame.evaluate(() => state), 1, "隱藏的影片框不可處於播放狀態造成疊音");
+    // 再模擬隱藏 iframe 遲來開始播放（緩衝完自動播）：收到 PLAYING 必須馬上再次叫停
+    const beforePause = await frame.evaluate(() => window.calls.filter(c => c[0] === "pauseVideo").length);
+    await frame.evaluate(() => { state = 1; tell("onStateChange", 1); });
+    await frame.waitForFunction(n => window.calls.filter(c => c[0] === "pauseVideo").length > n && state !== 1, beforePause);
+    assert.equal(await audioPaused(p), false, "叫停隱藏影片框不影響純音樂播放");
+  }],
 ];
 
 module.exports = async function testMusicBrowser() {

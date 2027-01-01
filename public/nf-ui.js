@@ -117,9 +117,10 @@ export function guardBack(layers = []) {
     if (!busy && armed) { armed = false; leaving = true; history.back(); setTimeout(() => { leaving = false; }, 1000); }
   }
   window.addEventListener('popstate', () => {
-    if (leaving) { leaving = false; put(null); return; }
+    if (leaving) { leaving = false; mute = Date.now(); put(null); sync(); return; }
     if (!armed || history.state?.nfBack) return; // 退掉的是商店那一層
     armed = false;
+    mute = Date.now();
     put(null);
     top()?.back();
     sync();
@@ -581,10 +582,13 @@ function ensureShopDialog() {
 
   document.body.append(dlg);
 
-  const closeShop = (fromPopState = false) => {
+  const closeShop = (fromPopState = false, force = false) => {
+    if (shopState.buying && !force) {
+      showShopToast('購買處理中，請稍候');
+      return;
+    }
     closeGotBox();
-    shopState.pendingOrder = null;
-    shopState.buying = false;
+    if (!shopState.buying) shopState.pendingOrder = null;
     const fxEl = dlg.querySelector('#nf-shop-stage-fx');
     if (fxEl) fxEl.replaceChildren();
     if (dlg.open) dlg.close();
@@ -605,12 +609,27 @@ function ensureShopDialog() {
     if (id && SHOP_ITEM_BY_ID[id]?.category === 'entrance') return;
     void playShopSfx('shop-click');
   }, true);
-  dlg.addEventListener('close', () => { stopShopSfx('ent-'); stopShopBgm(); });
+  let shopDownOut = false;
+  const shopOutside = (ev) => {
+    if (ev.target !== dlg) return false;
+    const r = dlg.getBoundingClientRect();
+    return ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom;
+  };
+  dlg.addEventListener('pointerdown', (ev) => { shopDownOut = ev.button === 0 && shopOutside(ev); });
+  dlg.addEventListener('pointercancel', () => { shopDownOut = false; });
+  dlg.addEventListener('close', () => { shopDownOut = false; stopShopSfx('ent-'); stopShopBgm(); });
   dlg.querySelector('#nf-shop-x').addEventListener('click', () => closeShop(false));
   dlg.addEventListener('click', (ev) => {
-    if (ev.target === dlg) closeShop(false);
+    const ok = shopDownOut && shopOutside(ev);
+    shopDownOut = false;
+    if (ok) closeShop(false);
   });
   dlg.addEventListener('cancel', (ev) => {
+    if (shopState.buying) {
+      ev.preventDefault();
+      showShopToast('購買處理中，請稍候');
+      return;
+    }
     if (!dlg.querySelector('#nf-shop-got').hidden) {
       ev.preventDefault();
       closeGotBox();
@@ -619,10 +638,8 @@ function ensureShopDialog() {
     const cf = dlg.querySelector('#nf-shop-confirm');
     if (cf && !cf.hidden) {
       ev.preventDefault();
-      if (!shopState.buying) {
-        shopState.pendingOrder = null;
-        cf.hidden = true;
-      }
+      shopState.pendingOrder = null;
+      cf.hidden = true;
       return;
     }
     if (shopPushedHistory && history.state?.nfModal === 'shop') {
@@ -631,7 +648,13 @@ function ensureShopDialog() {
     }
   });
   window.addEventListener('popstate', () => {
-    if (dlg.open) closeShop(true);
+    if (!dlg.open) return;
+    if (shopState.buying) {
+      try { history.pushState({ ...(history.state || {}), nfModal: 'shop' }, '', location.href); shopPushedHistory = true; } catch { /* ignore */ }
+      showShopToast('購買處理中，請稍候');
+      return;
+    }
+    closeShop(true);
   });
 
   // 切換「我的收藏」／「回商店」
@@ -846,10 +869,12 @@ async function confirmBuyNow() {
       shopDlg.querySelector('#nf-shop-confirm').hidden = true;
       const merged = { ...shopState.acct, ...data, logged: true, ready: true };
       notifyAccountChanged(merged);
-      void playShopSfx('shop-buy');
-      renderShopDialog();
-      if (item.stackable) showShopToast(`已買到 1 張改名卡（共 ${merged.shop?.renameCards || 1} 張）`);
-      else if (shopDlg.open) openGotBox(item);
+      if (shopDlg.open) {
+        void playShopSfx('shop-buy');
+        renderShopDialog();
+        if (item.stackable) showShopToast(`已買到 1 張改名卡（共 ${merged.shop?.renameCards || 1} 張）`);
+        else openGotBox(item);
+      }
       return;
     }
     if (data.name) notifyAccountChanged({ ...shopState.acct, ...data, logged: true, ready: true });
@@ -1095,10 +1120,12 @@ export async function openShopModal(opts = {}) {
     shopState.tab = opts.tab;
   }
   shopState.preview = { nameplate: null, title: null, entrance: null };
-  shopState.pendingOrder = null;
   shopState.page = 1;
   shopState.bagPage = 1;
-  dlg.querySelector('#nf-shop-confirm').hidden = true;
+  if (!shopState.buying) {
+    shopState.pendingOrder = null;
+    dlg.querySelector('#nf-shop-confirm').hidden = true;
+  }
   closeGotBox();
 
   if (opts.account) {
@@ -1150,7 +1177,7 @@ export function closeShopModal() {
   if (typeof document === 'undefined') return;
   const dlg = document.getElementById('nf-shop-dlg');
   if (!dlg || !dlg.open) return;
-  if (typeof dlg._nfCloseShop === 'function') dlg._nfCloseShop(false);
+  if (typeof dlg._nfCloseShop === 'function') dlg._nfCloseShop(false, true);
   else try { dlg.close(); } catch { /* ignore */ }
 }
 

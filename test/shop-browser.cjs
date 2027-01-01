@@ -93,6 +93,7 @@ async function testShopBrowser() {
   );
 
   let failNextBuyNetwork = false;
+  let holdBuyGate = null;
 
   const server = createServer(async (req, res) => {
     res.shouldKeepAlive = false; // 每次都用新連線，避免偶發 ERR_INVALID_HTTP_RESPONSE
@@ -112,6 +113,12 @@ async function testShopBrowser() {
           failNextBuyNetwork = false;
           res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify({ error: 'temp-outage' }));
           return;
+        }
+        if (subPath === 'shop/buy' && holdBuyGate) {
+          const gate = holdBuyGate;
+          holdBuyGate = null;
+          gate.arrived();
+          await gate.release;
         }
         const webReq = new Request(u.toString(), {
           method: req.method,
@@ -288,10 +295,28 @@ async function testShopBrowser() {
     assert.equal(await page.locator('#nf-shop-got').isHidden(), true);
     assert.equal(await page.evaluate(() => document.getElementById('p-av-name')?.classList.contains('nf-np--np_gold')), false, '先不要：沒有戴上');
 
-    // 再買動態名牌（賭桌名牌 6,000）、登場動畫（金幣雨 7,000）、7 字稱號（不好意思又贏了 3,000）
-    await page.locator('[data-buy-item="np_casino"]').click();
-    await page.locator('#nf-shop-c-yes').click();
-    await page.waitForFunction(() => document.getElementById('nf-shop-coins')?.textContent === '21,000');
+    // 購買處理中：按 ✕、點背景或按 Esc 都不可關掉商店，等完成後才扣一次並彈出「買到了！」
+    {
+      let onArrived, onRelease;
+      const arrived = new Promise((r) => { onArrived = r; });
+      const release = new Promise((r) => { onRelease = r; });
+      holdBuyGate = { arrived: onArrived, release };
+      await page.locator('[data-buy-item="np_casino"]').click();
+      await page.locator('#nf-shop-c-yes').click();
+      await arrived;
+      await page.evaluate(() => document.getElementById('nf-shop-x').click());
+      assert.equal(await page.evaluate(() => document.getElementById('nf-shop-dlg')?.open), true, '購買處理中按 ✕ 不能關窗');
+      assert.match(await page.locator('#nf-shop-toast').textContent(), /購買處理中/);
+      await page.keyboard.press('Escape');
+      assert.equal(await page.evaluate(() => document.getElementById('nf-shop-dlg')?.open), true, '購買處理中按 Esc 不能關窗');
+      await page.mouse.click(5, 5);
+      assert.equal(await page.evaluate(() => document.getElementById('nf-shop-dlg')?.open), true, '購買處理中點背景不能關窗');
+      await page.evaluate(() => history.back());
+      await page.waitForTimeout(150);
+      assert.equal(await page.evaluate(() => document.getElementById('nf-shop-dlg')?.open), true, '購買處理中按返回鍵不能關窗');
+      onRelease();
+      await page.waitForFunction(() => document.getElementById('nf-shop-coins')?.textContent === '21,000');
+    }
     // 直接戴上 → 外面的名牌馬上換掉，不用去我的收藏
     await page.locator('#nf-shop-g-yes').click();
     await page.waitForFunction(() => document.getElementById('p-av-name')?.classList.contains('nf-np--np_casino'));

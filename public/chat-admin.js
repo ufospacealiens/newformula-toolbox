@@ -1,5 +1,5 @@
 // 大廳管理＋聊天用量。要先用私人區密碼解鎖，通行證由伺服器檢查過才發，光改網頁打不開。
-import { CHAT_HOST, CHAT_GAMES, LIVE, btn, clock, el, face, howLong, post, setManage, zoneShut } from './chat.js?v=5d6581be';
+import { CHAT_HOST, CHAT_GAMES, LIVE, btn, clock, el, face, howLong, post, setManage, zoneShut } from './chat.js?v=39c56ca1';
 
 const $ = (id) => document.getElementById(id);
 const dlg = $('ch-admin'), box = $('ch-admin-in'), fmt = new Intl.NumberFormat('zh-TW');
@@ -139,15 +139,22 @@ export async function openChatAdmin() {
   };
   s.onclose = () => { if (s === ws) { ws = null; draw('連線斷了，請關掉再打開一次'); } };
 }
-// 今天的用量（數據面板用）；讀不到回傳 null
-export async function chatUsage() {
+// 今天的用量（數據面板用）；讀不到或逾時回傳 null
+export async function chatUsage(signal) {
   if (!LIVE) return null;
   const { status, data } = await enter();
-  if (status !== 200) return null;
+  if (status !== 200 || signal?.aborted) return null;
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 8000);
+  const onAbort = () => ac.abort();
+  signal?.addEventListener('abort', onAbort, { once: true });
   try {
-    const r = await fetch(`https://${CHAT_HOST}/usage?t=${data.t}`, { cache: 'no-store' });
+    const r = await fetch(`https://${CHAT_HOST}/usage?t=${data.t}`, { cache: 'no-store', signal: ac.signal });
     return r.ok ? await r.json() : null;
-  } catch { return null; }
+  } catch { return null; } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
+  }
 }
 // 關閉、重新開放遊戲區；成功回傳現在的狀態，沒成功回傳 null（什麼都沒變）
 export async function flipZone(closed) {

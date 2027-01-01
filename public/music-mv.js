@@ -141,6 +141,10 @@ export class MvPlayer {
     if (!this.started) this.watch(); // 還是沒動的話，再提醒一次要點影片
   }
   pause() { this.send('pauseVideo'); }
+  standby() {
+    this.reset('');
+    this.send('pauseVideo');
+  }
   seek(sec) { this.time = sec; this.send('seekTo', [sec, true]); }
 
   close() {
@@ -167,9 +171,14 @@ export class MvPlayer {
       for (const name of ['onStateChange', 'onError']) this.send('addEventListener', [name]);
       this.send('unMute');
       this.send('setVolume', [100]);
+      if (!this.id) { this.send('pauseVideo'); return; }
       if (!this.started) this.watch();
     }
-    if (!this.id) return;
+    if (!this.id) {
+      const st = data.event === 'onStateChange' ? Number(data.info) : Number(data.info?.playerState);
+      if (st === PLAYING || st === BUFFERING) this.send('pauseVideo');
+      return;
+    }
     if (data.event === 'onError') { this.cb.onError(Number(data.info) || 0); return; }
     if (data.event === 'onStateChange') { this.setState(Number(data.info)); return; }
     const info = data.info;

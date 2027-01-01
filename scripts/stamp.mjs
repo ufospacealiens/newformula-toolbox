@@ -10,9 +10,9 @@ const load = (f) => fs.readFileSync(new URL(f, PUB), 'utf8');
 const ver = (text) => createHash('sha256').update(text.replace(/\r?\n/g, '\r\n')).digest('hex').slice(0, 8);
 const stamp = (text, file, v) => text.replace(new RegExp('(?<![\\w-])' + file.replaceAll('.', '\\.') + '(\\?v=[0-9a-f]+)?(?=["\'])', 'g'), file + '?v=' + v);
 
-let app = load('app.js'), html = load('index.html'), music = load('music.js'), acct = load('account.js'), nfui = load('nf-ui.js'), shopFx = load('shop-fx.js'), nfBgm = load('nf-bgm.js');
+let app = load('app.js'), html = load('index.html'), loginHtml = load('login.html'), music = load('music.js'), acct = load('account.js'), nfui = load('nf-ui.js'), shopFx = load('shop-fx.js'), nfBgm = load('nf-bgm.js');
 let chat = load('chat.js'), chatAdmin = load('chat-admin.js'), stats = load('private-stats.js');
-const all = () => app + html + music + acct + nfui + shopFx + nfBgm + chat + chatAdmin + stats;
+const all = () => app + html + loginHtml + music + acct + nfui + shopFx + nfBgm + chat + chatAdmin + stats;
 const before = all();
 
 const levelsVer = ver(load('levels.js'));
@@ -62,15 +62,18 @@ html = stamp(html, 'chat.js', chatVer);
 const engineVer = ver(load('music-engine.js'));
 music = stamp(music, 'music-engine.js', engineVer);
 music = stamp(music, 'music-mv.js', ver(load('music-mv.js')));
+music = stamp(music, 'shop-audio.js', shopAudioVer);
 for (const f of ['tools-core.js', 'font-chars.js']) { const v = ver(load(f)); app = stamp(app, f, v); html = stamp(html, f, v); }
 app = stamp(app, 'home-guide.js', ver(load('home-guide.js')));
 const musicVer = ver(music);
 app = stamp(app, 'music.js', musicVer);
 html = stamp(html, 'app.js', ver(app));
 html = stamp(html, 'heal.js', ver(load('heal.js')));
+const stylesVer = ver(load('styles.css'));
 for (const css of ['styles.css', 'level-frame.css', 'shop-button.css', 'nf-chat.css', 'chat.css', 'shop.css']) {
-  html = stamp(html, css, ver(load(css)));
+  html = stamp(html, css, css === 'styles.css' ? stylesVer : ver(load(css)));
 }
+loginHtml = stamp(stamp(stamp(loginHtml, 'styles.css', stylesVer), 'login.css', ver(load('login.css'))), 'login.js', ver(load('login.js')));
 const same = before === all();
 // 上面漏列一個檔案，來過的人就會拿到自己留著的舊檔、整頁跑不起來（2026-12-23 首頁 nf-ui.js）：全部再核對一次。
 const wrong = [...new Set([...all().matchAll(/(?<=["'\/])([\w-]+\.(?:js|css))\?v=([0-9a-f]+)/g)]
@@ -87,4 +90,5 @@ fs.writeFileSync(new URL('chat-admin.js', PUB), chatAdmin);
 fs.writeFileSync(new URL('private-stats.js', PUB), stats);
 fs.writeFileSync(new URL('app.js', PUB), app);
 fs.writeFileSync(new URL('index.html', PUB), html);
+fs.writeFileSync(new URL('login.html', PUB), loginHtml);
 console.log(same ? '沒有變動' : '已更新網址代碼');

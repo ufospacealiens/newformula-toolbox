@@ -136,3 +136,15 @@
 /promo/*
   ! Cache-Control
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/login
+  ! Cache-Control
+  Cache-Control: no-store
+
+/login.css
+  ! Cache-Control
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/login.js
+  ! Cache-Control
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800

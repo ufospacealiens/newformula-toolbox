@@ -1,9 +1,9 @@
 import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=55b0d31b';
 import { ALL, HEAVY } from './font-chars.js?v=25eb111e';
-import { initAccount, accountMode, myAccount, playUrl, bindBackdropClose } from './account.js?v=29e7b670';
-import { guardBack } from './nf-ui.js?v=7f4f785c';
+import { initAccount, accountMode, myAccount, playUrl, bindBackdropClose } from './account.js?v=293b8502';
+import { guardBack } from './nf-ui.js?v=f53eae1a';
 import { away, onAway } from './shop-audio.js?v=07f922b6';
-import { initChat, chatMode, setManage } from './chat.js?v=5d6581be';
+import { initChat, chatMode, setManage } from './chat.js?v=39c56ca1';
 
 const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';
@@ -19,7 +19,7 @@ let privateUnlocked = false, musicUnlocked = false; // 密碼解鎖狀態與隱�
 let statsMod = null, statsLoad = null;
 function loadStatsMod() {
   if (statsMod) return Promise.resolve(statsMod);
-  statsLoad ||= import('./private-stats.js?v=f0d3d7cd').then((m) => {
+  statsLoad ||= import('./private-stats.js?v=873636b6').then((m) => {
     statsMod = m;
     m.setStatsUnlocked(privateUnlocked);
     return m;
@@ -37,19 +37,21 @@ function syncStatsUnlocked(unlocked) {
 let chatAdminMod = null, chatAdminLoad = null;
 function loadChatAdminMod() {
   if (chatAdminMod) return Promise.resolve(chatAdminMod);
-  chatAdminLoad ||= import('./chat-admin.js?v=a1e21ea2').then((m) => {
+  chatAdminLoad ||= import('./chat-admin.js?v=16d4ce07').then((m) => {
     chatAdminMod = m;
     return m;
   }, (e) => { chatAdminLoad = null; throw e; });
   return chatAdminLoad;
 }
 let musicMod = null, musicLoad = null;
+let syncBack = () => {};
 function loadMusicMod() {
   if (musicMod) return Promise.resolve(musicMod);
-  musicLoad ||= import('./music.js?v=876727f4').then((m) => {
+  musicLoad ||= import('./music.js?v=7cf9db5e').then((m) => {
     m.initMusic({
       onCount: (n) => { if ($('cnt-music')) $('cnt-music').textContent = pad(n); },
       onOpenMusic: () => switchMode('music'),
+      onBackLayerChange: () => syncBack(),
       onAuthExpired: () => {
         const isMusicInUse = mode === 'music' || location.hash === '#music' || !$('mini-player').hidden;
         returnToMusic = isMusicInUse;
@@ -552,7 +554,8 @@ function switchMode(next, { keepId = '', updateHash = true } = {}) {
     showPanel();
     updateModeUI();
     if (!document.body.classList.contains('sheet-ready')) lockPage(false);
-    if (updateHash) setHash('#music');
+    if (updateHash) setHash('#music', true);
+    syncBack();
     return;
   }
   tools = mode === 'games' ? games : [...pub, ...priv];
@@ -561,7 +564,8 @@ function switchMode(next, { keepId = '', updateHash = true } = {}) {
   updateModeUI();
   redraw(keepId);
   if (!document.body.classList.contains('sheet-ready')) lockPage(false);
-  if (updateHash && !keepId) setHash(mode === 'games' ? '#games' : location.pathname + location.search);
+  if (updateHash && !keepId) setHash(mode === 'games' ? '#games' : location.pathname + location.search, true);
+  syncBack();
 }
 $('tab-tools')?.addEventListener('click', () => switchMode('tools'));
 $('tab-games')?.addEventListener('click', () => switchMode('games'));
@@ -761,7 +765,10 @@ async function start() {
   }, 600);
   loadPrivate();
 }
-guardBack([{ open: () => phone.matches && document.body.classList.contains('sheet-open'), back: () => $('close').click() }]);
+syncBack = guardBack([
+  { open: () => Boolean(musicMod?.hasMusicBackLayer?.()), back: () => musicMod?.closeMusicBackLayer?.() },
+  { open: () => phone.matches && document.body.classList.contains('sheet-open'), back: () => $('close').click() },
+]);
 window.addEventListener('hashchange', () => {
   const h = location.hash.slice(1);
   if (h === 'music' && musicUnlocked) switchMode('music', { updateHash: false });

@@ -1,4 +1,4 @@
-import { chatUsage, flipZone, openChatAdmin, setChatAdmin } from './chat-admin.js?v=a1e21ea2';
+import { chatUsage, flipZone, openChatAdmin, setChatAdmin } from './chat-admin.js?v=16d4ce07';
 import { setCredit } from './api-credit.js?v=43c27adf';
 
 const $ = (id) => document.getElementById(id);
@@ -237,9 +237,13 @@ export async function toggleStatsPanel() {
   setOpen(true);
   showSummary('正在讀取數據…');
   const request = new AbortController();
+  const timer = setTimeout(() => request.abort(), 15000);
   pending = request;
   try {
-    const [response, chat] = await Promise.all([fetch('/api/private/stats', { cache: 'no-store', signal: request.signal }), chatUsage()]);
+    const [response, chat] = await Promise.all([
+      fetch('/api/private/stats', { cache: 'no-store', signal: request.signal }),
+      chatUsage(request.signal),
+    ]);
     if (pending !== request) return;
     if (response.status === 401) { setStatsUnlocked(false); return; }
     if (!response.ok) throw new Error();
@@ -247,5 +251,7 @@ export async function toggleStatsPanel() {
     if (pending === request) render(data, chat);
   } catch {
     if (pending === request) showSummary(`數據${unavailable}，請收起後再打開。`, 'red');
+  } finally {
+    clearTimeout(timer);
   }
 }

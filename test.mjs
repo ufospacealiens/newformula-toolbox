@@ -177,6 +177,14 @@ for (const f of ['index.html', 'app.js']) assert.doesNotMatch(fs.readFileSync(ne
   for (const sel of ['.mz-sheet-veil', '.nf-shop-dlg::backdrop', '.nf-lvlup::backdrop', '.nf-me::backdrop']) {
     assert.ok(cssSrc.includes(sel), `iOS 頂欄防閃黑規則漏了 ${sel}`);
   }
+  const headersSrc = fs.readFileSync(new URL('./public/_headers', import.meta.url), 'utf8');
+  assert.match(headersSrc, /\/login\r?\n\s*!\s*Cache-Control\r?\n\s*Cache-Control:\s*no-store/, '/login 必須設定 Cache-Control: no-store');
+  const loginHtmlSrc = fs.readFileSync(new URL('./public/login.html', import.meta.url), 'utf8');
+  for (const asset of ['styles.css', 'login.css', 'login.js']) {
+    assert.match(loginHtmlSrc, new RegExp(`${asset.replace('.', '\\.')}\\?v=[0-9a-f]{8}`), `login.html 的 ${asset} 須帶版本代碼`);
+  }
+  const nfUiSrc = fs.readFileSync(new URL('./public/nf-ui.js', import.meta.url), 'utf8');
+  assert.match(nfUiSrc, /if\s*\(\s*shopState\.buying\s*&&\s*!force\s*\)/, 'nf-ui.js 購買處理中不可被手動關窗');
 }
 // ---------- 遊戲區帳號：用電腦內建的 SQLite 假裝 Cloudflare D1，用自己產生的鑰匙假裝 Google ----------
 const { DatabaseSync } = await import('node:sqlite');
@@ -798,6 +806,17 @@ assert.deepEqual([cleanName(''), cleanName('  A\u0000b  c  '), cleanName('一二
       await left.body.cancel();
       await Promise.all(jobs);
       assert.ok(same([...kept.values()][0].slice(0, song.length), song));
+
+      // 同一首歌併發兩筆請求：合併成同一趟搬運，只向 pCloud 下載一次
+      kept.clear(); asked = []; puts = 0;
+      const slowZip = answer;
+      answer = async () => { await new Promise((r) => setTimeout(r, 120)); return zipResponse(zipOf(song)); };
+      const [firstReq, secondReq] = await Promise.all([play('bytes=0-999'), play('bytes=1000-1999')]);
+      await Promise.all(jobs);
+      assert.deepEqual([firstReq.status, secondReq.status, asked.length, puts], [206, 206, 1, 1], '同首歌併發應合併為一次下載');
+      assert.ok(same(await firstReq.arrayBuffer(), song.slice(0, 1000)));
+      assert.ok(same(await secondReq.arrayBuffer(), song.slice(1000, 2000)));
+      answer = slowZip;
 
       // 暫存區壞掉：重新要一次、直接送，內容一樣要對
       kept.clear();

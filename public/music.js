@@ -1,7 +1,8 @@
 // 第三格私人音樂區：電腦瀏覽器版音樂播放器 ＋ DJ 級對拍自動混音引擎 ＋ 真隨機洗牌（對接 /api/music/*）
 // 僅在輸入密碼解鎖後才啟用；鎖上後立即停播並清空記憶體資料。
 import { analyzeAudioPCM, computeBeatmatchPlan, buildSmartShuffleOrder } from './music-engine.js?v=7c706196';
-import { MvPlayer, YT_LOGIN_URL, videoIdOf, videoIdInTags } from './music-mv.js?v=d76439be';
+import { MvPlayer, YT_LOGIN_URL, videoIdOf, videoIdInTags } from './music-mv.js?v=5cfdd540';
+import { away, onAway } from './shop-audio.js?v=07f922b6';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const IS_IOS = typeof navigator !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
@@ -17,7 +18,7 @@ const MAX_PRELOAD_BYTES = 45 * 1024 * 1024; // 超過 45MB 改用瀏覽器原生
 // 連線中斷的處理：起播失敗重試兩次；播到一半斷線多試幾次再放棄。「沒有新資料」連續這麼多秒就當作卡住
 const START_RETRY_MS = [450, 1200];
 const MIDWAY_RETRY_MS = [800, 2000, 4000, 8000];
-const START_QUIET_SEC = 15; // 伺服器自己最多會花 14 秒換連結重試，要等它試完
+const START_QUIET_SEC = 22; // 伺服器搬進暫存區上限 20 秒，前端留餘裕不提早重抓
 const MIDWAY_QUIET_SEC = 10;
 const OFFLINE_WAIT_MS = 90000;
 const WAIT_HINT_MS = 500; // 等不到半秒就不顯示提示，免得每次換歌都閃一下
@@ -708,8 +709,8 @@ class CrossfadeEngine {
   leaveMv() {
     if (!this.mvTrack) return;
     this.mvTrack = null;
-    // 還開著 MV 只是這首沒影片：留著播放器，下一首影片才能自動接著播（手機要靠第一次的點擊）
-    this.mvPlayer.pause();
+    // 還開著 MV 只是這首沒影片：留著播放器，下一首影片才能自動接著播（手機要靠第一次的點擊），但清空影片編號避免載入中偷播疊音
+    this.mvPlayer.standby();
     this.setLink('');
   }
 
@@ -994,6 +995,8 @@ class CrossfadeEngine {
       prev.src.onended = null;
       this.stopIosSlot(this.iosFadingOut);
       this.iosFadingOut = prev;
+      // 已正式進入交疊淡出：補上硬體時鐘停止時間，畫面停頓時舊歌也會準時停乾淨
+      try { prev.src.stop(sc.mixStartCtx + sc.fadeSec + 0.06); } catch { /* 略過 */ }
     }
     this.iosActive = sc;
     this.iosPausedTrack = sc.track;
@@ -1019,6 +1022,14 @@ class CrossfadeEngine {
       this.cb.onError('這台裝置不支援 Web Audio 混音，請切回「鎖屏省流」模式');
       return;
     }
+    const tooBig = !track.isLocal && track.size > MAX_IOS_DECODE_BYTES;
+    if (tooBig) {
+      if (!this.iosActive) this.wantPlaying = false;
+      this.cb.onError('這首無損大檔超過 28MB，請切回「鎖屏省流」模式播放');
+      this.cb.onPlayState();
+      onFailure?.();
+      return;
+    }
     const alreadyCached = this.iosBuffers.has(track.id);
     this.iosPausedTrack = track;
     this.iosPausedOffset = Math.max(0, startOffset || 0);
@@ -1030,11 +1041,10 @@ class CrossfadeEngine {
       this.cb.onPlayState();
     }
 
-    const tooBig = !track.isLocal && track.size > MAX_IOS_DECODE_BYTES;
-    if (!alreadyCached && !tooBig) this.showWaiting('loading');
+    if (!alreadyCached) this.showWaiting('loading');
     let buf = await this.decodeIosBuffer(track);
     let lost = '';
-    if (!buf && !tooBig && seq === this.playSeq) {
+    if (!buf && seq === this.playSeq) {
       lost = await this.checkLost(track, seq);
       for (const delayMs of lost ? [] : START_RETRY_MS) {
         await this.waitBeforeRetry(delayMs);
@@ -1048,14 +1058,7 @@ class CrossfadeEngine {
     if (buf) this.clearWaiting();
 
     if (!buf) {
-      if (!tooBig) {
-        await this.settleFailure(track, lost || 'failed', seq, { resumeAt: startOffset || 0, onFailure });
-        return;
-      }
-      this.wantPlaying = false;
-      this.cb.onError('這首無損大檔超過 28MB，請切回「鎖屏省流」模式播放');
-      this.cb.onPlayState();
-      onFailure?.();
+      await this.settleFailure(track, lost || 'failed', seq, { resumeAt: startOffset || 0, onFailure });
       return;
     }
 
@@ -1619,7 +1622,14 @@ class CrossfadeEngine {
       }
     }
     this.wantPlaying = false;
-    if (!this.useIosWebAudio) this.activeAudio.pause();
+    if (this.useIosWebAudio) {
+      this.stopIosPlayback(false);
+      this.iosPausedTrack = track;
+      this.iosPausedOffset = Math.max(0, resumeAt || 0);
+      this.iosPausedDur = track.duration || 0;
+    } else {
+      this.activeAudio.pause();
+    }
     this.setLink(outcome === 'not-allowed' ? 'blocked' : outcome === 'gone' ? 'gone' : 'failed');
     this.cb.onPlayState();
     if (outcome !== 'not-allowed') onFailure?.();
@@ -2221,7 +2231,7 @@ class CrossfadeEngine {
 }
 
 // ---------- 主模組狀態與介面 ----------
-let callbacks = { onCount: () => {}, onOpenMusic: () => {}, onAuthExpired: () => {} };
+let callbacks = { onCount: () => {}, onOpenMusic: () => {}, onAuthExpired: () => {}, onBackLayerChange: () => {} };
 let libraryRequest = null;
 let unlocked = false;
 let activeTab = false;
@@ -2256,6 +2266,7 @@ function setMobileSheet(open) {
   document.body.classList.toggle('mz-sheet-open', next);
   if (ui.right) ui.right.setAttribute('aria-hidden', mobileMq.matches && !next ? 'true' : 'false');
   syncMvAway();
+  callbacks.onBackLayerChange?.();
 }
 mobileMq.addEventListener('change', () => {
   if (!mobileMq.matches && mobileSheetOpen) setMobileSheet(false);
@@ -2894,7 +2905,7 @@ const phoneOnSide = () => window.innerHeight < 500 && window.innerWidth > window
 // 手機收起「正在播放」、手機平板鎖螢幕或切到別的 App：看不到影片。電腦切分頁不算，影片照放
 function syncMvAway() {
   if (!engine || !unlocked) return;
-  const left = document.visibilityState === 'hidden' && (IS_IOS || !finePointer.matches);
+  const left = away() || (document.visibilityState === 'hidden' && (IS_IOS || !finePointer.matches));
   engine.setMvAway(left || (mobileMq.matches && !mobileSheetOpen && !phoneOnSide()));
 }
 
@@ -2984,6 +2995,7 @@ function updateMvUI() {
   try { used = localStorage.getItem(MV_LOGIN_KEY) === '1'; } catch { /* 略過 */ }
   for (const b of ui.root.querySelectorAll('.mz-dock-vol .mz-mv-login, .mz-mv-links .mz-mv-login')) b.hidden = used && !mvLoginOpened;
   ui.mvGrow.replaceChildren(icon(layout === 'big' ? 'ic-shrink' : 'ic-grow'));
+  callbacks.onBackLayerChange?.();
   ui.mvGrow.title = layout === 'big' ? '縮小（Esc）' : '放大';
   ui.mvGrow.setAttribute('aria-label', layout === 'big' ? '縮小影片' : '放大影片');
   ui.mvGrow.hidden = layout === 'big' && !mvCanShrink();
@@ -3002,7 +3014,17 @@ async function openMvPicker(track) {
   close.setAttribute('aria-label', '關閉');
   close.onclick = () => dlg.close();
   dlg.onclose = () => dlg.remove();
-  dlg.onclick = (e) => { if (e.target === dlg) dlg.close(); };
+  {
+    let downOut = false;
+    const out = (e) => {
+      if (e.target !== dlg) return false;
+      const r = dlg.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    dlg.addEventListener('pointerdown', (e) => { downOut = e.button === 0 && out(e); });
+    dlg.addEventListener('pointercancel', () => { downOut = false; });
+    dlg.addEventListener('click', (e) => { const ok = downOut && out(e); downOut = false; if (ok) dlg.close(); });
+  }
   const list = el('div', 'mz-mv-list');
   const note = el('p', 'gdlg-note', '找影片中…');
   const choose = async (id) => {
@@ -4869,6 +4891,10 @@ export function initMusic(opts = {}) {
   // 關掉分頁、重整或切背景時立刻記住最後聽到哪一秒；回到畫面時補回防休眠鎖
   window.addEventListener('pagehide', () => saveResumeProgress(true));
   window.addEventListener('beforeunload', () => saveResumeProgress(true));
+  onAway(() => {
+    if (away()) saveResumeProgress(true);
+    syncMvAway();
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
       saveResumeProgress(true);
@@ -4989,6 +5015,20 @@ export function setMusicUnlocked(isUnlocked) {
 
 /** 播宣傳短片時先停音樂 */
 export function pauseMusic() { if (engine?.isPlaying) engine.togglePlay?.(); }
+
+/** 給 app.js 的 guardBack 使用：手機返回鍵先收起整頁 MV 或「正在播放」面板，不直接踢出網站 */
+export function hasMusicBackLayer() {
+  if (!unlocked || !activeTab || !mounted) return false;
+  return mvLayout() === 'big' || mobileSheetOpen;
+}
+export function closeMusicBackLayer() {
+  if (!unlocked || !activeTab || !mounted) return;
+  if (mvLayout() === 'big') {
+    if (mvCanShrink()) growMv(); else engine?.setMv(false);
+    return;
+  }
+  if (mobileSheetOpen) setMobileSheet(false);
+}
 
 export function setMusicActive(isActive) {
   activeTab = Boolean(isActive) && unlocked;

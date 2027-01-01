@@ -20,7 +20,7 @@
 短片：avalon
 短片長度：35 秒
 上線日期：2026-12-30
-版本：1.2.6
+版本：1.2.7
 更新日期：2027-01-01
 網址：https://newformula.pages.dev/play/avalon/
 
@@ -33,7 +33,7 @@
 顏色：紫
 圖示：texas-holdem-chip.webp
 上線日期：2026-12-09
-版本：0.17.11
+版本：0.17.12
 更新日期：2027-01-01
 網址：https://newformula.pages.dev/play/texas-holdem/
 
@@ -46,7 +46,7 @@
 顏色：紫
 圖示：chinese-chess.webp
 上線日期：2026-12-05
-版本：0.10.12
+版本：0.10.13
 更新日期：2027-01-01
 網址：https://newformula.pages.dev/play/chinese-chess/
 
@@ -59,7 +59,7 @@
 顏色：紫
 圖示：werewolf.webp
 上線日期：2026-12-04
-版本：0.13.4
+版本：0.13.5
 更新日期：2027-01-01
 網址：https://newformula.pages.dev/play/werewolf/
 
@@ -72,6 +72,6 @@
 顏色：紫
 圖示：liar-dice-cup.webp
 上線日期：2026-11-26
-版本：0.16.10
+版本：0.16.11
 更新日期：2027-01-01
 網址：https://newformula.pages.dev/play/liar-dice/

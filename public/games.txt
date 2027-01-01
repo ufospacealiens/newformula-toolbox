@@ -59,7 +59,7 @@
 顏色：紫
 圖示：werewolf.webp
 上線日期：2026-12-04
-版本：0.13.1
+版本：0.13.2
 更新日期：2027-01-01
 網址：https://newformula.pages.dev/play/werewolf/
 

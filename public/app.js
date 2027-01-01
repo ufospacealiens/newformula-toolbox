@@ -1,5 +1,5 @@
 import { parseTools, mergeTool, formatSize, fileUrl } from './tools-core.js?v=55b0d31b';
-import { ALL, HEAVY } from './font-chars.js?v=25eb111e';
+import { ALL, HEAVY } from './font-chars.js?v=902a8255';
 import { initAccount, accountMode, myAccount, playUrl, bindBackdropClose } from './account.js?v=293b8502';
 import { guardBack } from './nf-ui.js?v=f53eae1a';
 import { away, onAway } from './shop-audio.js?v=07f922b6';

@@ -61,7 +61,7 @@
 短片：werewolf
 短片長度：35 秒
 上線日期：2026-12-04
-版本：0.13.6
+版本：0.13.7
 更新日期：2027-01-01
 網址：https://newformula.pages.dev/play/werewolf/
 
